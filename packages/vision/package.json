@@ -1,0 +1,32 @@
+{
+  "name": "@reindeer/vision",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Finds the QR answer cards in a camera frame and reads which letter each one is turned to. Pure TypeScript, runs in a worker, in Node and in tests.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./testing": "./src/testing/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "bench": "tsx scripts/bench.ts",
+    "verify-print": "tsx scripts/verify-print.ts",
+    "fake-camera": "tsx scripts/make-fake-camera.ts"
+  },
+  "dependencies": {
+    "@reindeer/cards": "*",
+    "@reindeer/shared": "*",
+    "jsqr": "^1.4.0",
+    "zxing-wasm": "^3.1.8"
+  },
+  "devDependencies": {
+    "@techstark/opencv-js": "5.0.0-release.1",
+    "@types/node": "^22.20.7",
+    "@types/qrcode": "^1.5.6",
+    "qrcode": "^1.5.4",
+    "tsx": "^4.23.15",
+    "vitest": "^5.1.2"
+  }
+}
