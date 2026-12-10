@@ -1,0 +1,73 @@
+{
+  "schemaVersion": 1,
+  "status": "sample",
+  "activity": "boss_battle",
+  "questions": [
+    {
+      "id": "boss-01",
+      "activity": "boss_battle",
+      "prompt": { "text": "What does Santa say?", "textTh": "ซานตาคลอสพูดว่าอะไร" },
+      "options": [
+        { "key": "A", "text": "Ho ho ho!" },
+        { "key": "B", "text": "Moo moo!" },
+        { "key": "C", "text": "Quack quack!" },
+        { "key": "D", "text": "Woof woof!" }
+      ],
+      "correct": "A"
+    },
+    {
+      "id": "boss-02",
+      "activity": "boss_battle",
+      "prompt": {
+        "text": "What do we put on top of the Christmas tree?",
+        "textTh": "เราวางอะไรไว้บนยอดต้นคริสต์มาส"
+      },
+      "options": [
+        { "key": "A", "text": "A fish" },
+        { "key": "B", "text": "A shoe" },
+        { "key": "C", "text": "A star" },
+        { "key": "D", "text": "A book" }
+      ],
+      "correct": "C"
+    },
+    {
+      "id": "boss-03",
+      "activity": "boss_battle",
+      "prompt": { "text": "Who pulls Santa's sleigh?", "textTh": "ใครลากเลื่อนของซานตาคลอส" },
+      "options": [
+        { "key": "A", "text": "Cows" },
+        { "key": "B", "text": "Reindeer" },
+        { "key": "C", "text": "Elephants" },
+        { "key": "D", "text": "Dogs" }
+      ],
+      "correct": "B"
+    },
+    {
+      "id": "boss-04",
+      "activity": "boss_battle",
+      "prompt": {
+        "text": "Where do we hang our Christmas stockings?",
+        "textTh": "เราแขวนถุงเท้าคริสต์มาสไว้ที่ไหน"
+      },
+      "options": [
+        { "key": "A", "text": "In the bath" },
+        { "key": "B", "text": "In the car" },
+        { "key": "C", "text": "On the moon" },
+        { "key": "D", "text": "By the fireplace" }
+      ],
+      "correct": "D"
+    },
+    {
+      "id": "boss-05",
+      "activity": "boss_battle",
+      "prompt": { "text": "What colour is Santa's coat?", "textTh": "เสื้อโค้ตของซานตาคลอสสีอะไร" },
+      "options": [
+        { "key": "A", "text": "Blue", "textTh": "สีฟ้า" },
+        { "key": "B", "text": "Green", "textTh": "สีเขียว" },
+        { "key": "C", "text": "Red", "textTh": "สีแดง" },
+        { "key": "D", "text": "Yellow", "textTh": "สีเหลือง" }
+      ],
+      "correct": "C"
+    }
+  ]
+}

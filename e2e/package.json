@@ -1,0 +1,13 @@
+{
+  "name": "@reindeer/e2e",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Playwright smoke tests: teacher + display + scanner in three real browser contexts.",
+  "type": "module",
+  "scripts": {
+    "test": "node run-e2e.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0"
+  }
+}
