@@ -1,0 +1,140 @@
+import { useState } from 'react';
+import type { ScannerView } from '@reindeer/shared';
+import { Badge } from '../../components/Badge';
+import { BrandMark } from '../../components/BrandMark';
+import { Card } from '../../components/Card';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
+import { ConnectionBadge } from '../../components/ConnectionBadge';
+import { Icon, type IconName } from '../../components/Icon';
+import { Notice } from '../../components/Notice';
+import { Spinner } from '../../components/Spinner';
+import { useNowMs } from '../../lib/hooks';
+import type { RealtimeSnapshot } from '../../lib/realtime';
+import { secondsSince } from '../../lib/time';
+import { t, type MessageKey } from '../../i18n';
+import { bannerFor } from '../display/banner';
+import { answerStateOf, type AnswerState } from './answer-state';
+
+const ANSWER_STYLE: Record<AnswerState, { box: string; icon: IconName; label: MessageKey }> = {
+  open: {
+    box: 'bg-holly-100 text-holly-800 border-holly-700',
+    icon: 'check',
+    label: 'scanner.answers.open',
+  },
+  paused: {
+    box: 'bg-gold-100 text-gold-700 border-gold-700',
+    icon: 'pause',
+    label: 'scanner.answers.paused',
+  },
+  closed: {
+    box: 'bg-frost text-ink border-edge',
+    icon: 'lock',
+    label: 'scanner.answers.closed',
+  },
+};
+
+export interface ScannerScreenProps {
+  state: RealtimeSnapshot<ScannerView>;
+  onUnpair: () => void;
+}
+
+/**
+ * The teacher's phone, Phase 1 edition: paired, connected and showing live status. There is deliberately NO camera,
+ * QR or orientation code here — that is Phase 2, and it must be built against real phone cameras.
+ */
+export function ScannerScreen({ state, onUnpair }: ScannerScreenProps) {
+  const [confirmingUnpair, setConfirmingUnpair] = useState(false);
+  const now = useNowMs(1000);
+  const view = state.view;
+  const sinceUpdate = secondsSince(state.lastSyncAt, now);
+
+  return (
+    <div className="mx-auto flex min-h-dvh max-w-md flex-col gap-4 px-4 py-4">
+      <header className="flex items-center justify-between gap-3">
+        <BrandMark />
+      </header>
+      <div className="flex flex-wrap items-center gap-2">
+        <ConnectionBadge state={state} showLatency />
+        {sinceUpdate !== null && state.status === 'connected' ? (
+          <Badge tone="neutral" icon="clock">
+            {t('scanner.lastUpdate', { seconds: sinceUpdate })}
+          </Badge>
+        ) : null}
+      </div>
+
+      {state.status !== 'connected' && view ? (
+        <Notice tone="warn">{t('display.reconnecting')}</Notice>
+      ) : null}
+
+      {view ? (
+        <>
+          <div
+            role="status"
+            data-testid="answer-state"
+            data-answer-state={answerStateOf(view)}
+            className={`flex items-center gap-4 rounded-clay border-3 p-5 ${ANSWER_STYLE[answerStateOf(view)].box}`}
+          >
+            <Icon name={ANSWER_STYLE[answerStateOf(view)].icon} className="size-12" />
+            <p className="font-display text-3xl leading-tight font-bold">
+              {t(ANSWER_STYLE[answerStateOf(view)].label)}
+            </p>
+          </div>
+
+          <Card heading={t('scanner.game', { title: view.title })} headingId="scanner-game">
+            <p className="font-display text-2xl text-ink" data-testid="scanner-phase">
+              {bannerFor(view.flow).headline}
+            </p>
+            <p className="mt-1 text-lg text-ink-soft">{bannerFor(view.flow).detail}</p>
+          </Card>
+
+          <Card heading={t('scanner.camera.title')} headingId="scanner-camera">
+            <p className="text-lg text-ink-soft">{t('scanner.camera.body')}</p>
+          </Card>
+
+          <Card heading={t('scanner.teams')} headingId="scanner-teams">
+            <ul className="grid grid-cols-2 gap-2">
+              {[...view.teams]
+                .sort((a, b) => a.teamNo - b.teamNo)
+                .map((team) => (
+                  <li
+                    key={team.id}
+                    className="flex min-h-11 items-center gap-2 rounded-clay-sm border-2 border-mist bg-snow px-3"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="size-4 shrink-0 rounded-full border-2 border-ink"
+                      style={{ backgroundColor: team.color }}
+                    />
+                    <span aria-hidden="true">{team.emoji}</span>
+                    <span className="min-w-0 truncate font-semibold">{team.name}</span>
+                  </li>
+                ))}
+            </ul>
+          </Card>
+        </>
+      ) : (
+        <Spinner label={t('display.connecting')} />
+      )}
+
+      <button
+        type="button"
+        onClick={() => setConfirmingUnpair(true)}
+        className="mt-auto min-h-12 cursor-pointer self-center rounded-clay-sm px-4 text-lg text-ink-soft underline underline-offset-4"
+      >
+        {t('pair.unpair')}
+      </button>
+
+      <ConfirmDialog
+        open={confirmingUnpair}
+        title={t('scanner.unpair.title')}
+        body={t('scanner.unpair.body')}
+        confirmLabel={t('scanner.unpair.confirm')}
+        onCancel={() => setConfirmingUnpair(false)}
+        onConfirm={() => {
+          setConfirmingUnpair(false);
+          onUnpair();
+        }}
+      />
+    </div>
+  );
+}

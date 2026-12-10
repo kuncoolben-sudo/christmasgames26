@@ -46,8 +46,13 @@ export default defineConfig(
     },
   },
   {
-    files: ['apps/server/**/*.ts', 'packages/shared/**/*.ts', 'e2e/**/*.{ts,mjs}'],
+    files: ['apps/server/**/*.ts', 'packages/shared/**/*.ts'],
     languageOptions: { globals: globals.node },
+  },
+  {
+    // The end-to-end runner is Node, but its `page.evaluate(() => …)` callbacks run inside the browser.
+    files: ['e2e/**/*.{ts,mjs}'],
+    languageOptions: { globals: { ...globals.node, ...globals.browser } },
   },
   {
     files: ['apps/web/**/*.{ts,tsx}'],

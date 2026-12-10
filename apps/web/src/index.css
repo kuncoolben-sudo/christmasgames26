@@ -1,0 +1,201 @@
+@import 'tailwindcss';
+
+/*
+ * Design tokens — "Christmas clay".
+ *
+ * Style: claymorphism (soft, chunky, toy-like: thick borders, rounded corners, a hard "edge" shadow under every raised
+ * surface plus a soft drop shadow and an inner highlight) on a Christmas palette.
+ *
+ * Rules (documented in docs/DESIGN_SYSTEM.md and enforced by test/theme-contrast.test.ts):
+ *  - text pairs used by the UI reach WCAG AA (4.5:1), large display text and control borders reach 3:1;
+ *  - state is never conveyed by colour alone (badges always carry an icon and a word);
+ *  - the classroom display (projector) uses the dark "night" surfaces, the teacher tools use the light "snow" surfaces.
+ */
+@theme {
+  --color-*: initial;
+
+  --color-white: #ffffff;
+  --color-black: #000000;
+
+  /* Light surfaces and ink */
+  --color-snow: #fffbf5;
+  --color-frost: #eaf2fb;
+  --color-mist: #d3e0f0;
+  --color-edge: #6f83a3;
+  --color-ink: #14213d;
+  --color-ink-soft: #3f4f6b;
+
+  /* Dark surfaces (projector) */
+  --color-night-950: #060f20;
+  --color-night-900: #0a1a33;
+  --color-night-800: #0f2747;
+  --color-night-700: #17386a;
+
+  /* Holly green — primary actions, "good" state */
+  --color-holly-100: #ddf3e4;
+  --color-holly-600: #15803d;
+  --color-holly-700: #116a33;
+  --color-holly-800: #0d5228;
+
+  /* Cherry red — brand highlights, destructive actions, errors */
+  --color-cherry-100: #fde3e6;
+  --color-cherry-600: #c8102e;
+  --color-cherry-700: #a30d26;
+  --color-cherry-800: #7e0a1d;
+
+  /* Gold — accents, warnings, focus glow */
+  --color-gold-100: #fff1c2;
+  --color-gold-400: #ffd23f;
+  --color-gold-500: #f5b301;
+  --color-gold-700: #8a5a00;
+
+  /* Ice blue — information, decorative sky */
+  --color-ice-100: #dcf0fc;
+  --color-ice-400: #7cc8f2;
+  --color-ice-700: #14588a;
+
+  /* Fredoka (rounded, playful) for Latin; Mali is the Thai fallback glyph set. */
+  --font-display: 'Fredoka Variable', 'Mali', ui-rounded, system-ui, sans-serif;
+  --font-sans:
+    'Fredoka Variable', 'Mali', ui-rounded, system-ui, -apple-system, 'Segoe UI', 'Noto Sans Thai',
+    'Leelawadee UI', Tahoma, sans-serif;
+
+  --radius-clay: 1.5rem;
+  --radius-clay-sm: 1rem;
+
+  /* Fluid sizes for the projector: scale with the viewport so the layout is identical at 720p, 1080p and 4K. */
+  --text-hud-xs: clamp(0.875rem, 0.95vw, 1.375rem);
+  --text-hud-xs--line-height: 1.3;
+  --text-hud-sm: clamp(1rem, 1.2vw, 1.75rem);
+  --text-hud-sm--line-height: 1.3;
+  --text-hud-md: clamp(1.25rem, 1.7vw, 2.5rem);
+  --text-hud-md--line-height: 1.2;
+  --text-hud-lg: clamp(1.75rem, 2.8vw, 4rem);
+  --text-hud-lg--line-height: 1.1;
+  --text-hud-xl: clamp(2.25rem, 4.4vw, 6.5rem);
+  --text-hud-xl--line-height: 1.05;
+
+  --animate-float: float 4s ease-in-out infinite;
+  --animate-live: live 2s ease-in-out infinite;
+
+  @keyframes float {
+    0%,
+    100% {
+      transform: translateY(0);
+    }
+    50% {
+      transform: translateY(-8px);
+    }
+  }
+  @keyframes live {
+    0%,
+    100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.35;
+    }
+  }
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background: var(--color-snow);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: 1rem;
+    line-height: 1.5;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    font-weight: 600;
+    line-height: 1.15;
+    text-wrap: balance;
+  }
+
+  /* One visible focus style for everything; the dark surfaces swap the colour (see .surface-night). */
+  :focus-visible {
+    outline: 3px solid var(--color-ink);
+    outline-offset: 3px;
+  }
+
+  .surface-night :focus-visible {
+    outline-color: var(--color-gold-400);
+  }
+
+  ::selection {
+    background: var(--color-gold-400);
+    color: var(--color-ink);
+  }
+}
+
+/* Claymorphism building blocks. `--edge` is the colour of the hard under-edge; components set it per variant. */
+@utility clay {
+  border-width: 3px;
+  border-style: solid;
+  border-radius: var(--radius-clay);
+  box-shadow:
+    0 5px 0 0 var(--edge, var(--color-mist)),
+    0 16px 22px -12px rgb(20 33 61 / 0.5),
+    inset 0 3px 0 0 rgb(255 255 255 / 0.5);
+  transition:
+    transform 160ms ease-out,
+    box-shadow 160ms ease-out,
+    background-color 160ms ease-out,
+    border-color 160ms ease-out;
+}
+
+@utility clay-pressable {
+  cursor: pointer;
+  touch-action: manipulation;
+
+  @media (hover: hover) {
+    &:hover:not(:disabled, [aria-disabled='true']) {
+      transform: translateY(-2px);
+    }
+  }
+
+  &:active:not(:disabled, [aria-disabled='true']) {
+    transform: translateY(4px);
+    box-shadow:
+      0 1px 0 0 var(--edge, var(--color-mist)),
+      inset 0 3px 0 0 rgb(255 255 255 / 0.35);
+  }
+
+  &:disabled,
+  &[aria-disabled='true'] {
+    cursor: not-allowed;
+  }
+}
+
+@utility clay-inset {
+  border-width: 3px;
+  border-style: solid;
+  border-radius: var(--radius-clay-sm);
+  box-shadow: inset 0 4px 10px rgb(20 33 61 / 0.14);
+}
+
+/* Reduced motion: no decorative animation, no sliding transitions. GSAP and the 3D scene read the same media query. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
