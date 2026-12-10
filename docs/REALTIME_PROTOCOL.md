@@ -23,14 +23,14 @@ that matches the code (400, 401, 403, 404, 409, 429, 500, 503).
 
 | Method & path | Auth | Request → Response |
 | --- | --- | --- |
-| `GET /api/health` | none | liveness → `{status:"ok", uptimeSec, version}` |
-| `GET /api/ready` | none | readiness (includes DB ping) → 200 / 503 `{status, store:"postgres"\|"memory"}` |
+| `GET /api/health` | none | liveness, no I/O → `{status:"ok", uptimeSec, protocol, version}` (`protocol` is the wire-protocol version; the web app refuses to run against a different one) |
+| `GET /api/ready` | none | readiness (includes a DB round-trip) → 200 `{status:"ready", store:"postgres"\|"memory", persistence:"ok"\|"degraded"}` / 503 `{status:"unavailable", store}` |
 | `POST /api/auth/login` | none, **rate-limited** | `{username, password}` → `{token, expiresAt, teacher:{id,username,displayName}}` |
 | `GET /api/auth/me` | teacher | → `{teacher}` |
 | `GET /api/sessions` | teacher | own sessions, newest first → `{sessions: SessionSummary[]}` |
 | `POST /api/sessions` | teacher | `{title}` → 201 `{session: SessionSummary}` (creates 10 teams + 25-question snapshot) |
-| `GET /api/sessions/:id` | teacher (owner) | → `{session: SessionSummary}` |
-| `POST /api/sessions/:id/pairing` | teacher (owner) | `{role:"display"\|"scanner"}` → `{code, role, expiresAt}` — single-use, 5 min |
+| `GET /api/sessions/:id` | teacher (owner) | → `{session: SessionSummary}` (`NOT_FOUND` for a session that does not exist **or belongs to another teacher**) |
+| `POST /api/sessions/:id/pairing` | teacher (owner) | `{role:"display"\|"scanner"}` → 201 `{code, role, expiresAt}` — single-use, 5 min |
 | `POST /api/sessions/:id/devices/revoke` | teacher (owner) | bumps `device_epoch`, disconnects every device → `{deviceEpoch}` |
 | `POST /api/pair/redeem` | none, **rate-limited** | `{code}` → `{token, role, sessionId, expiresAt}` |
 
@@ -45,10 +45,21 @@ io(`${API}/scanner`, { auth: { token } })
 ```
 
 Tokens travel in the Socket.IO `auth` payload — never in the URL — so they do not appear in proxy or access logs.
-A namespace middleware verifies signature, expiry, issuer/audience, **role = namespace**, that the session exists and is
-not closed for devices, that `epoch` matches (devices), and that the teacher **owns** the session. Rejections surface to
-the client as `connect_error` with `err.message = <ErrorCode>` and **no automatic retry** (Socket.IO does not retry after
-a middleware rejection), so the UI can show "re-pair this device" instead of looping.
+A namespace middleware (`apps/server/src/realtime/handshake.ts`) checks, in this order:
+
+| Role | Checks (first failure wins) |
+| --- | --- |
+| all | `auth` has the right shape → signature, expiry, issuer/audience (`UNAUTHENTICATED`, `TOKEN_EXPIRED`) |
+| `teacher` | token is a teacher token (`FORBIDDEN` otherwise) · `sessionId` present (`INVALID_PAYLOAD`) · account exists and is active (`UNAUTHENTICATED`) · the teacher **owns** the session — a missing session and somebody else's session are both `NOT_FOUND`, so session ids cannot be probed |
+| `display`, `scanner` | token is a device token whose role equals the namespace (`FORBIDDEN`) · the session exists (`NOT_FOUND`) · `epoch` ≥ the session's `device_epoch` (`DEVICE_REVOKED`) · the session is not `aborted` (`SESSION_CLOSED`). A **finished** session still accepts devices, so the projector can keep showing the closing screen. |
+
+Rejections surface to the client as `connect_error` with `err.message = <ErrorCode>` and `err.data = {code, message}`, and
+**no automatic retry** (Socket.IO does not retry after a middleware rejection), so the UI can show "re-pair this device"
+instead of looping. A handshake that does not complete within 10 s is abandoned (`connectTimeout`).
+
+**Credential expiry.** The server remembers when each socket's token expires and disconnects the socket at that moment
+(`io server disconnect`). The client reconnects, receives `TOKEN_EXPIRED` (a fatal code) and sends the teacher back to the
+login page with an explanation; a device returns to the pairing screen.
 
 ### Device pairing flow
 
@@ -74,22 +85,26 @@ failed redemptions are rate-limited per IP.
 
 | Event | Payload | When |
 | --- | --- | --- |
-| `state:sync` | `{version:int, serverTime:int, view}` — `view` is `TeacherView`, `DisplayView` or `ScannerView` according to the namespace | on connect, after every state change, and in reply to `state:request` |
+| `state:sync` | `{protocol:int, version:int, serverTime:int, view}` — `view` is `TeacherView`, `DisplayView` or `ScannerView` according to the namespace (each has a `role` discriminator) | on connect, after every state change, and in reply to `state:request` |
 | `presence:update` | `{display:int, scanner:int, teacher:int}` — number of live sockets per role | on every connect/disconnect |
 | `session:revoked` | `{reason:"devices_revoked"\|"session_closed"}` | just before the server disconnects a device |
+
+The client validates every snapshot with the same zod schema the server uses (`packages/shared/src/domain/views.ts`). A snapshot
+that fails validation is dropped and a fresh one is requested; a `protocol` different from the app's own stops the client
+with `PROTOCOL_MISMATCH` and the UI asks for a reload (a stale cached page after a server deploy).
 
 ### View contents
 
 | Field | `TeacherView` | `DisplayView` | `ScannerView` |
 | --- | --- | --- | --- |
-| `sessionId`, `title`, `version`, `status` | ✔ | ✔ | ✔ |
-| `flow` — `phase`, `paused`, `question{activity,index,total,status}` | ✔ | ✔ | ✔ |
-| `teams` — `id, teamNo, name, color, emoji` | ✔ | ✔ | ✔ |
-| `teams[].score` | ✔ | ✔ (revealed scores only) | — |
+| `role`, `sessionId`, `title`, `version` | ✔ | ✔ | ✔ |
+| `flow` — `phase`, `paused`, `status` (`active`\|`finished`\|`aborted`), `question{activity,index,total,status}\|null` | ✔ | ✔ | ✔ |
+| `teams` — always exactly 10: `id, teamNo, name, color, emoji` | ✔ | ✔ | ✔ |
+| `teams[].score` | ✔ | ✔ (the published score; P3 decides when scores are published) | — |
 | `teams[].cardCode`, `correctCount` | ✔ | — | — |
 | `boss{hp,maxHp}` | ✔ | ✔ | — |
-| `allowedCommands`, `nextStep`, `persistence`, `recentEvents` | ✔ | — | — |
-| `acceptingAnswers` | — | — | ✔ |
+| `allowedCommands`, `nextStep`, `persistence`, `deviceEpoch`, `recentEvents` (audit rows: `id, version, at, type, actorRole, data`) | ✔ | — | — |
+| `acceptingAnswers` (true only while a question is open and the game is not paused) | — | — | ✔ |
 | question prompt/options **(P3)** | ✔ + key | ✔ prompt/options, key only after reveal | — |
 
 ## 5. Client → server events
@@ -114,7 +129,7 @@ failed redemptions are rate-limited per IP.
 | `advance` | `expectedVersion` (required) | active, not paused, phase ≠ `finished` | moves the flow one step (see [state machine](STATE_MACHINE.md)) |
 | `pause` | `expectedVersion?` | active, not paused, phase ∉ {`lobby`,`finished`} | freezes the flow; scans are rejected |
 | `resume` | `expectedVersion?` | active and paused | unfreezes |
-| `rename_team` | `teamId`, `name` (1–24 chars, no control chars) | session active | renames a team |
+| `rename_team` | `teamId`, `name` (trimmed, 1–24 chars, no control characters, no `<` `>`), `expectedVersion?` | session active | renames a team |
 | `end_session` | `expectedVersion` (required) | session active | status → `aborted`; read-only afterwards |
 | `reopen_answer` **(P3)** | `teamId` | current question open/closed/revealed | voids the team's answer so it can answer again |
 | `manual_answer` **(P3)** | `teamId`, `option` | question open | teacher fallback when a card cannot be scanned |
@@ -140,20 +155,29 @@ No state-changing events. **(P5)** may add `cinematic:finished` so the dashboard
 | --- | --- |
 | Transport | WebSocket first, long-polling fallback (school firewalls); single server instance so no sticky sessions needed |
 | Heartbeat | `pingInterval 10 s`, `pingTimeout 8 s` — a dead phone socket is noticed within ~18 s |
-| Client back-off | `reconnectionDelay 500 ms → 5 s`, factor 0.5 jitter, unlimited attempts |
+| Client back-off | Socket.IO's own reconnection for transport failures: `reconnectionDelay 500 ms → 5 s`, ±50 % jitter, unlimited attempts. When Socket.IO will *not* retry (the server closed the socket, or a non-fatal handshake error such as `RATE_LIMITED`/`INTERNAL`) the client schedules `connect()` itself on the same curve: 500, 1000, 2000, 4000, then 5000 ms (±50 %). Connection attempts time out after 10 s. |
 | After connect | server immediately emits `state:sync`; the client replaces its state with it |
-| Version rule | a snapshot with a **lower** version than the client holds is ignored — *except* the first snapshot after a (re)connect, which is always accepted (the server may have restarted from an older persisted snapshot) |
-| Mobile suspend | the web client force-reconnects on `visibilitychange` (tab visible) and `online` events and re-requests state |
-| Auth errors | `UNAUTHENTICATED`, `TOKEN_EXPIRED`, `DEVICE_REVOKED`, `NOT_FOUND`, `SESSION_CLOSED` are **fatal**: reconnection stops and the UI asks the user to log in / re-pair |
+| Version rule | a snapshot with a **lower** version than the client holds is ignored (an equal version is accepted) — *except* the first snapshot after each (re)connect, which is always accepted, because the server may have restarted from an older persisted snapshot |
+| Mobile suspend / network change | the web client force-reconnects on `visibilitychange` (tab visible again) and on the browser `online` event; `offline` flips the badge to "No internet" immediately |
+| Fatal errors | `UNAUTHENTICATED`, `TOKEN_EXPIRED`, `FORBIDDEN`, `NOT_FOUND`, `SESSION_CLOSED`, `DEVICE_REVOKED` (`FATAL_CONNECT_ERRORS` in `@reindeer/shared`) stop reconnection; the UI asks the user to log in / re-pair. `session:revoked` has the same effect for a device that is already connected. |
 | Lost ack | commands carry `expectedVersion`, so retrying after a lost ack is safe |
 | Server restart | session is rehydrated lazily from PostgreSQL on first connection; clients resync automatically |
 
 ## 7. Abuse protection
 
-* Per-socket **token bucket** (teacher/display: burst 20, 10 events/s · scanner: burst 40, 20 events/s). An exhausted
-  bucket gets `RATE_LIMITED` acks; repeated violations disconnect the socket.
-* `maxHttpBufferSize = 64 KiB`; every payload is zod-validated; unknown events are rejected.
-* Connection attempts without a valid token never reach the application layer.
+* Per-socket **token bucket** (`apps/server/src/realtime/gateway.ts`), refilled continuously:
+
+  | Role | Burst | Sustained |
+  | --- | --- | --- |
+  | `teacher` | 20 events | 10 / s |
+  | `display` | 10 events | 2 / s |
+  | `scanner` | 40 events | 20 / s |
+
+  An exhausted bucket answers `RATE_LIMITED`; an event that is not on the namespace's whitelist answers `FORBIDDEN`. Both count
+  as violations, and the socket is disconnected after **25** of them.
+* `maxHttpBufferSize = 64 KiB`; every payload is zod-validated; unknown events are rejected before any handler runs.
+* Connection attempts without a valid token never reach the application layer; the handshake itself times out after 10 s.
+* HTTP limits (login, pairing, general API) are listed in [SECURITY.md §6](SECURITY.md#6-transport-browser-hardening-and-abuse-limits).
 
 ## 8. Error codes
 
@@ -161,15 +185,18 @@ No state-changing events. **(P5)** may add `cinematic:finished` so the dashboard
 | --- | --- |
 | `UNAUTHENTICATED` | missing/invalid token or credentials |
 | `TOKEN_EXPIRED` | token expired — log in / re-pair |
-| `FORBIDDEN` | authenticated but not allowed (wrong role or not the session owner) |
+| `FORBIDDEN` | authenticated but not allowed (credential of the wrong kind for this namespace, or an event that is not allowed on it) |
 | `INVALID_PAYLOAD` | failed schema validation |
-| `NOT_FOUND` | session / pairing code unknown |
+| `NOT_FOUND` | session unknown **or not owned by the caller** (deliberately indistinguishable) |
 | `STALE_STATE` | `expectedVersion` does not match the current version |
 | `INVALID_TRANSITION` | command is not allowed in the current phase/status |
 | `GAME_PAUSED` | the game is paused |
 | `SESSION_CLOSED` | the session is finished or aborted |
 | `RATE_LIMITED` | too many requests |
-| `PAIRING_INVALID` | pairing code unknown, expired or already used |
+| `PAIRING_INVALID` | pairing code unknown, expired or already used (one message for all three, so codes cannot be probed) |
 | `DEVICE_REVOKED` | device token no longer valid for this session |
 | `INTERNAL` | unexpected server error (details only in server logs) |
+
+The web client adds a few codes of its own that never travel over the wire: `NETWORK` (no response), `TIMEOUT` (no answer
+within the timeout, 10 s), `BAD_RESPONSE` (answer failed schema validation) and `PROTOCOL_MISMATCH`.
 | *(P3)* `DUPLICATE_ANSWER`, `QUESTION_NOT_OPEN`, `UNKNOWN_CARD`, `UNKNOWN_TEAM` | answer-path errors, added with the answer pipeline |

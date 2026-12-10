@@ -149,7 +149,7 @@ debugging a lesson after the fact and to show a recent-activity feed on the dash
 | Location | `supabase/migrations/<timestamp>_<name>.sql` (same naming as the Supabase CLI) |
 | Runner | `npm run db:migrate -w @reindeer/server` — applies pending files in order, each in a transaction, guarded by an advisory lock, recorded in `supabase_migrations.schema_migrations` (the table the Supabase CLI/MCP use, so both tools interoperate) |
 | Immutability | an applied migration is never edited; fix forward with a new file |
-| Testing | the whole migration set is executed in CI on PGlite *and* on a real PostgreSQL service; constraint behaviour (10 teams, duplicate answers, RLS flags) is covered by tests |
+| Testing | the whole migration set is applied to **PGlite** on every `npm test` and to a **native PostgreSQL 16** database when `TEST_DATABASE_URL` is set (CI always sets it, using a service container). The same constraint suite (10 teams, duplicate answers, cascade/restrict rules, RLS flags, privileges) and the same store-contract suite run on both |
 
 Phase 1 migration set:
 
@@ -158,6 +158,17 @@ Phase 1 migration set:
 
 Local development works **without** a database (in-memory repositories, loud warning, refused in production).
 Set `DATABASE_URL` to use PostgreSQL/Supabase.
+
+**Native PostgreSQL in tests.** The `anon` / `authenticated` roles exist only on Supabase. The RLS migration therefore
+revokes their privileges *only if the roles exist*, and the privilege test creates them on PGlite itself. A plain
+PostgreSQL server has to be given them once, otherwise that one test logs a "skipped" warning instead of running:
+
+```bash
+psql "$TEST_DATABASE_URL" -c "create role anon nologin" -c "create role authenticated nologin"
+```
+
+Every test run creates and drops its own `reindeer_t_<random>` database, so nothing in the maintenance database is
+touched; the role used therefore needs `CREATEDB` (and the two roles above are created by a superuser).
 
 ## 5. `engine_state` snapshot (schema version 1)
 
@@ -179,7 +190,14 @@ values are rejected at load time instead of being guessed at.
 * The **in-memory engine is authoritative while a session is live**; PostgreSQL is the durable copy.
 * After each accepted mutation the engine enqueues a snapshot. The `PersistenceQueue` coalesces to the latest snapshot
   per session, writes it (plus pending audit events) in **one transaction**, and retries with exponential backoff.
+* The snapshot write is guarded by `where version <= :new`, so a late retry can never overwrite newer data; such a
+  write is reported as *stale* and skipped. Audit events are appended in the same transaction either way.
 * While the queue is failing or backlogged the dashboard shows **"persistence degraded"**. The game keeps running.
+* **Audit events are at-least-once.** A failed transaction is rolled back as a whole and the batch is retried, so
+  nothing is lost or half-written. The one ambiguous case is a commit that succeeded but whose acknowledgement was
+  lost (for example the connection dropped right after `COMMIT`): the retry then appends the same events again.
+  `game_events` is a diagnostic feed, not a ledger, so Phase 1 accepts a rare duplicate row; nothing derives scores or
+  state from it (scores come from `answers` in Phase 3).
 * **Durability guarantee:** on a hard crash at most the mutations that were still in the queue (normally < 1 s of
   activity) can be lost. After a restart the server rehydrates from the last snapshot and the clients resync; the teacher
   sees the previous step and can repeat it.

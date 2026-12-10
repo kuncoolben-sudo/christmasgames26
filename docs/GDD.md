@@ -48,9 +48,10 @@ Default team roster (editable per session; stored in `content/teams.json`): 1 Ru
 | 5 | `ending` | **ending cinematic**: Santa forgives the Grinch, Christmas is restored | 2 |
 | 6 | `podium` → `finished` | ranking, awards, thanks | 1.5 |
 
-The teacher drives everything with the dashboard's single **Next step** button (labels such as *Open answering*,
-*Reveal answer*, *Next question*), plus *Pause*, *Reopen answer* (P3) and *End session*. There are no hidden timers:
-the teacher controls pace.
+The teacher drives everything with the dashboard's single **Next step** button (labels such as *Start the game*,
+*Open answers*, *Close answers*, *Reveal the answer*, *Next question*, *Show the race*), plus *Pause*, *Reopen answer*
+(P3) and *End session*. There are no hidden timers: the teacher controls pace. The full walk from the lobby to the end
+takes exactly 110 presses of that button for 10 + 10 + 5 questions ([State machine](STATE_MACHINE.md)).
 
 ## 4. The three activities
 
@@ -119,9 +120,12 @@ projector cannot leak whether a team's card was right while others are still ans
 
 ## 7. Screens
 
+_What each screen shows when the game is complete. Phase 1 ships the shells and the lesson flow; what is and is not built yet
+is in [PHASE1_REPORT §2.2](PHASE1_REPORT.md)._
+
 ### Main game screen (`/display`, projector)
 Full-screen 3D scene + HUD. Shows the scene for the current phase, the question (large type, ≥ 48 px equivalent), a
-ten-team scoreboard with number/emoji/colour, "who has answered" ticks during `open`, the boss HP bar during Activity 3, a
+ten-team scoreboard (colour, emoji badge, name, score), "who has answered" ticks during `open`, the boss HP bar during Activity 3, a
 **pause overlay**, a small connection indicator, and an **Enable sound** gate (browsers block autoplay).
 
 ### Mobile QR scanner (`/scanner`, teacher's phone)
@@ -130,7 +134,8 @@ with live overlays for every detected card. Designed for one-handed use, keeps t
 
 ### Teacher dashboard (`/teacher`)
 Login → sessions list → **control panel**: device pairing (codes + QR), connection/persistence status, a phase stepper,
-the **Next step** button (server-supplied label), Pause/Resume, End session, team roster with rename, recent-events feed.
+the **Next step** button (the server says what the next step is; the web app words it), Pause/Resume, End session, team
+roster with rename, recent-events feed.
 Later phases add: current question + answer key, per-team answered ticks, *Reopen answer*, *Manual answer*.
 
 ## 8. Visual style — "Full 3D cartoon"
@@ -187,7 +192,7 @@ Later phases add: current question + answer key, per-team answered ticks, *Reope
 
 ## 13. Accessibility and inclusion
 
-Number + emoji + colour for every team; contrast ratios ≥ 4.5:1 on text; large projector typography; reduced-motion
+Colour + emoji badge + name for every team on screen (the team number is on the printed card and in each chip's accessible label); contrast ratios ≥ 4.5:1 on text; large projector typography; reduced-motion
 support; no flashing > 3 Hz; audio always paired with on-screen text; keyboard-operable dashboard; Thai/English labels.
 
 ## 14. Glossary

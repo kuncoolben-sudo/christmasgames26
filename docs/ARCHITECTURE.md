@@ -3,7 +3,7 @@
 > Status: **Phase 1 design — implemented and tested** (see [PHASE1_REPORT.md](PHASE1_REPORT.md)).
 > Companion documents: [GDD](GDD.md) · [Database](DATABASE.md) · [Realtime protocol](REALTIME_PROTOCOL.md) ·
 > [State machine](STATE_MACHINE.md) · [Security](SECURITY.md) · [Deployment](DEPLOYMENT.md) ·
-> [Risks & testing](RISKS_AND_TESTING.md)
+> [Risks & testing](RISKS_AND_TESTING.md) · [Design system](DESIGN_SYSTEM.md)
 
 ## 1. Confirmed project decisions (frozen)
 
@@ -59,9 +59,12 @@ christmasgames26/
 ├─ tsconfig.base.json            # strict TypeScript settings shared by all packages
 ├─ eslint.config.js · .prettierrc.json · .nvmrc · .editorconfig
 ├─ render.yaml                   # Render blueprint (game server)
-├─ .github/workflows/ci.yml      # typecheck · lint · unit/integration · build (+ e2e job)
+├─ .github/workflows/ci.yml      # jobs: check (typecheck · lint · tests on PostgreSQL · build) · audit · e2e
 │
 ├─ docs/                         # GDD + technical documentation (maintained with the code)
+│  ├─ PHASE1_REPORT.md           #   what was built, the evidence, the limitations
+│  ├─ DESIGN_SYSTEM.md           #   "Christmas clay" tokens, components, motion, accessibility
+│  └─ screenshots/               #   real screenshots taken by the e2e run
 │
 ├─ content/                      # structured game data (NEVER hard-coded in components)
 │  ├─ teams.json                 # the 10 teams: name, colour, badge, QR card code
@@ -89,7 +92,8 @@ christmasgames26/
 │  │     ├─ app.ts               # Express app factory (helmet, CORS, rate limits, routes)
 │  │     ├─ config/              # zod-validated environment
 │  │     ├─ logging/             # pino logger (redacts secrets)
-│  │     ├─ auth/                # password hashing (scrypt), JWT, pairing codes, middleware
+│  │     ├─ util/                # injected Clock + id generators, repo-path discovery
+│  │     ├─ auth/                # password hashing (scrypt), JWT, pairing codes, bootstrap teacher
 │  │     ├─ db/                  # Db interface, pg adapter, migration runner,
 │  │     │                       #   repositories/ (postgres + in-memory implementations)
 │  │     ├─ content/             # content loader + validation (files → typed objects)
@@ -101,23 +105,32 @@ christmasgames26/
 │  │     │   ├─ question-manager.ts # Question Manager (server-only answer keys)
 │  │     │   ├─ views.ts         #    role-specific projections (no secret leakage)
 │  │     │   └─ persistence-queue.ts # coalescing write-behind queue with retry
-│  │     ├─ realtime/            # Socket.IO: namespaces, auth middleware, rate limit, presence
-│  │     └─ routes/              # REST: health, auth, sessions, pairing
+│  │     ├─ realtime/            # Socket.IO: namespaces, handshake auth, packet gate, rate limit, presence
+│  │     └─ routes/              # REST: health/ready, auth, sessions, pairing (+ per-route rate limits)
 │  │
 │  └─ web/                       # @reindeer/web — one SPA, three role entry points
+│     ├─ vercel.json             # SPA rewrite + security headers (CSP, HSTS …) — also applied by the e2e server
+│     ├─ .env.example            # VITE_API_URL (the only build-time setting)
+│     ├─ test/                   # shared test kit: fake socket, fixtures, render helper, jest-dom setup
 │     └─ src/
-│        ├─ main.tsx · App.tsx · index.css
-│        ├─ lib/                 # api client, token storage, typed socket client + store
-│        ├─ components/          # shared UI atoms (ConnectionBadge, CodeInput, TeamChip …)
+│        ├─ main.tsx · App.tsx · index.css · fonts.ts
+│        ├─ i18n/                # typed message catalogue (`t()`); English now, Thai-ready keys
+│        ├─ lib/                 # api client, token storage, config, time/colour/error helpers
+│        │  └─ realtime/         #   typed Socket.IO client, reconnection state machine, React hooks
+│        ├─ components/          # shared UI atoms (Button, Card, Badge, ConnectionBadge, CodeInput,
+│        │                       #   ConfirmDialog, Notice, QrImage, PageShell, AppErrorBoundary …)
 │        └─ features/
-│           ├─ landing/          # role chooser
-│           ├─ teacher/          # login, sessions list, control panel          (Teacher Dashboard)
-│           ├─ display/          # pairing gate, HUD, pause overlay             (Main Game Screen)
-│           ├─ scanner/          # pairing, status shell (camera: Phase 2)      (Mobile QR Scanner)
+│           ├─ landing/          # role chooser, 404
+│           ├─ teacher/          # login, sessions list, control panel + panel/    (Teacher Dashboard)
+│           ├─ pairing/          # one-time code gate shared by display and scanner
+│           ├─ display/          # HUD: phase banner, TeamStrip (10 chips), BossMeter,
+│           │                    #   pause overlay, sound control                  (Main Game Screen)
+│           ├─ scanner/          # status shell (camera: Phase 2)                   (Mobile QR Scanner)
 │           ├─ audio/            # AudioManager (Howler.js)
-│           └─ scene3d/          # SceneManager (React Three Fiber)
+│           └─ scene3d/          # SceneManager (React Three Fiber) + WebGL fallback
 │
-└─ e2e/                          # Playwright smoke tests (3 real browser contexts)
+└─ e2e/                          # run-e2e.mjs: builds, boots API + fault-injecting proxy + static web,
+                                 #   drives 3 real Chromium contexts (teacher, projector, phone)
 ```
 
 ### Where each required module lives
@@ -133,7 +146,7 @@ christmasgames26/
 | Score Manager | `apps/server/src/game/score-manager.ts` | **P3** |
 | Race Manager | `apps/server/src/game/race-manager.ts` | **P4** |
 | Boss Manager | `apps/server/src/game/boss-manager.ts` | **P4** |
-| Audio Manager | `apps/web/src/features/audio` | engine + unlock + test tone **P1** · assets **P5** |
+| Audio Manager | `apps/web/src/features/audio` | engine + autoplay unlock + synthesized test jingle **P1** · assets **P5** |
 | 3D Scene Manager | `apps/web/src/features/scene3d` | scene registry + stack-verification scene **P1** · real scenes **P4/P5** |
 
 Score/Race/Boss managers are **not** created in Phase 1: their logic depends on answer processing (Phase 3) and the
@@ -169,7 +182,7 @@ sequenceDiagram
   participant DB as Postgres
   participant D as Display + Scanner
   T->>N: teacher:command {type:"advance", expectedVersion:7}
-  N->>N: rate-limit · zod validate · role check
+  N->>N: event whitelist · rate limit · zod validate (role is fixed by the namespace)
   N->>E: dispatch(command, actor)
   E->>E: machine.reduce() — guards, version 7→8
   E-->>N: {ok, events[]}
@@ -205,9 +218,10 @@ Details in [REALTIME_PROTOCOL §6](REALTIME_PROTOCOL.md).
 | Backend | Express / Socket.IO | 5.3 / 4.8 | typed namespaces |
 | Validation | zod | 4.6 | same schemas on both sides |
 | Auth | jose (JWT, HS256) · `node:crypto` scrypt | 6.3 | no native add-ons |
-| DB access | pg | 8.23 | PGlite (WASM Postgres) used in tests as well |
+| DB access | pg | 8.23 | `@electric-sql/pglite` (WASM Postgres) is a dev-only test backend; the same tests also run on native PostgreSQL 16 when `TEST_DATABASE_URL` is set (always in CI) |
 | Logging | pino | 10 | redacts `authorization`, `password`, `token` |
-| Tests | vitest 5 · supertest · Testing Library · Playwright 1.63 | | |
+| Fonts | `@fontsource-variable/fredoka` · `@fontsource/mali` | 5.3 | self-hosted (no third-party font CDN, so the CSP stays `font-src 'self'`); Mali carries the Thai glyphs |
+| Tests | vitest 5 · supertest · Testing Library · Playwright 1.63 | | the SQL layer runs on real PostgreSQL engines, the realtime layer on real Socket.IO clients, the e2e layer in real Chromium; the in-memory store is a test double kept honest by the shared store-contract suite |
 | Bundling (server) | esbuild | 0.28 | single-file ESM output, `@reindeer/shared` inlined |
 
 QR detection libraries (OpenCV.js, jsQR/zxing) are deliberately **not** installed in Phase 1.
@@ -230,21 +244,35 @@ npm install                 # install all workspaces
 npm run dev                 # server (8787) + web (5173) with hot reload
 npm run typecheck           # tsc --noEmit in every workspace
 npm run lint                # ESLint + Prettier check
-npm test                    # unit + integration tests (all workspaces)
-npm run build               # shared → server (esbuild) → web (vite)
-npm run db:migrate -w @reindeer/server   # apply supabase/migrations to DATABASE_URL
-npm run e2e                 # Playwright smoke test against a production build
+npm test                    # unit + integration tests in every workspace (no browser)
+npm run check               # typecheck + lint + test — run before every push
+npm run build               # server (esbuild) → web (vite)
+npm run db:migrate          # apply supabase/migrations to DATABASE_URL
+npm run e2e                 # builds both apps, boots them and drives 3 real Chromium contexts
+npm run audit:prod          # npm audit for production dependencies (high and above)
 ```
+
+`npm test` and `npm run check` need no browser and no database server: the database tests use PGlite. Export
+`TEST_DATABASE_URL=postgresql://user:pass@localhost:5432/db` (a role that may `CREATE DATABASE`; every run creates and
+drops its own throw-away database) to run the same suites on native PostgreSQL as well, which is what CI does.
+`npm run e2e` additionally needs Chromium (`PLAYWRIGHT_BROWSERS_PATH`, or `npx playwright install chromium`) and is
+deliberately **not** part of `check`; see [Risks & testing](RISKS_AND_TESTING.md#5-test-data-and-tooling-notes).
 
 ## 9. Known Phase 1 limitations (documented on purpose)
 
 * **3D**: the display renders a *procedural stack-verification scene* (toon-shaded primitives: snow, gift box). It exists
   only to prove React Three Fiber, the toon pipeline and the WebGL fallback. **It is not the game's art.** Real modelled
   assets, rigs and cinematics are Phase 5; the race/boss scenes are Phase 4.
-* **Audio**: no game audio exists yet. The AudioManager ships a synthesized test tone so classroom speakers can be
-  checked; recorded pronunciation clips arrive in Phase 5.
+* **Audio**: no game audio exists yet. The AudioManager ships a synthesized four-note test jingle so classroom speakers
+  can be checked; recorded pronunciation clips arrive in Phase 5.
 * **Scanner**: the page pairs, connects and shows live status, but has **no camera / QR / orientation code**. There is
   no mock orientation detector anywhere in the codebase (project rule).
 * **Questions**: the files in `content/questions/` are *sample content* with the correct structure and counts so the
   pipeline can be validated. They must be reviewed/replaced by the teacher before real use (and see
   [SECURITY §7](SECURITY.md) about answer keys in a public repository).
+* **Language**: every UI string comes from a typed catalogue (`apps/web/src/i18n`), so Thai can be added without
+  touching components, but only English is shipped; the Thai-language quiz in Activity 2 is content data, not UI.
+* **Not yet verified against live infrastructure**: `render.yaml`, `vercel.json` and `.github/workflows/ci.yml` were
+  validated locally (the built server was smoke-tested in production mode against a scratch PostgreSQL, and the e2e
+  run uses the real `vercel.json` headers), but no Supabase project, Render service, Vercel project or GitHub Actions
+  run was involved. That is Phase 6 work; see [PHASE1_REPORT §6](PHASE1_REPORT.md).

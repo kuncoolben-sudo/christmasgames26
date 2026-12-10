@@ -58,13 +58,18 @@ Do not start the next phase until the previous one is tested and documented, and
 ```bash
 npm install            # all workspaces
 npm run dev            # server :8787 + web :5173
-npm run check          # typecheck + lint + all tests (run before every push)
+npm run check          # typecheck + lint + all tests, no browser (run before every push)
 npm run build          # server bundle + web build
-npm run e2e            # Playwright smoke test (needs Chromium)
+npm run e2e            # builds both apps, then drives 3 real Chromium contexts (needs Chromium; not part of check)
+npm run audit:prod     # npm audit, production dependencies, high and above
 npm run db:migrate     # apply supabase/migrations to DATABASE_URL
 ```
 
 Requirements: Node ≥ 22.22. TypeScript is pinned to **6.0.x** because `typescript-eslint` does not support TS 7 yet.
+
+Database tests run on PGlite by default. Set `TEST_DATABASE_URL` (a role that may `CREATE DATABASE`; each run creates and
+drops its own database) to run them on native PostgreSQL too, as CI does — see `docs/DATABASE.md` §4 and
+`docs/RISKS_AND_TESTING.md` §5.
 
 ## Workflow (standing instruction from the project owner)
 

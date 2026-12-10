@@ -89,13 +89,17 @@ stays locked out. This keeps the main flow linear while still allowing correctio
 | Command | Guard (otherwise error) | Result |
 | --- | --- | --- |
 | `advance` | `status=active`, `!paused` (`GAME_PAUSED`), `phase≠finished`, `expectedVersion = version` (`STALE_STATE`) | next step per §1/§2; version +1; audit events |
-| `pause` | `status=active`, phase ∉ {`lobby`,`finished`}, `!paused` | `paused=true` |
-| `resume` | `status=active`, `paused` | `paused=false` |
-| `rename_team` | `status=active`, team exists | team renamed |
+| `pause` | `status=active`, phase ∉ {`lobby`,`finished`}, `!paused`; optional `expectedVersion` | `paused=true` |
+| `resume` | `status=active`, `paused`; optional `expectedVersion` | `paused=false` |
+| `rename_team` | `status=active`, team exists, valid name; optional `expectedVersion` | team renamed (renaming to the current name is an accepted **no-op**: no version bump, no event) |
 | `end_session` | `status=active`, `expectedVersion = version` | `status=aborted`, `paused=false`, `finished_at` set |
 
 Violations return `INVALID_TRANSITION`, `GAME_PAUSED`, `STALE_STATE`, `SESSION_CLOSED` or `NOT_FOUND`
 (unknown team) — never an exception. A rejected command **does not change the version**.
+
+Two things that are *not* machine commands also touch the state: **revoking devices** (`POST /api/sessions/:id/devices/revoke`)
+increments `deviceEpoch` and the version, and **audit-only events** (a device paired, a device connected) are written to the
+event log without changing the version.
 
 `allowedCommands` and `nextStep` are computed by the same module and shipped in the `TeacherView`, so the dashboard
 only renders what the server will accept.
@@ -107,14 +111,15 @@ only renders what the server will accept.
 
 ## 4. Invariants (all unit-tested)
 
-1. `version` increases by exactly 1 for every accepted command and never for a rejected one.
+1. `version` increases by exactly 1 for every accepted command **that changes the state**; a rejected command or an accepted no-op
+   (e.g. renaming a team to its current name) leaves it unchanged, and so does an audit-only event. Revoking devices also adds 1.
 2. There are always exactly **10** teams; team ids are stable; `score ≥ 0`; `0 ≤ boss.hp ≤ boss.maxHp`.
 3. `question` is non-null **iff** `phase ∈ {emoji_question, picture_question, boss_question}`.
 4. From `lobby`, repeating `advance` reaches `finished` in **exactly 110 steps** for 10/10/5 questions
    (`3 intro steps + 40 + 2 + 40 + 2 + 20 + 3 outro steps`, i.e. 4 steps per question) and visits every phase in the
    documented order.
 5. After `finished` or `end_session` no command is accepted (`SESSION_CLOSED`).
-6. `paused` never changes `phase`, `question` or `version`-independent data other than the flag itself.
+6. `pause` and `resume` change only the `paused` flag (and the version): the phase, the question cursor, scores and boss HP are untouched.
 7. A snapshot round-trips: `restore(serialize(state))` equals `state`.
 
 ## 5. Race, score and boss rules the machine must serve (implemented P3/P4)
