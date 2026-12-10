@@ -1,0 +1,28 @@
+{
+  "name": "@reindeer/cards",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The printable QR answer cards: layout (single source of truth), artwork (SVG), a synthetic ink model for tests, and the print-ready PDF build.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./layout": "./src/layout.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "build:pdf": "tsx scripts/build-cards.ts"
+  },
+  "dependencies": {
+    "@reindeer/shared": "*",
+    "qrcode": "^1.5.4"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "@types/qrcode": "^1.5.6",
+    "jsqr": "^1.4.0",
+    "playwright": "1.63.0",
+    "tsx": "^4.23.15",
+    "vitest": "^5.1.2"
+  }
+}
