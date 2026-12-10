@@ -74,14 +74,19 @@ describe('health', () => {
 
 describe('login', () => {
   it('returns a token, expiry and the teacher profile (and no password hash)', async () => {
-    const { app } = await world();
+    const { app, ctx, clock } = await world();
     const res = await request(app)
       .post('/api/auth/login')
       .send({ username: 'alice', password: PASSWORD });
     expect(res.status).toBe(200);
     const body = loginResponseSchema.parse(res.body);
     expect(body.teacher).toMatchObject({ username: 'alice', displayName: 'Alice' });
-    expect(Date.parse(body.expiresAt)).toBeGreaterThan(Date.now() - 1);
+    // The lifetime is counted on the server's own (here: injected) clock, never on the wall clock of the machine that
+    // runs the test. Comparing with Date.now() made this test fail for good the moment the wall clock passed the fake
+    // clock's start plus the lifetime (2026-12-10 21:00 UTC).
+    expect(Date.parse(body.expiresAt)).toBe(
+      clock.now().getTime() + ctx.config.jwt.teacherTtlSeconds * 1000,
+    );
     expect(JSON.stringify(res.body)).not.toMatch(/scrypt|passwordHash/);
   });
 

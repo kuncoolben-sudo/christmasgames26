@@ -116,16 +116,22 @@ phone model, camera, resolution and speed, so a result can be pasted into a mess
   `e2e/run-e2e.mjs`), so the 3D canvas is exercised without a GPU. Ports can be moved with `E2E_API_PORT`,
   `E2E_PROXY_PORT`, `E2E_WEB_PORT`; `E2E_SKIP_BUILD=1` reuses the previous build; `E2E_REQUIRE_WEBGL=1` (set in CI) turns
   the non-3D fallback into a failure; `--docs` refreshes `docs/screenshots/`. It is a separate command, not part of
-  `npm test`, because it needs a browser. Since Phase 2 it also makes the **fake-camera video** first (`npm run fake-camera -w
-  @reindeer/vision`, about 2 s, a card turned to C then A, from the real print PDF when poppler is installed and from the
-  artwork's ink model otherwise) and starts Chromium with `--use-fake-device-for-media-stream` and
-  `--use-file-for-fake-video-capture`. Its static server must send `.wasm` as `application/wasm` — without it the browser
+  `npm test`, because it needs a browser. Since Phase 2 it also makes the **fake-camera videos** first (`npm run fake-camera -w
+  @reindeer/vision`, about 2 s each, from the real print PDF when poppler is installed and from the artwork's ink model
+  otherwise): a card turned to C then A (4 s each) for the scanner phone, and a card held still at A for the Scanner Lab,
+  which runs in its own Chromium because a browser has one fake camera. Chromium starts with
+  `--use-fake-device-for-media-stream` and `--use-file-for-fake-video-capture`. A step that has to *react* to a card
+  turning is a timing test and fails on a slow runner (this happened once, on `main` after Phase 2 merged); give a step
+  that needs a card to keep still a card that is still. Its static server must send `.wasm` as `application/wasm` — without it the browser
   logs a console error and the run fails, exactly as a misconfigured host would show.
 * Lessons worth keeping:
   * A UI test that asserts relative time ("Last update 4 s ago") must freeze **only** `Date`
     (`vi.useFakeTimers({ toFake: ['Date'] })`): freezing every timer starves React's async work, and an unfrozen clock
     makes the assertion depend on which millisecond of the second the test started in. One such flake was found and
     fixed in Phase 1.
+  * Never compare an **injected** clock with the wall clock. The server tests run on a `TestClock` that starts at
+    2026-12-10 09:00 UTC; a login test that checked the token's expiry against `Date.now()` passed until 21:00 UTC that
+    day and then failed for good. Assert against the same clock the code under test uses.
   * `await act(async () => { … })` rather than `await act(() => value)`: the second form trips `await-thenable` and
     hides promises that are never awaited.
   * Realtime-dependent UI tests use the `FakeSocket` / `fakeIo` kit in `apps/web/test/`, which implements the small

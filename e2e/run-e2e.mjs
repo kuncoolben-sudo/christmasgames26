@@ -53,9 +53,34 @@ const ARTIFACTS = path.join(ROOT, 'e2e', 'artifacts');
 const WEB_DIST = path.join(ARTIFACTS, 'web-dist');
 const SHOTS = path.join(ARTIFACTS, 'screenshots');
 const DOCS_SHOTS = path.join(ROOT, 'docs', 'screenshots');
-/** The video the fake camera plays: team 7's printed card, turned to C for 3 s and then to A for 3 s, on a loop. */
+/**
+ * The video the scanner phone's fake camera plays: team 7's printed card, turned to C and then to A, each held for a
+ * while, on a loop. The phone step only has to see both letters, in whatever order the loop happens to show them.
+ */
 const FAKE_CAMERA_CLIP = path.join(ARTIFACTS, 'fake-camera', 'team-07.y4m');
 const FAKE_CAMERA_TEAM = 7;
+/**
+ * How long that card keeps each letter, in seconds. The reader needs about half a second to commit to a letter on a
+ * fast machine; a letter must stay up many times longer than that, or a slow runner never gets to show it.
+ * The picture of a held card does not change, so a longer hold costs only disk space (about 14 MB per second).
+ */
+const FAKE_CAMERA_HOLD_SECONDS = 4;
+/**
+ * The video the Scanner Lab's fake camera plays: the same card, held perfectly still at one letter. A distance trial
+ * starts a reading and expects the card to keep its letter until that reading ends, as a person holding a card up
+ * would. Racing a card that turns by itself made that step depend on the speed of the machine: with a 3 s hold it
+ * passed on a fast runner but failed once on a slower one (the first run on `main` after Phase 2 merged; its log only
+ * said that the result never appeared). With a hold of 0.8 s it fails on a fast machine too, and the page then says
+ * "Wrong letter!": the card had been turned in the middle of the reading.
+ */
+const FAKE_CAMERA_STILL_CLIP = path.join(ARTIFACTS, 'fake-camera', 'team-07-still-a.y4m');
+const FAKE_CAMERA_STILL_LETTER = 'A';
+/** Chromium flags for a camera that plays a video file, without a permission prompt. */
+const fakeCameraArgs = (clip) => [
+  '--use-fake-device-for-media-stream',
+  '--use-fake-ui-for-media-stream',
+  `--use-file-for-fake-video-capture=${clip}`,
+];
 
 const SKIP_BUILD = process.env.E2E_SKIP_BUILD === '1';
 const REQUIRE_WEBGL = process.env.E2E_REQUIRE_WEBGL === '1';
@@ -365,21 +390,26 @@ async function main() {
     writeFileSync(marker, API_FOR_BROWSERS);
   }
 
-  // 1b. the video the phone's camera will show
-  if (!SKIP_BUILD || !existsSync(FAKE_CAMERA_CLIP)) {
-    log('Making the fake-camera video (a printed team card turned to C, then to A)…');
-    mkdirSync(path.dirname(FAKE_CAMERA_CLIP), { recursive: true });
+  // 1b. the videos the cameras will show: the phone's (a card turned to C, then to A) and the Lab's (a still card)
+  const clips = [
+    {
+      file: FAKE_CAMERA_CLIP,
+      what: 'a printed team card turned to C, then to A',
+      args: [String(FAKE_CAMERA_TEAM), String(FAKE_CAMERA_HOLD_SECONDS), 'C,A'],
+    },
+    {
+      file: FAKE_CAMERA_STILL_CLIP,
+      what: `the same card held still at ${FAKE_CAMERA_STILL_LETTER}`,
+      args: [String(FAKE_CAMERA_TEAM), '1', FAKE_CAMERA_STILL_LETTER],
+    },
+  ];
+  for (const clip of clips) {
+    if (SKIP_BUILD && existsSync(clip.file)) continue;
+    log(`Making a fake-camera video (${clip.what})…`);
+    mkdirSync(path.dirname(clip.file), { recursive: true });
     const made = await run(
       'npm',
-      [
-        'run',
-        'fake-camera',
-        '-w',
-        '@reindeer/vision',
-        '--',
-        FAKE_CAMERA_CLIP,
-        String(FAKE_CAMERA_TEAM),
-      ],
+      ['run', 'fake-camera', '-w', '@reindeer/vision', '--', clip.file, ...clip.args],
       { cwd: ROOT },
     );
     log(`  ${made.trim().split('\n').at(-1)}`);
@@ -390,6 +420,8 @@ async function main() {
   let proxy;
   let web;
   let browser;
+  /** The Scanner Lab step's own browser (a camera that shows a card that never moves). */
+  let labBrowser;
   const pages = new Map();
   const results = [];
   const shots = new Map();
@@ -408,18 +440,15 @@ async function main() {
         '--use-angle=swiftshader',
         '--enable-unsafe-swiftshader',
         '--ignore-gpu-blocklist',
-        // A camera that plays the video made above, and no permission prompt. Only the contexts that ask for the
-        // camera (the phone, the Scanner Lab) are affected.
-        '--use-fake-device-for-media-stream',
-        '--use-fake-ui-for-media-stream',
-        `--use-file-for-fake-video-capture=${FAKE_CAMERA_CLIP}`,
+        // The phone's camera: the card turned to C and then to A. Only the contexts that ask for a camera are affected.
+        ...fakeCameraArgs(FAKE_CAMERA_CLIP),
       ],
     });
     const probe = await browser.newContext();
     const baseUserAgent = await (await probe.newPage()).evaluate(() => navigator.userAgent);
     await probe.close();
-    const open = async (device, options) => {
-      const context = await browser.newContext({
+    const open = async (device, options, host = browser) => {
+      const context = await host.newContext({
         ...options,
         userAgent: `${baseUserAgent} e2e-${device}`,
       });
@@ -679,43 +708,48 @@ async function main() {
     await step(
       'scanner lab (no game, no sign-in): a distance trial against the printed card is recorded as right',
       async () => {
-        const lab = await open('lab', {
-          viewport: { width: 390, height: 844 },
-          deviceScaleFactor: 2,
-          isMobile: true,
-          hasTouch: true,
-          permissions: ['camera'],
-        });
+        // Its own browser, because a browser has one fake camera and this one has to show a card that never moves.
+        labBrowser = await chromium.launch({ args: fakeCameraArgs(FAKE_CAMERA_STILL_CLIP) });
+        const lab = await open(
+          'lab',
+          {
+            viewport: { width: 390, height: 844 },
+            deviceScaleFactor: 2,
+            isMobile: true,
+            hasTouch: true,
+            permissions: ['camera'],
+          },
+          labBrowser,
+        );
         await lab.goto(`${WEB_ORIGIN}/lab`);
         await lab.getByRole('heading', { level: 1, name: 'Scanner Lab' }).waitFor();
         await lab.getByRole('button', { name: 'Start camera' }).click();
-        // The clip turns the card every 3 s. Start the trial right after a turn, so that the card keeps its letter
-        // for the whole reading (about half a second) and the trial cannot straddle the next turn.
-        let before = null;
-        let letter = null;
+        const letter = FAKE_CAMERA_STILL_LETTER;
+        // The tile shows the letter once the reader has committed to it: camera, worker and reader all work.
         await eventually(
-          'the card to be turned in front of the camera',
-          async () => {
-            const now = await letterOfTeam7(lab);
-            if (now && before && now !== before) {
-              letter = now;
-              return true;
-            }
-            if (now) before = now;
-            return false;
-          },
-          { timeoutMs: 30_000, intervalMs: 40 },
+          `the Lab to read the card as ${letter}`,
+          async () => (await letterOfTeam7(lab)) === letter,
+          { timeoutMs: 30_000, intervalMs: 50 },
         );
         await lab.getByRole('radio', { name: letter, exact: true }).check({ force: true });
         await lab.getByRole('button', { name: 'Read now' }).click();
-        await lab.getByText(`Right: ${letter} was read`).waitFor({ timeout: 8000 });
+        // A trial ends by itself with one of three messages (the third after its own 8 s limit). Wait for whichever comes,
+        // then insist on the first, so that a failure says what the page actually showed instead of "timed out".
+        const ended = lab.getByText(/^(Right: |Wrong letter!|No reading within )/).first();
+        await ended.waitFor({ timeout: 12_000 });
+        const said = (await ended.innerText()).replace(/\s+/g, ' ').trim();
+        assert(
+          said.startsWith(`Right: ${letter} was read`),
+          `the trial against the card held at ${letter} is recorded as right (the page said: "${said}")`,
+        );
         assert(
           /right/.test((await lab.getByTestId(`cell-1-${letter}`).innerText()).toLowerCase()),
           'the distance table marks the cell as right',
         );
         await shot(lab, '08b-lab-trial-right');
         await lab.getByRole('button', { name: 'Stop camera' }).click();
-        await lab.close();
+        await labBrowser.close();
+        labBrowser = undefined;
         pages.delete('lab');
       },
     );
@@ -915,6 +949,7 @@ async function main() {
       path.join(ARTIFACTS, 'report.json'),
       JSON.stringify({ finishedAt: new Date().toISOString(), results }, null, 2),
     );
+    await labBrowser?.close().catch(() => undefined);
     await browser?.close().catch(() => undefined);
     if (web) await new Promise((done) => web.close(() => done()));
     await proxy?.close();
