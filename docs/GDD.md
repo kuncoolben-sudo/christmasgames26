@@ -96,27 +96,49 @@ A team's race position therefore depends only on that team. Final podium ranks b
 Visibility rule: points, race and boss changes become visible **at the reveal step**, never at scan time, so the
 projector cannot leak whether a team's card was right while others are still answering.
 
-## 6. QR card system (design — built in Phase 2)
+## 6. QR card system (built in Phase 2 — real-iPhone acceptance pending)
 
-* **10 unique cards**, A4 portrait, one per team. Each card shows a large QR code, the team **number + emoji + colour band**,
-  and the letters **A, B, C, D on the four edges**, each readable when *its* edge is at the top.
-* **Answer by rotation:** the team holds the card so that its chosen letter is at the **top** and faces the teacher.
-* **Orientation detection** uses the decoded QR's corner coordinates (finder-pattern order gives the card's true "up"),
-  cross-checked with an **asymmetric visual marker** printed on the card. The angle is quantised to A/B/C/D with a
-  ±15° dead-zone around the diagonals; ambiguous frames are rejected ("rotate straighter") rather than guessed.
+As built. Printing, assembling, using and testing the cards: [CARDS.md](CARDS.md). Measurements and what was and was not
+verified: [PHASE2_REPORT.md](PHASE2_REPORT.md).
 
-  | Letter at the top | QR appears rotated |
+* **10 unique cards, one per team [Confirmed]. Each card is four A4 sheets joined into one 396 × 570 mm card** (the
+  owner's decision: a QR symbol big enough for a phone at the back of the room). It shows the QR symbol, the team
+  **number + emoji + name**, the letters **A B C D** (one on each edge) and a row of **marker dots** on each edge
+  (A has one filled dot, B two, C three, D four).
+* **Answer by rotation:** the team holds the card so that its chosen letter is at the **top**, as the phone sees it, and
+  facing the teacher.
+
+  | Letter at the top | How the card is held |
   | --- | --- |
-  | A | 0° |
-  | B | 90° counter-clockwise |
-  | C | 180° |
-  | D | 90° clockwise |
-* **Payload:** a tiny alphanumeric string (proposal: `RR26T07` + check character) so the code stays at QR version 1–2
-  with large modules — better reads at classroom distance. The server maps card code → team; unknown codes are rejected.
-* **Scanning UX:** the teacher sweeps the phone across the room; each recognised card gives immediate haptic/visual
-  feedback ("Team 4 · C ✓") and is sent as one `scan:submit`. Duplicates are shown as "already answered".
-* No mock/simulated orientation detector may be shipped as the final implementation (**project rule**). A *manual answer*
-  entry for the teacher is a legitimate fallback, not a substitute.
+  | A | as printed (team number at the top) |
+  | D | turned a quarter turn clockwise |
+  | C | turned half a turn |
+  | B | turned a quarter turn anti-clockwise |
+* **Detection** (`@reindeer/vision`, in a Web Worker on the phone): the QR symbol is read by zxing-wasm (jsQR is the
+  fallback reader); the card's turn is measured from the symbol's four corners and snapped to the nearest letter
+  **provided it is within ±25° of one of the four directions**. The 40° around each diagonal are a dead zone: the phone
+  shows "between two letters" and the reading is never used — a refusal is better than a wrong letter. A reading only
+  counts once it is **steady**: the same letter in at least three pictures over at least 350 ms.
+* **The marker dots are a second opinion that can only veto.** If the dots say the card is the other way up from the
+  symbol (the QR sticker was glued on sideways), the card is refused instead of misread; in the tests a mis-assembled
+  card was read as a wrong letter in 24 of 24 frames without the dots, and in 0 of 24 with them. An OpenCV.js
+  clean-up stage can rescue marginal pictures (small, blurred, noisy); it is optional and has a security cost, see
+  [SECURITY.md §6](SECURITY.md).
+* **Payload:** `RR1-T07-Q` — format `RR1`, card code `T07`, one check character. A version-1 symbol (21 × 21 squares)
+  with error correction H keeps the squares as large as possible. The **server** maps the card code to a team of the
+  live game; unknown or malformed codes are refused (`UNKNOWN_CARD` / `INVALID_PAYLOAD`).
+* **Scanning UX (built):** the teacher taps *Start camera* (iPhones require a tap), holds the phone upright and points it
+  at the class from 1–4 m. The phone shows the live picture with an outline and a letter badge on every card, and ten tiles,
+  one per team, with the letter that team's card shows right now. A tick on a tile means the game server recognised the
+  card. Before the lesson a **card check** shows which of the ten cards are in good order (§6 of CARDS.md). Hints in
+  plain words ("A card is too far away. Come closer.") replace guesswork.
+* **Not yet (Phase 3):** sending a steady reading as an answer (`scan:submit`) — one answer per team per question,
+  duplicates shown as "already answered", the manual fallback. In Phase 2 the phone reads and checks, and **never changes
+  the game**.
+* **No mock orientation detector is shipped as the final implementation [project rule].** The reader is real. Its tests use
+  synthetic camera frames and the real print files, and a Chromium run with a fake camera playing the printed card; what
+  they cannot prove is a particular phone's lens, so the **acceptance is a real iPhone with the Scanner Lab**
+  ([CARDS.md §8](CARDS.md)). A *manual answer* entry for the teacher (Phase 3) is a legitimate fallback, not a substitute.
 
 ## 7. Screens
 
@@ -129,8 +151,14 @@ ten-team scoreboard (colour, emoji badge, name, score), "who has answered" ticks
 **pause overlay**, a small connection indicator, and an **Enable sound** gate (browsers block autoplay).
 
 ### Mobile QR scanner (`/scanner`, teacher's phone)
-Pairs by one-time code/QR, shows connection state and latency, the current question status, and (Phase 2) the camera view
-with live overlays for every detected card. Designed for one-handed use, keeps the screen awake while scanning (P2).
+Pairs by one-time code/QR, shows connection state and latency, the current question status, and the **camera**: the live
+picture with an outline and letter badge on every card, ten team tiles, hints, the card check and a "technical details"
+panel (Phase 2). Designed for one-handed use; keeps the screen awake while the camera runs.
+
+### Scanner Lab (`/lab`, any phone, no game needed)
+A stand-alone page for trying the printed cards on a real phone: the same camera and card reader, plus a **distance test**
+(choose the distance and the letter, hold the card, tap *Read now*; the Lab records right / wrong / no reading, how fast, and
+how big the squares looked, and gives a pass/fail verdict). Needs no teacher login and no server. See [CARDS.md §8](CARDS.md).
 
 ### Teacher dashboard (`/teacher`)
 Login → sessions list → **control panel**: device pairing (codes + QR), connection/persistence status, a phase stepper,
@@ -189,6 +217,7 @@ Later phases add: current question + answer key, per-team answered ticks, *Reope
 | Q7 | Pronunciation voice: American, British, or Thai-teacher recordings? | undecided (P5) |
 | Q8 | Repository visibility (answer keys) — private repo or DB-held questions? | public repo, sample content only |
 | Q9 | Character design for the villain given IP considerations | original "Grinch-inspired" design |
+| Q10 | **Card reader clean-up (OpenCV.js) and the security policy:** the optional rescue stage needs `'unsafe-eval'` in the Content-Security-Policy, which the production site does not allow. Options: keep it off (default), allow it for the reader's worker file only, or replace the two OpenCV filters with plain TypeScript. Real-phone tests will show whether it is needed at all. | off in production; the Scanner Lab (no policy) shows what it would add |
 
 ## 13. Accessibility and inclusion
 

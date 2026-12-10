@@ -141,9 +141,30 @@ longer at that version the command fails with `STALE_STATE` instead of skipping 
 
 | Event | Payload → ack |
 | --- | --- |
-| `scan:submit` **(P2/P3)** | `{cardCode, option, confidence, angleDeg, frameId, capturedAt}` → `{ok:true, status:"accepted"\|"duplicate"…}` |
+| `scan:check` | `{payload}` — the text the phone decoded from a card (at most 32 characters) → `{ok:true, team:{teamNo,name,emoji,color}}` or `{ok:false, error}` |
+| `scan:submit` **(P3)** | `{cardCode, option, confidence, angleDeg, frameId, capturedAt}` → `{ok:true, status:"accepted"\|"duplicate"…}` |
 
-In Phase 1 the scanner namespace carries only the common events (status, presence, ping).
+The scanner namespace also carries the common events (state, presence, ping); its whitelist is exactly
+`state:request`, `client:ping` and `scan:check`.
+
+**`scan:check` (Phase 2) is a dry run: "whose card is this?"** The server parses the card text (`RR1-T07-Q`: format,
+card code, check character), looks the card code up in the **live session's roster** and answers with the team as the
+teacher sees it. The phone never receives the table of card codes, and the server never trusts the phone's idea of which
+team a card is. It changes **nothing**: no answer, no score, no version bump, no `state:sync`. It works in every
+phase and while the game is paused, because it never touches the game.
+
+| Answer | When |
+| --- | --- |
+| `INVALID_PAYLOAD` | the text is malformed, is not a game card ("This is not a Christmas Reindeer Race card"), or is from another format version ("…a different version of the game") |
+| `UNKNOWN_CARD` | a well-formed card whose code no team of this game has |
+| `NOT_FOUND` | the session no longer exists |
+| `INTERNAL` | unexpected error (logged without the card text) |
+
+The phone asks **once** per card, when the card first holds a steady reading (and again only after the answer was
+"could not ask"), never once per camera frame. Card text is **never written to the server logs**.
+
+Phase 3 adds `scan:submit`: the same card text plus the letter the phone read; the server then also decides whether it
+counts (right moment, known team, not a duplicate).
 
 ### `/display`
 
@@ -188,6 +209,7 @@ No state-changing events. **(P5)** may add `cinematic:finished` so the dashboard
 | `FORBIDDEN` | authenticated but not allowed (credential of the wrong kind for this namespace, or an event that is not allowed on it) |
 | `INVALID_PAYLOAD` | failed schema validation |
 | `NOT_FOUND` | session unknown **or not owned by the caller** (deliberately indistinguishable) |
+| `UNKNOWN_CARD` | **(Phase 2, `scan:check`)** a well-formed card that belongs to no team of this game |
 | `STALE_STATE` | `expectedVersion` does not match the current version |
 | `INVALID_TRANSITION` | command is not allowed in the current phase/status |
 | `GAME_PAUSED` | the game is paused |
@@ -199,4 +221,6 @@ No state-changing events. **(P5)** may add `cinematic:finished` so the dashboard
 
 The web client adds a few codes of its own that never travel over the wire: `NETWORK` (no response), `TIMEOUT` (no answer
 within the timeout, 10 s), `BAD_RESPONSE` (answer failed schema validation) and `PROTOCOL_MISMATCH`.
-| *(P3)* `DUPLICATE_ANSWER`, `QUESTION_NOT_OPEN`, `UNKNOWN_CARD`, `UNKNOWN_TEAM` | answer-path errors, added with the answer pipeline |
+
+Phase 3 adds the answer-path errors (`DUPLICATE_ANSWER`, `QUESTION_NOT_OPEN`, `UNKNOWN_TEAM`) together with the answer
+pipeline.

@@ -45,7 +45,7 @@ After each activity teams advance by their correct answers. The ending: Santa fo
 | Phase | Scope | Status |
 | --- | --- | --- |
 | 1 | architecture, frontend + backend foundation, DB connection, teacher auth, realtime | **done — see `docs/PHASE1_REPORT.md`** |
-| 2 | QR card system and A/B/C/D orientation detection (real phones) | not started |
+| 2 | QR card system and A/B/C/D orientation detection (real phones) | **built and tested; real-iPhone acceptance by the owner is pending — see `docs/PHASE2_REPORT.md`, `docs/CARDS.md` §8** |
 | 3 | both quiz systems and scoring | not started |
 | 4 | 3D race and shared boss battle | not started |
 | 5 | 3D assets, animation, sound, opening and ending cinematics | not started |
@@ -60,9 +60,12 @@ npm install            # all workspaces
 npm run dev            # server :8787 + web :5173
 npm run check          # typecheck + lint + all tests, no browser (run before every push)
 npm run build          # server bundle + web build
-npm run e2e            # builds both apps, then drives 3 real Chromium contexts (needs Chromium; not part of check)
+npm run e2e            # builds both apps, then drives real Chromium contexts, camera included (needs Chromium; not part of check)
 npm run audit:prod     # npm audit, production dependencies, high and above
 npm run db:migrate     # apply supabase/migrations to DATABASE_URL
+npm run cards:build    # regenerate print/cards (PDF) from content/teams.json (needs Chromium)
+npm run cards:verify   # read the real print PDFs back like a camera (needs poppler-utils)
+npm run build:lab -w @reindeer/web   # stand-alone Scanner Lab → apps/web/dist-lab
 ```
 
 Requirements: Node ≥ 22.22. TypeScript is pinned to **6.0.x** because `typescript-eslint` does not support TS 7 yet.

@@ -99,11 +99,15 @@ No Supabase variables exist in the frontend by design.
 
 * GitHub Actions (`.github/workflows/ci.yml`, read-only token, superseded runs cancelled) on every push to `main`,
   every pull request and on demand, as three independent jobs:
-  1. **check** — `npm ci` → typecheck → lint → tests against a **PostgreSQL 16 service container** (`TEST_DATABASE_URL`;
-     the `anon`/`authenticated` roles are created first so the Supabase privilege test really runs) → build;
+  1. **check** — `npm ci` → poppler → typecheck → lint → tests against a **PostgreSQL 16 service container**
+     (`TEST_DATABASE_URL`; the `anon`/`authenticated` roles are created first so the Supabase privilege test really
+     runs; poppler lets the suite read the real print PDFs back) → build;
   2. **audit** — `npm run audit:prod` (production dependencies, high and above);
-  3. **e2e** — installs Chromium and runs `npm run e2e` with `E2E_REQUIRE_WEBGL=1` (the 3D scene must reach the real
-     WebGL state, not the fallback); the screenshots are uploaded as an artifact.
+  3. **e2e** — installs poppler and Chromium and runs `npm run e2e` with `E2E_REQUIRE_WEBGL=1` (the 3D scene must reach
+     the real WebGL state, not the fallback); the phone's camera is a video of a printed card; the screenshots are
+     uploaded as an artifact.
+* A fourth workflow, `scanner-lab-pages.yml`, is **manual** (`workflow_dispatch`): it publishes the stand-alone Scanner Lab
+  to GitHub Pages (§8). It is not part of CI and the game does not depend on it.
 * Vercel and Render deploy automatically from `main`; Vercel also builds a preview per PR (add its URL to
   `PUBLIC_WEB_ORIGINS` if you want to test a preview against the live API).
 * Migrations are **forward-only** and applied explicitly before the code that needs them. In Phase 1 that is the manual
@@ -119,7 +123,7 @@ No Supabase variables exist in the frontend by design.
 | **School networks** | Some filter WebSockets: Socket.IO falls back to long-polling automatically. Ask IT to allow `*.onrender.com` and `*.vercel.app` (or use custom domains). |
 | **Autoplay audio** | Browsers block sound until a click; the display has an explicit "Enable sound" gate (AudioManager). |
 | **Projector PC** | Needs WebGL 2 (any 2015+ machine). If WebGL is unavailable or the scene crashes, the display shows an explanatory fallback panel and the HUD (phase, teams, boss HP) keeps working. |
-| **Phone camera** | HTTPS is mandatory (Vercel provides it) and the page's `Permissions-Policy` already allows `camera=(self)`; Phase 2 documents the tested iOS/Android browsers. |
+| **Phone camera** | HTTPS is mandatory (Vercel provides it) and the page's `Permissions-Policy` allows `camera=(self)`. Use **Safari** (or Chrome) itself: an in-app browser (a chat or social app's built-in viewer) cannot open the camera. The static host must serve `.wasm` as `application/wasm` (Vercel and GitHub Pages do). The tested browsers are listed in [PHASE2_REPORT](PHASE2_REPORT.md); an iPhone has **not** been tested yet. |
 | **Clock/DST** | No client-side time logic; the server provides `serverTime`. |
 | **Backups** | Supabase daily backups (paid tiers) or `pg_dump` before term; sessions are small (a few hundred rows). |
 
@@ -137,4 +141,21 @@ or Postgres advisory locks. That is explicitly **out of scope** for the classroo
 2. Create a session; open *Pair display* on the projector PC and *Pair scanner* on the phone.
 3. Press **Test sound** on the display and check that the scanner badge is green.
 4. Confirm both device badges are connected, then press **Start game**.
-5. (Phase 2+) run the card self-test with all 10 cards at the real seating distance.
+5. Run the **card check** on the scanner phone with all 10 cards at the real seating distance ([CARDS §6](CARDS.md)); anything not green is fixed before the class starts.
+
+## 8. Trying the cards on an iPhone before the game is deployed
+
+An iPhone opens its camera **only on an https page**, and the game is not deployed until Phase 6. The **Scanner Lab** (the
+card scanner with a distance test, no server, no sign-in) exists for exactly this, and can be reached three ways:
+
+| Way | How | Notes |
+| --- | --- | --- |
+| **GitHub Pages** (easiest, free for a public repository) | 1. In the repository: *Settings → Pages → Build and deployment → Source: **GitHub Actions***. 2. *Actions → Scanner Lab (GitHub Pages) → Run workflow* (branch `main`). 3. Open the address the run shows (`https://<owner>.github.io/<repository>/`) on the iPhone, in **Safari**. | The page is public and contains no game data or secrets — it is the scanner only. **The workflow has been written and its output tried in Chromium from a sub-path, but it has not run on GitHub yet**; if the run fails, send the log. |
+| **The deployed site** (from Phase 6) | open `/lab` on the Vercel address | the same page inside the game's web app |
+| **An https tunnel to your computer** | run `npm run dev`, tunnel port 5173 with any https tunnel tool, open `/lab` on the phone | handy for development; the tunnel address changes each time |
+
+Locally, `npm run build:lab -w @reindeer/web` writes the stand-alone page to `apps/web/dist-lab/lab.html` (every asset
+path is relative, so it works from any folder; the workflow copies it to `index.html` for Pages). GitHub Pages sends no
+Content-Security-Policy, so the optional OpenCV clean-up works there; on the production site it does not
+([Security §6](SECURITY.md)). That difference is useful: the Lab can show what the clean-up would add on a real phone before
+anyone decides whether to allow it.

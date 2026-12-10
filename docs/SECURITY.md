@@ -67,7 +67,7 @@ Device tokens live in `localStorage` (so a refreshed projector tab stays paired)
 | T2 | Student forges a scan for another team | scanner role needs a valid device token; card codes are checked against the session's teams; one answer per team; teacher can reopen | P3 |
 | T3 | Student photographs/holds up another team's card | classroom process + 10 unique cards; scanning is by the teacher only; cards can be rotated by the teacher between lessons | process |
 | T4 | Brute-forcing pairing codes / passwords | single-use short-lived codes, IP rate limits, scrypt, uniform error | P1 |
-| T5 | Token theft (XSS/shoulder-surf) | no `dangerouslySetInnerHTML`; React escaping; **strict CSP with no inline script/style and no `eval`** (§6), verified end-to-end; device tokens revocable; teacher token 12 h, kept in `sessionStorage` | P1 |
+| T5 | Token theft (XSS/shoulder-surf) | no `dangerouslySetInnerHTML`; React escaping; **strict CSP with no inline script/style and no JavaScript `eval`** (§6), verified end-to-end; device tokens revocable; teacher token 12 h, kept in `sessionStorage` | P1 |
 | T6 | Flooding the server with events | per-socket token bucket, 64 KiB packet limit, disconnect after 25 violations, `express-rate-limit` on HTTP (numbers in §6) | P1 |
 | T7 | SQL injection | parameterised queries only (`$1…`); no string-built SQL; migrations are static files | P1 |
 | T8 | XSS through team names | length/charset validation (no control chars, no `<` `>`), React escapes output | P1 |
@@ -78,6 +78,10 @@ Device tokens live in `localStorage` (so a refreshed projector tab stays paired)
 | T13 | Dependency compromise | lockfile committed, `npm ci` in CI, `npm audit --omit=dev --audit-level=high` job (currently 0 findings; an `overrides` entry pins a patched `ws`), minimal dependency set | P1 |
 | T14 | Server restart or crash loses the lesson | write-behind snapshots + audit log, graceful shutdown flush, rehydration | P1 |
 | T15 | Replay of an old scan | one active answer per team/question (DB partial unique index); scans are only accepted while a question is `open` | P3 |
+| T16 | A student prints or photographs a card of another team and shows it to the phone | cards carry only a team number, emoji and name (no quiz content, no secret); who may answer is decided by the server (one answer per team per question); the teacher stands at the phone and sees whose card it is on screen | P2 / P3 |
+| T17 | A forged or damaged card text (garbage, another game's QR, a card of a future format) reaches the server | `scan:check` validates length (≤ 32), format, version and check character with zod before use, then resolves the code against the **live roster** — the phone never holds the table of codes; unknown cards answer `UNKNOWN_CARD`; the text is never logged | P2 |
+| T18 | The classroom camera feed leaks | frames are analysed **on the phone**, in a worker, and are never sent anywhere or stored; the only thing sent is the decoded card text (9 characters) in `scan:check`; the screen says so; `Permissions-Policy` allows the camera for this origin only | P2 |
+| T19 | A third-party script or an injected string runs in the page through the card reader's dependencies (zxing-wasm, jsQR, OpenCV.js) | all three are bundled and served from our own origin (no CDN); the policy allows WebAssembly compilation (`'wasm-unsafe-eval'`) but **not** JavaScript `eval` — the OpenCV clean-up, which needs `eval`, therefore stays off in production (§6); `npm audit` covers the three packages | P2 |
 
 ## 6. Transport, browser hardening and abuse limits
 
@@ -88,7 +92,7 @@ Device tokens live in `localStorage` (so a refreshed projector tab stays paired)
 
   | Header | Value |
   | --- | --- |
-  | `Content-Security-Policy` | `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob: data:; connect-src 'self' https: wss:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'` |
+  | `Content-Security-Policy` | `default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob: data:; connect-src 'self' https: wss:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'` |
   | `Strict-Transport-Security` | `max-age=63072000; includeSubDomains` |
   | `X-Content-Type-Options` / `X-Frame-Options` | `nosniff` / `DENY` |
   | `Referrer-Policy` | `strict-origin-when-cross-origin` |
@@ -98,9 +102,28 @@ Device tokens live in `localStorage` (so a refreshed projector tab stays paired)
   The policy has no `'unsafe-inline'` and no `'unsafe-eval'`: the build emits one external module script and one stylesheet, and
   fonts are self-hosted. **It is tested, not assumed:** `npm run e2e` serves the production build with exactly these headers
   (the only change is adding the loopback API origin to `connect-src`) and fails on any console error, so a violation — the
-  QR images (`data:`), the WebGL scene (`blob:`), the fonts, the cross-origin WebSocket — breaks the run. Known follow-ups:
-  `connect-src https: wss:` is deliberately broader than necessary until the API host exists — tighten it to the Render URL in
-  Phase 6 — and Phase 2 will add `'wasm-unsafe-eval'` to `script-src` for OpenCV.js.
+  QR images (`data:`), the WebGL scene (`blob:`), the fonts, the cross-origin WebSocket, and since Phase 2 the card reader's
+  worker and WebAssembly — breaks the run. Known follow-up: `connect-src https: wss:` is deliberately broader than necessary
+  until the API host exists — tighten it to the Render URL in Phase 6.
+
+  **`'wasm-unsafe-eval'` (added in Phase 2).** The card reader (zxing-wasm) is WebAssembly that runs in a Web Worker. Compiling
+  WebAssembly needs this keyword — and the header also applies to the worker's own script response, which is why it is in
+  the global policy. It allows **WebAssembly compilation only**; it does not allow `eval()` or `new Function()`. The `.wasm`
+  file is served by us (`'self'`), and the host must send it as `application/wasm` (Vercel and GitHub Pages do; otherwise the
+  browser still works, through a slower fallback, and logs an error).
+
+  **OpenCV.js and `'unsafe-eval'` — an open owner decision.** The optional "extra clean-up" (OpenCV.js sharpening/upscaling for
+  marginal pictures) is a 15 MB WebAssembly build whose loader builds functions from strings with `new Function(...)`, which
+  only `'unsafe-eval'` allows. We measured this in a real Chromium under the production policy: the reader works fully, and
+  the clean-up reports **"Not available"** with the reason (the loader first tests whether the page may evaluate code, so it
+  does not even download the 15 MB). Granting `'unsafe-eval'` to the whole site weakens the protection against script
+  injection (threat T5), so the default is **off in production**. What it would buy: in the synthetic tests the clean-up
+  turned marginal pictures (symbols of 2–3 pixels per square with blur and noise) from 4–38 % readable into 96–100 %
+  readable, and could not help heavy motion blur at all ([PHASE2_REPORT.md](PHASE2_REPORT.md)); whether it matters with a
+  real iPhone is not known yet. Options, in order of preference: (1) leave it off and see what the real-phone test says;
+  (2) serve the worker script with its own, narrower policy that adds `'unsafe-eval'` for that file only (a worker takes its
+  policy from its own response; untested on Vercel); (3) replace the two OpenCV filters with plain TypeScript. The Scanner Lab
+  hosted on GitHub Pages (no policy) lets the owner measure the benefit first.
 * `trust proxy` is enabled for Render so rate limiting sees client IPs, not the proxy.
 * **Abuse limits** (defaults in `apps/server/src/routes/rate-limits.ts` and `realtime/gateway.ts`; in-memory per process, which matches
   the single-instance deployment):
@@ -135,6 +158,9 @@ Device tokens live in `localStorage` (so a refreshed projector tab stays paired)
 * Stored data: teacher username/display name/password hash, session/team/answer records, audit events.
 * Thailand's PDPA treats children's data with extra care; keeping the system PII-free avoids the issue. If real student
   names are ever added, a retention policy and consent flow are required first.
+* **The camera picture never leaves the phone.** Frames are analysed on the device, in a worker, and are neither stored nor
+  uploaded; the screen says so before the camera starts. The only thing the scanner sends is the decoded card text (nine
+  characters such as `RR1-T07-Q`, which identifies a team card, not a person).
 * Logs contain ids and event types, never tokens, passwords or card payloads. Sessions can be deleted (`ON DELETE
   CASCADE` removes teams, questions, answers and events).
 
@@ -147,11 +173,15 @@ contain no answer keys; RLS enabled on every table; the 10-team and one-answer c
 (three browsers) additionally proves: a wrong password is refused, pairing and revocation work, the app runs under the CSP above,
 and there are no console errors. A production-mode boot of the built server was checked by hand: it refuses to start without
 `DATABASE_URL`, with a short `JWT_SECRET` or with a wildcard origin, has no development account, and allows CORS only for the
-configured origin. See [RISKS_AND_TESTING.md](RISKS_AND_TESTING.md).
+configured origin. Phase 2 adds: `scan:check` validation and roster lookup (malformed, wrong version, unknown card,
+oversized, wrong role), the scanner whitelist, and the production-policy run with a camera playing a real printed card
+through the worker and WebAssembly reader. See [RISKS_AND_TESTING.md](RISKS_AND_TESTING.md).
 
 ## 10. Residual risks (accepted for now)
 
 * Stateless teacher JWTs cannot be revoked individually (12 h lifetime; rotate `JWT_SECRET` in an emergency).
+* The card reader's optional OpenCV clean-up is off in production because it needs `'unsafe-eval'` (§6); a rescue stage for
+  marginal pictures is therefore not available there until the owner decides (GDD Q10).
 * In-memory rate-limit and pairing stores reset on restart and are per-instance (acceptable for one instance).
 * The CSP allows `connect-src https: wss:` (any HTTPS host) until the API origin is fixed in Phase 6; script injection is still blocked
   by `script-src 'self'`.
