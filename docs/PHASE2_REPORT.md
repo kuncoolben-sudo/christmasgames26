@@ -117,13 +117,14 @@ and reads each card turned to A, B, C, D at 12, 6 and 4 pixels per square: **all
 
 ### 3.5 Real browser, fake camera, production policy
 
-`npm run e2e` makes a video of team 7's *printed* card turned to C for 3 s and then to A for 3 s, starts Chromium with that
-video as its camera, serves the production build with the real `vercel.json` headers and runs, on the phone context:
-*Start camera → the tile of team 7 shows C and then A → the game server answers `scan:check` and the tile gets its tick →
-Stop camera*; and, in a fourth context, the stand-alone **Lab**: *Start camera → right after the card is turned, choose
-that letter → Read now → "Right: A was read in 0.5 s (8.0 px per square)" and the table cell is marked*. Numbers from the
-run: the letter appears **≈ 0.7 s** after the tap, about **0.5 s** after a turn; about 10 pictures a second (the clip's own
-frame rate); 9–16 ms a picture; no console error.
+`npm run e2e` makes two videos of team 7's *printed* card — one turned to C for 4 s and then to A for 4 s, one held still
+at A — starts Chromium with the first as its camera, serves the production build with the real `vercel.json` headers and
+runs, on the phone context: *Start camera → the tile of team 7 shows C and then A → the game server answers `scan:check`
+and the tile gets its tick → Stop camera*; and then the stand-alone **Lab**, in a second Chromium whose camera shows the
+still card: *Start camera → the tile reads A → choose A → Read now → "Right: A was read in 0.4 s (8.0 px per square)" and
+the table cell is marked* (§5, item 11, says why the Lab has its own camera). Numbers from the run: the letter appears
+**≈ 0.7 s** after the tap, about **0.5 s** after a turn; about 10 pictures a second (the clip's own frame rate); 9–16 ms a
+picture; no console error.
 
 A separate one-off probe (a script, not part of `npm run e2e`) checked the stand-alone Lab bundle: built with
 `npm run build:lab` and served the way GitHub Pages would serve it (under a sub-path, no security headers), it read the
@@ -198,6 +199,26 @@ A fake camera proves the software path (camera → worker → WebAssembly → se
     the server answers from the live roster and changes nothing. Sending answers is Phase 3, where the quiz, the answer
     window and the duplicate rule exist.
 
+11. **A test that races a moving clip is a timing test (found by the first CI run on `main`).** The browser run passed on
+    the pull request, and the identical code failed its Lab step in the run after the merge, on a runner about twice as
+    slow in every step; the log said only that "Right: A was read" never appeared. The step waited for the card to turn,
+    then started a reading that needs a few more pictures, and the clip turned the card away again after 3 s: if the two
+    delays add up to more than that, the reading straddles a turn and the Lab reports — correctly — "Wrong letter! The card
+    showed A, the phone read C." I reproduced exactly that message on a fast machine by shortening the clip's hold to
+    0.8 s (a 1 s hold still passed; the delays add up to about 1 s here). CPU load on the development machine did not
+    slow the step enough to fail with the 3 s hold, so *how much* slower the CI runner was in that step remains an
+    inference. The fix removes the race instead of widening it: the Lab step now runs in its own Chromium whose camera
+    shows the card held perfectly still, as a person would hold it, and the step's failure message quotes what the page
+    said. The phone step keeps the turning clip (4 s per letter) because it only has to see both letters. Product code
+    was not at fault: the Lab did what it is for.
+12. **A Phase 1 test that stopped passing at 21:00 UTC on the day it was written (found while chasing item 11).** The login
+    test compared a token's expiry — counted on the server's *injected* clock, fixed at 2026-12-10 09:00 UTC, plus the 12 h
+    lifetime — with the machine's real `Date.now()`. It passed all day and failed for good once the wall clock passed
+    21:00 UTC, so every CI run after that moment would have been red with no code change at all (the Phase 2 pull request
+    and the post-merge run both finished a few minutes before the deadline). It now asserts the expiry against the
+    injected clock and the configured lifetime. All other tests that read the real clock were checked: none mixes it
+    with an injected one.
+
 ## 6. Limitations and what was not verified
 
 * **No real phone has been tried** — iPhone or Android. Everything above is simulation, print-file reading and a fake camera.
@@ -237,10 +258,10 @@ A fake camera proves the software path (camera → worker → WebAssembly → se
 
 ```bash
 npm run check                    # typecheck + lint + all tests (set TEST_DATABASE_URL to include native PostgreSQL)
-npm run e2e                      # builds, makes the fake-camera video, drives real Chromium (needs Chromium; poppler optional)
+npm run e2e                      # builds, makes the fake-camera videos, drives real Chromium (needs Chromium; poppler optional)
 npm run cards:verify             # reads the real print PDFs back (needs poppler-utils; ≈ 2 min)
 npm run cards:build              # regenerates print/ from content/teams.json (needs Chromium)
 npm run bench -w @reindeer/vision        # the benchmark tables (a few minutes)
 npm run build:lab -w @reindeer/web       # the stand-alone Scanner Lab → apps/web/dist-lab/
-npx tsx packages/vision/scripts/make-fake-camera.ts out.y4m 7    # the fake-camera video for a team
+npx tsx packages/vision/scripts/make-fake-camera.ts out.y4m 7 [seconds] [letters]   # a fake-camera video for a team (default: C,A for 6 s each; "A" alone = a still card)
 ```

@@ -150,7 +150,7 @@ christmasgames26/
 │
 └─ e2e/                          # run-e2e.mjs: builds, boots API + fault-injecting proxy + static web,
                                  #   drives real Chromium contexts (teacher, projector, phone, Scanner Lab); the phone's
-                                 #   camera is a video of a printed card (packages/vision/scripts/make-fake-camera.ts)
+                                 #   camera is a video of a printed card, the Lab's a still one (packages/vision/scripts/make-fake-camera.ts)
 ```
 
 ### Where each required module lives
