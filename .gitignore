@@ -1,0 +1,33 @@
+# dependencies
+node_modules/
+
+# build output
+dist/
+build/
+coverage/
+*.tsbuildinfo
+.vite/
+
+# env files (never commit real secrets)
+.env
+.env.*
+!.env.example
+
+# logs & OS junk
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+
+# editor
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# test artifacts
+test-results/
+playwright-report/
+e2e/artifacts/
+
+# local scratch
+.tmp/
