@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
+  cardCodeForTeam,
   displayViewSchema,
+  encodeCardPayload,
   PHASES,
   scannerViewSchema,
   stateSyncSchema,
@@ -492,6 +494,91 @@ describe('teacher commands over the socket', () => {
   });
 });
 
+describe('scan:check (Phase 2 dry run)', () => {
+  let w: World;
+  beforeEach(async () => {
+    w = await setup();
+  });
+
+  it('tells the scanner whose card it is, using the live roster (a rename shows up at once)', async () => {
+    const scanner = await w.scanner();
+    const payload = encodeCardPayload('T04');
+    expect(await scanner.raw('scan:check', { payload })).toEqual({
+      ok: true,
+      team: { teamNo: 4, name: 'Prancer', emoji: '🍪', color: '#2A9D8F' },
+    });
+
+    const teacher = await connectOk(w.teacher());
+    const team4 = teacherView(teacher).teams.find((t) => t.teamNo === 4)!;
+    const renamed = await teacher.command({
+      type: 'rename_team',
+      teamId: team4.id,
+      name: 'Prancer Pals',
+      expectedVersion: teacherView(teacher).version,
+    });
+    expect(renamed.ok).toBe(true);
+    expect(await scanner.raw('scan:check', { payload })).toMatchObject({
+      ok: true,
+      team: { teamNo: 4, name: 'Prancer Pals' },
+    });
+  });
+
+  it('is a pure dry run: it changes nothing, whatever the phase', async () => {
+    const scanner = await w.scanner();
+    const before = w.ctx.sessions.peek(w.sessionId)!.state;
+    for (const teamNo of [1, 5, 10]) {
+      const reply = await scanner.raw('scan:check', {
+        payload: encodeCardPayload(cardCodeForTeam(teamNo)),
+      });
+      expect(reply).toMatchObject({ ok: true, team: { teamNo } });
+    }
+    expect(w.ctx.sessions.peek(w.sessionId)!.state).toBe(before);
+  });
+
+  it('refuses text that is not one of our cards, and malformed requests', async () => {
+    const scanner = await w.scanner();
+    const invalid = { ok: false, error: { code: 'INVALID_PAYLOAD' } };
+    expect(await scanner.raw('scan:check', { payload: 'https://example.com/win' })).toMatchObject(
+      invalid,
+    );
+    expect(await scanner.raw('scan:check', { payload: 'RR1-T04-A' })).toMatchObject(invalid); // bad check char
+    expect(await scanner.raw('scan:check', { payload: 'RR2-T04-Q' })).toMatchObject(invalid);
+    expect(await scanner.raw('scan:check', { payload: '' })).toMatchObject(invalid);
+    expect(await scanner.raw('scan:check', { payload: 'x'.repeat(500) })).toMatchObject(invalid);
+    expect(await scanner.raw('scan:check', { payload: 7 })).toMatchObject(invalid);
+    expect(await scanner.raw('scan:check', { payload: 'RR1-T04-Q', extra: true })).toMatchObject(
+      invalid,
+    );
+    expect(await scanner.raw('scan:check', 'RR1-T04-Q')).toMatchObject(invalid);
+    expect(await scanner.raw('scan:check')).toMatchObject(invalid);
+  });
+
+  it('only a scanner may ask: the display and the teacher get FORBIDDEN', async () => {
+    const display = await w.display();
+    const teacher = await connectOk(w.teacher());
+    const payload = encodeCardPayload('T01');
+    for (const probe of [display, teacher]) {
+      expect(await probe.raw('scan:check', { payload })).toMatchObject({
+        ok: false,
+        error: { code: 'FORBIDDEN' },
+      });
+    }
+  });
+
+  it('is covered by the scanner packet budget (a flood is rate limited, not served)', async () => {
+    const scanner = await w.scanner(); // budget: 40-packet burst
+    const payload = encodeCardPayload('T02');
+    const results = await Promise.all(
+      Array.from({ length: 60 }, () => scanner.raw('scan:check', { payload })),
+    );
+    const limited = results.filter(
+      (r) => (r as { error?: { code?: string } }).error?.code === 'RATE_LIMITED',
+    );
+    expect(limited.length).toBeGreaterThanOrEqual(15);
+    expect(scanner.socket.connected).toBe(true);
+  });
+});
+
 describe('abuse protection', () => {
   let w: World;
   beforeEach(async () => {
@@ -509,6 +596,14 @@ describe('abuse protection', () => {
       version: 0,
       phase: 'lobby',
       status: 'active',
+    });
+  });
+
+  it('a teacher command without any payload is answered with INVALID_PAYLOAD, not silence', async () => {
+    const teacher = await connectOk(w.teacher());
+    expect(await teacher.raw('teacher:command')).toMatchObject({
+      ok: false,
+      error: { code: 'INVALID_PAYLOAD' },
     });
   });
 
