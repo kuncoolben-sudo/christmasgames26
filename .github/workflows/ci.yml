@@ -47,6 +47,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Install poppler, which reads the real print PDFs back (a test suite and the e2e camera clip)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends poppler-utils
       - name: Create the Supabase API roles the migrations refer to
         env:
           PGPASSWORD: reindeer_dev
@@ -83,6 +85,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Install poppler, which reads the real print PDFs back (a test suite and the e2e camera clip)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends poppler-utils
       - run: npx playwright install --with-deps chromium
       - run: npm run e2e
         env:

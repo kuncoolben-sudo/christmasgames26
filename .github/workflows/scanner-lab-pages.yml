@@ -1,0 +1,46 @@
+# Publishes the stand-alone Scanner Lab (apps/web/lab.html) to GitHub Pages, so the printed cards can be tried on a real
+# iPhone over https before the game itself is deployed (an iPhone opens its camera only on https pages).
+#
+# Manual on purpose: it needs Pages switched on first (repository Settings -> Pages -> Source: "GitHub Actions"), and
+# nothing in the game depends on it. The page is public and holds no game data; it is only the scanner. See docs/CARDS.md §8.
+name: Scanner Lab (GitHub Pages)
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+env:
+  PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+
+jobs:
+  deploy:
+    name: Build and publish the Scanner Lab
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build:lab -w @reindeer/web
+      # GitHub Pages serves index.html at the root of the site.
+      - run: cp apps/web/dist-lab/lab.html apps/web/dist-lab/index.html
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: apps/web/dist-lab
+      - id: deployment
+        uses: actions/deploy-pages@v4
