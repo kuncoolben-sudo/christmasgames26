@@ -9,6 +9,7 @@ import NotFoundPage from './features/landing/NotFoundPage';
 const TeacherRoutes = lazy(() => import('./features/teacher/TeacherRoutes'));
 const DisplayPage = lazy(() => import('./features/display/DisplayPage'));
 const ScannerPage = lazy(() => import('./features/scanner/ScannerPage'));
+const LabPage = lazy(() => import('./features/lab/LabPage'));
 
 export function App() {
   return (
@@ -20,6 +21,7 @@ export function App() {
             <Route path="/teacher/*" element={<TeacherRoutes />} />
             <Route path="/display" element={<DisplayPage />} />
             <Route path="/scanner" element={<ScannerPage />} />
+            <Route path="/lab" element={<LabPage homeHref="/" />} />
             <Route path="*" element={<NotFoundPage />} />
           </Routes>
         </Suspense>

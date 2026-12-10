@@ -84,6 +84,12 @@ const SHAPES = {
       <path d="M11 18.5h2" />
     </>
   ),
+  camera: (
+    <>
+      <path d="M4 8.5a2 2 0 0 1 2-2h1.6l1.2-2h6.4l1.2 2H18a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z" />
+      <circle cx="12" cy="12.5" r="3.5" />
+    </>
+  ),
   clipboard: (
     <>
       <rect x="5.5" y="4" width="13" height="17" rx="2" />

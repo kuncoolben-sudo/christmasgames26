@@ -1,9 +1,11 @@
 export {
   RealtimeClient,
+  ScannerRealtimeClient,
   TeacherRealtimeClient,
   createDisplayClient,
   createScannerClient,
   createTeacherClient,
+  type CheckCardResult,
   type RealtimeOptions,
   type RealtimeSocket,
   type SocketFactory,

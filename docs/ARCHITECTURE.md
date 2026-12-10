@@ -1,9 +1,11 @@
 # Architecture
 
-> Status: **Phase 1 design — implemented and tested** (see [PHASE1_REPORT.md](PHASE1_REPORT.md)).
+> Status: **Phase 1 (foundation) and Phase 2 (QR cards and the card reader) are implemented and tested** — Phase 2's
+> real-iPhone acceptance is still to be done by the owner. See [PHASE1_REPORT.md](PHASE1_REPORT.md) and
+> [PHASE2_REPORT.md](PHASE2_REPORT.md).
 > Companion documents: [GDD](GDD.md) · [Database](DATABASE.md) · [Realtime protocol](REALTIME_PROTOCOL.md) ·
 > [State machine](STATE_MACHINE.md) · [Security](SECURITY.md) · [Deployment](DEPLOYMENT.md) ·
-> [Risks & testing](RISKS_AND_TESTING.md) · [Design system](DESIGN_SYSTEM.md)
+> [Risks & testing](RISKS_AND_TESTING.md) · [Design system](DESIGN_SYSTEM.md) · [Answer cards](CARDS.md)
 
 ## 1. Confirmed project decisions (frozen)
 
@@ -59,10 +61,13 @@ christmasgames26/
 ├─ tsconfig.base.json            # strict TypeScript settings shared by all packages
 ├─ eslint.config.js · .prettierrc.json · .nvmrc · .editorconfig
 ├─ render.yaml                   # Render blueprint (game server)
-├─ .github/workflows/ci.yml      # jobs: check (typecheck · lint · tests on PostgreSQL · build) · audit · e2e
+├─ .github/workflows/
+│  ├─ ci.yml                     #   jobs: check (typecheck · lint · tests on PostgreSQL · build) · audit · e2e
+│  └─ scanner-lab-pages.yml      #   manual: publishes the stand-alone Scanner Lab to GitHub Pages (https for an iPhone)
 │
 ├─ docs/                         # GDD + technical documentation (maintained with the code)
 │  ├─ PHASE1_REPORT.md           #   what was built, the evidence, the limitations
+│  ├─ CARDS.md · PHASE2_REPORT.md #   the answer cards (print, assemble, use, test) · Phase 2 evidence
 │  ├─ DESIGN_SYSTEM.md           #   "Christmas clay" tokens, components, motion, accessibility
 │  └─ screenshots/               #   real screenshots taken by the e2e run
 │
@@ -76,6 +81,8 @@ christmasgames26/
 ├─ supabase/
 │  └─ migrations/                # ordered SQL migrations (Supabase-CLI compatible)
 │
+├─ print/                        # the ten team cards as print-ready PDFs (4 × A4 each) + previews (generated, committed)
+│
 ├─ packages/
 │  └─ shared/                    # @reindeer/shared — the contract between client and server
 │     └─ src/
@@ -83,7 +90,15 @@ christmasgames26/
 │        ├─ errors.ts            # ErrorCode + Ack<T> result types
 │        ├─ domain/              # Phase, QuestionStatus, Team, session views (what clients receive)
 │        ├─ content/             # zod schemas for teams + questions files
-│        └─ protocol/            # socket event maps, teacher commands, REST payload schemas
+│        └─ protocol/            # socket event maps, teacher commands, REST payload schemas, `scan:check`
+│                                # (domain/cards.ts: card payload, A/B/C/D ↔ angle, ±25° tolerance)
+│  ├─ cards/                     # @reindeer/cards — card artwork: layout (all millimetres), SVG renderer, QR, PDF build
+│  └─ vision/                    # @reindeer/vision — finds the cards in a camera picture and reads the letter
+│     └─ src/                    #   (pure TypeScript; runs in a worker, in Node and in tests)
+│        ├─ decoders/            #   zxing-wasm (primary), jsQR (fallback), OpenCV.js clean-up (optional rescue)
+│        ├─ pose.ts · markers.ts #   corners → angle → letter · printed-dot check (can only veto)
+│        ├─ tracker.ts · hints.ts #  steady-reading vote · plain-words advice
+│        └─ testing/             #   synthetic camera, print rasteriser, the benchmark's building blocks
 │
 ├─ apps/
 │  ├─ server/                    # @reindeer/server — authoritative backend (Node 22, ESM)
@@ -112,8 +127,9 @@ christmasgames26/
 │     ├─ vercel.json             # SPA rewrite + security headers (CSP, HSTS …) — also applied by the e2e server
 │     ├─ .env.example            # VITE_API_URL (the only build-time setting)
 │     ├─ test/                   # shared test kit: fake socket, fixtures, render helper, jest-dom setup
+│     ├─ lab.html · vite.lab.config.ts   # the Scanner Lab as a small stand-alone page (`npm run build:lab`)
 │     └─ src/
-│        ├─ main.tsx · App.tsx · index.css · fonts.ts
+│        ├─ main.tsx · lab-main.tsx · App.tsx · index.css · fonts.ts
 │        ├─ i18n/                # typed message catalogue (`t()`); English now, Thai-ready keys
 │        ├─ lib/                 # api client, token storage, config, time/colour/error helpers
 │        │  └─ realtime/         #   typed Socket.IO client, reconnection state machine, React hooks
@@ -125,12 +141,16 @@ christmasgames26/
 │           ├─ pairing/          # one-time code gate shared by display and scanner
 │           ├─ display/          # HUD: phase banner, TeamStrip (10 chips), BossMeter,
 │           │                    #   pause overlay, sound control                  (Main Game Screen)
-│           ├─ scanner/          # status shell (camera: Phase 2)                   (Mobile QR Scanner)
+│           ├─ scanner/          # status shell + the camera:                       (Mobile QR Scanner)
+│           │                  #   camera/ (getUserMedia, wake lock) · pipeline/ (frame grabber, scan loop) ·
+│           │                  #   vision/ (worker + client, OpenCV loader) · overlay, team tiles, card check, hints
+│           ├─ lab/              # Scanner Lab: distance test for trying the printed cards on a phone (/lab)
 │           ├─ audio/            # AudioManager (Howler.js)
 │           └─ scene3d/          # SceneManager (React Three Fiber) + WebGL fallback
 │
 └─ e2e/                          # run-e2e.mjs: builds, boots API + fault-injecting proxy + static web,
-                                 #   drives 3 real Chromium contexts (teacher, projector, phone)
+                                 #   drives real Chromium contexts (teacher, projector, phone, Scanner Lab); the phone's
+                                 #   camera is a video of a printed card (packages/vision/scripts/make-fake-camera.ts)
 ```
 
 ### Where each required module lives
@@ -138,7 +158,7 @@ christmasgames26/
 | Required module | Location | Delivered in |
 | --- | --- | --- |
 | Main Game Screen | `apps/web/src/features/display` | shell P1 · 3D race/boss P4 · cinematics P5 |
-| Mobile QR Scanner | `apps/web/src/features/scanner` | pairing/status shell **P1** · camera + OpenCV.js **P2** |
+| Mobile QR Scanner | `apps/web/src/features/scanner` (+ `packages/vision`, `packages/cards`, `features/lab`) | pairing/status shell **P1** · camera, card reader, card check, Scanner Lab **P2** (real-iPhone acceptance pending) · sending answers **P3** |
 | Teacher Dashboard | `apps/web/src/features/teacher` | **P1** (flow control); answer tools P3 |
 | Game Session Manager | `apps/server/src/game/session-manager.ts` (+ `engine.ts`, `machine.ts`) | **P1** |
 | Team Manager | `apps/server/src/game/team-manager.ts` | **P1** |
@@ -194,7 +214,35 @@ sequenceDiagram
   Note over Q,DB: failures are retried with backoff;<br/>the dashboard shows "persistence degraded"
 ```
 
-### 5.2 Scanner submits an answer (designed now, built in Phases 2–3)
+### 5.2 The phone reads a card (built in Phase 2)
+
+```text
+ camera (back camera, getUserMedia, started by a tap)
+   └─► <video playsInline muted>
+         └─► frame grabber: the current picture → RGBA pixels (down-scaled when the phone is slow)
+               └─► Vision Worker (a Web Worker; one picture in flight at a time, ≈ 10–15 pictures / s)
+                     1. zxing-wasm reads the QR symbols (jsQR if WebAssembly is unavailable)
+                     2. pose: the symbol's four corners → how far the card is turned (polar decomposition)
+                     3. printed-dot check: if the dots disagree with the symbol, veto the card
+                     4. (optional, off in production) OpenCV.js clean-up and a second attempt for marginal pictures
+               ◄─── detections + refusals + timings
+         └─► CardTracker: a card counts once it shows the same letter in ≥ 3 pictures over ≥ 350 ms ("steady")
+               ├─► UI: outline and letter badge on the picture, ten team tiles, plain-words hints, card check
+               └─► steady card, first time ─► scan:check ─► server resolves the card code against the live roster
+                                                          ◄─ team (name, emoji) or UNKNOWN_CARD / INVALID_PAYLOAD
+```
+
+Design rules that came out of the measurements ([PHASE2_REPORT.md](PHASE2_REPORT.md)):
+
+* **A refusal is better than a wrong letter.** Every stage can only *remove* a reading (dead zone around the diagonals, dot
+  veto, steadiness vote), never invent one. Across all benchmark sweeps the reader never reported a wrong letter.
+* **Heavy work is off the main thread.** Decoding runs in a worker so the page stays responsive; if the worker breaks it is
+  replaced (twice at most) before the screen says "the card reader stopped".
+* **Nothing starts without a tap** and **nothing leaves the phone** but the decoded card text (iOS Safari needs the tap for the
+  camera; the privacy statement is shown before it).
+* The **server** decides which team a card belongs to; the phone only reports what it saw.
+
+### 5.2b A reading becomes an answer (designed now, built in Phase 3)
 
 `scan:submit` → server resolves the card code to a team → checks phase/question/team guards → rejects duplicates →
 compares with the **server-held** key → updates score (and boss HP in the boss battle) → acknowledges the scanner and
@@ -223,8 +271,8 @@ Details in [REALTIME_PROTOCOL §6](REALTIME_PROTOCOL.md).
 | Fonts | `@fontsource-variable/fredoka` · `@fontsource/mali` | 5.3 | self-hosted (no third-party font CDN, so the CSP stays `font-src 'self'`); Mali carries the Thai glyphs |
 | Tests | vitest 5 · supertest · Testing Library · Playwright 1.63 | | the SQL layer runs on real PostgreSQL engines, the realtime layer on real Socket.IO clients, the e2e layer in real Chromium; the in-memory store is a test double kept honest by the shared store-contract suite |
 | Bundling (server) | esbuild | 0.28 | single-file ESM output, `@reindeer/shared` inlined |
-
-QR detection libraries (OpenCV.js, jsQR/zxing) are deliberately **not** installed in Phase 1.
+| Card reading | zxing-wasm · jsQR · `@techstark/opencv-js` | 3.1 · 1.4 · 5.0 | zxing is the primary reader (≈ 5 ms a picture; jsQR ≈ 90 ms and weaker at small sizes and tilt, kept as the fallback). OpenCV.js is a 15 MB lazy chunk, loaded only when the optional clean-up is on, which the production policy does not allow ([Security §6](SECURITY.md)). All three are bundled and served from our own origin. |
+| Card artwork | `qrcode` · Playwright (PDF) · poppler (`pdftoppm`, verification only) | 1.5 · 1.63 | dev-time only: `npm run cards:build`, `npm run cards:verify` |
 
 ## 7. Conventions
 
@@ -250,6 +298,10 @@ npm run build               # server (esbuild) → web (vite)
 npm run db:migrate          # apply supabase/migrations to DATABASE_URL
 npm run e2e                 # builds both apps, boots them and drives 3 real Chromium contexts
 npm run audit:prod          # npm audit for production dependencies (high and above)
+npm run cards:build         # regenerate print/cards (PDF) and print/previews from content/teams.json (needs Chromium)
+npm run cards:verify        # read the real PDFs back like a camera would (needs poppler-utils)
+npm run build:lab -w @reindeer/web   # the stand-alone Scanner Lab → apps/web/dist-lab/ (lab.html)
+npm run bench -w @reindeer/vision    # the synthetic-camera benchmark behind PHASE2_REPORT (several minutes)
 ```
 
 `npm test` and `npm run check` need no browser and no database server: the database tests use PGlite. Export
@@ -258,15 +310,20 @@ drops its own throw-away database) to run the same suites on native PostgreSQL a
 `npm run e2e` additionally needs Chromium (`PLAYWRIGHT_BROWSERS_PATH`, or `npx playwright install chromium`) and is
 deliberately **not** part of `check`; see [Risks & testing](RISKS_AND_TESTING.md#5-test-data-and-tooling-notes).
 
-## 9. Known Phase 1 limitations (documented on purpose)
+## 9. Known limitations (documented on purpose)
 
 * **3D**: the display renders a *procedural stack-verification scene* (toon-shaded primitives: snow, gift box). It exists
   only to prove React Three Fiber, the toon pipeline and the WebGL fallback. **It is not the game's art.** Real modelled
   assets, rigs and cinematics are Phase 5; the race/boss scenes are Phase 4.
 * **Audio**: no game audio exists yet. The AudioManager ships a synthesized four-note test jingle so classroom speakers
   can be checked; recorded pronunciation clips arrive in Phase 5.
-* **Scanner**: the page pairs, connects and shows live status, but has **no camera / QR / orientation code**. There is
-  no mock orientation detector anywhere in the codebase (project rule).
+* **Scanner (Phase 2)**: the camera, the card reader, the team tiles and the card check are real code — there is **no mock
+  orientation detector** anywhere (project rule). What is *not* done: (1) **a real iPhone has not been tried** — the
+  reader is verified on synthetic frames, on the real print files and on a Chromium fake camera playing the printed card
+  (the owner's acceptance is [CARDS.md §8](CARDS.md)); (2) the phone only reads and checks (`scan:check`) — turning a steady
+  reading into an answer (`scan:submit`) is Phase 3; (3) the phone's own roll is not compensated (hold it upright);
+  (4) the optional OpenCV clean-up is off in production because it needs `'unsafe-eval'` ([Security §6](SECURITY.md),
+  GDD Q10); (5) the Scanner Lab's GitHub Pages workflow has not run on GitHub yet.
 * **Questions**: the files in `content/questions/` are *sample content* with the correct structure and counts so the
   pipeline can be validated. They must be reviewed/replaced by the teacher before real use (and see
   [SECURITY §7](SECURITY.md) about answer keys in a public repository).

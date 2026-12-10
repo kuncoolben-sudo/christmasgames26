@@ -12,7 +12,7 @@ import { PairGate } from '../pairing/PairGate';
 import { useDeviceGrant } from '../pairing/use-device-grant';
 import { ScannerScreen } from './ScannerScreen';
 
-/** `/scanner` — the teacher's phone. Phase 1: pairing + live status; the camera arrives in Phase 2. */
+/** `/scanner` — the teacher's phone: pairing, live status and (Phase 2) the camera that reads the team cards. */
 export default function ScannerPage() {
   const device = useDeviceGrant('scanner');
   if (!device.grant) {
@@ -43,5 +43,11 @@ function ScannerLive({
 
   if (failure?.code === 'PROTOCOL_MISMATCH') return <OutdatedNotice />;
   if (failure) return <div className="min-h-dvh bg-snow" />;
-  return <ScannerScreen state={state} onUnpair={() => onUnpair()} />;
+  return (
+    <ScannerScreen
+      state={state}
+      onUnpair={() => onUnpair()}
+      checkCard={(payload) => client.checkCard(payload)}
+    />
+  );
 }

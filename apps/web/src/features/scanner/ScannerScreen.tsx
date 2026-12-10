@@ -14,6 +14,8 @@ import { secondsSince } from '../../lib/time';
 import { t, type MessageKey } from '../../i18n';
 import { bannerFor } from '../display/banner';
 import { answerStateOf, type AnswerState } from './answer-state';
+import { CameraPanel } from './CameraPanel';
+import type { CheckCard } from './use-card-verification';
 
 const ANSWER_STYLE: Record<AnswerState, { box: string; icon: IconName; label: MessageKey }> = {
   open: {
@@ -36,14 +38,17 @@ const ANSWER_STYLE: Record<AnswerState, { box: string; icon: IconName; label: Me
 export interface ScannerScreenProps {
   state: RealtimeSnapshot<ScannerView>;
   onUnpair: () => void;
+  /** Asks the game server whose card this is (`scan:check`). */
+  checkCard?: CheckCard;
 }
 
 /**
- * The teacher's phone, Phase 1 edition: paired, connected and showing live status. There is deliberately NO camera,
- * QR or orientation code here — that is Phase 2, and it must be built against real phone cameras.
+ * The teacher's phone: paired and connected, showing the live game status and, below it, the camera that reads the
+ * team cards (Phase 2: readings are shown, not scored yet).
  */
-export function ScannerScreen({ state, onUnpair }: ScannerScreenProps) {
+export function ScannerScreen({ state, onUnpair, checkCard }: ScannerScreenProps) {
   const [confirmingUnpair, setConfirmingUnpair] = useState(false);
+  const [cameraLive, setCameraLive] = useState(false);
   const now = useNowMs(1000);
   const view = state.view;
   const sinceUpdate = secondsSince(state.lastSyncAt, now);
@@ -87,30 +92,31 @@ export function ScannerScreen({ state, onUnpair }: ScannerScreenProps) {
             <p className="mt-1 text-lg text-ink-soft">{bannerFor(view.flow).detail}</p>
           </Card>
 
-          <Card heading={t('scanner.camera.title')} headingId="scanner-camera">
-            <p className="text-lg text-ink-soft">{t('scanner.camera.body')}</p>
-          </Card>
+          <CameraPanel teams={view.teams} checkCard={checkCard} onLiveChange={setCameraLive} />
 
-          <Card heading={t('scanner.teams')} headingId="scanner-teams">
-            <ul className="grid grid-cols-2 gap-2">
-              {[...view.teams]
-                .sort((a, b) => a.teamNo - b.teamNo)
-                .map((team) => (
-                  <li
-                    key={team.id}
-                    className="flex min-h-11 items-center gap-2 rounded-clay-sm border-2 border-mist bg-snow px-3"
-                  >
-                    <span
-                      aria-hidden="true"
-                      className="size-4 shrink-0 rounded-full border-2 border-ink"
-                      style={{ backgroundColor: team.color }}
-                    />
-                    <span aria-hidden="true">{team.emoji}</span>
-                    <span className="min-w-0 truncate font-semibold">{team.name}</span>
-                  </li>
-                ))}
-            </ul>
-          </Card>
+          {/* While the camera is live the same ten teams are shown with their letters, inside the camera card. */}
+          {cameraLive ? null : (
+            <Card heading={t('scanner.teams')} headingId="scanner-teams">
+              <ul className="grid grid-cols-2 gap-2">
+                {[...view.teams]
+                  .sort((a, b) => a.teamNo - b.teamNo)
+                  .map((team) => (
+                    <li
+                      key={team.id}
+                      className="flex min-h-11 items-center gap-2 rounded-clay-sm border-2 border-mist bg-snow px-3"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="size-4 shrink-0 rounded-full border-2 border-ink"
+                        style={{ backgroundColor: team.color }}
+                      />
+                      <span aria-hidden="true">{team.emoji}</span>
+                      <span className="min-w-0 truncate font-semibold">{team.name}</span>
+                    </li>
+                  ))}
+              </ul>
+            </Card>
+          )}
         </>
       ) : (
         <Spinner label={t('display.connecting')} />

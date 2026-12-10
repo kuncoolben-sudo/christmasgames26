@@ -6,6 +6,7 @@ import {
   PROTOCOL_VERSION,
   SOCKET_TUNING,
   fail,
+  scanCheckRequestSchema,
   teacherCommandSchema,
   type Ack,
   type Presence,
@@ -14,6 +15,7 @@ import {
   type StateSyncPayload,
 } from '@reindeer/shared';
 import type { ServerContext } from '../context';
+import { resolveCard } from '../game/card-resolver';
 import type { EngineChange, GameEngine } from '../game/engine';
 import { buildDisplayView, buildScannerView, buildTeacherView } from '../game/views';
 import { authenticateHandshake, toConnectError } from './handshake';
@@ -72,6 +74,16 @@ function reply(ack: unknown, payload: unknown): void {
   } catch {
     // A throwing ack callback is the client's problem; it must never take the server down.
   }
+}
+
+/**
+ * Socket.IO puts the acknowledgement callback LAST, so an emit without a payload delivers it as the first argument.
+ * Reading it from the right place means a malformed client still gets an `INVALID_PAYLOAD` answer instead of silence.
+ */
+function payloadAndAck(first: unknown, second: unknown): { payload: unknown; ack: unknown } {
+  if (typeof second === 'function') return { payload: first, ack: second };
+  if (typeof first === 'function') return { payload: undefined, ack: first };
+  return { payload: first, ack: undefined };
 }
 
 export interface Realtime {
@@ -252,8 +264,9 @@ export function createRealtime(httpServer: HttpServer, ctx: ServerContext): Real
     });
 
     if (role === 'teacher') {
-      socket.on('teacher:command', (raw: unknown, ack: unknown) => {
-        const parsed = teacherCommandSchema.safeParse(raw);
+      socket.on('teacher:command', (first: unknown, second: unknown) => {
+        const { payload, ack } = payloadAndAck(first, second);
+        const parsed = teacherCommandSchema.safeParse(payload);
         if (!parsed.success) {
           reply(ack, fail('INVALID_PAYLOAD', 'That command is not valid'));
           return;
@@ -269,6 +282,32 @@ export function createRealtime(httpServer: HttpServer, ctx: ServerContext): Real
           } catch (error) {
             logger.error({ err: error, sessionId }, 'teacher:command failed');
             reply(ack, fail('INTERNAL', 'The command could not be processed'));
+          }
+        })();
+      });
+    }
+
+    if (role === 'scanner') {
+      // Phase 2 dry run: "whose card is this?" Validates the card text against the live roster; changes nothing.
+      // The payload is deliberately never logged (docs/SECURITY.md).
+      socket.on('scan:check', (first: unknown, second: unknown) => {
+        const { payload, ack } = payloadAndAck(first, second);
+        const parsed = scanCheckRequestSchema.safeParse(payload);
+        if (!parsed.success) {
+          reply(ack, fail('INVALID_PAYLOAD', 'That scan is not valid'));
+          return;
+        }
+        void (async () => {
+          try {
+            const engine = sessions.peek(sessionId) ?? (await sessions.get(sessionId));
+            if (!engine) {
+              reply(ack, fail('NOT_FOUND', 'Session not found'));
+              return;
+            }
+            reply(ack, resolveCard(engine.state.teams, parsed.data.payload));
+          } catch (error) {
+            logger.error({ err: error, sessionId }, 'scan:check failed');
+            reply(ack, fail('INTERNAL', 'The card could not be checked'));
           }
         })();
       });

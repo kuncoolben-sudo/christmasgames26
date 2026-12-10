@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * End-to-end smoke test of the Phase 1 stack, in real browsers.
+ * End-to-end smoke test of the whole stack, in real browsers.
  *
  * What it does
  *   1. Builds the game server and the web app. The web app is built with `VITE_API_URL` pointing at a *different*
@@ -10,8 +10,15 @@
  *      single-page-app fallback for the web build, and a TCP proxy in front of the API that can sever the
  *      connections of one device on demand (a real network outage, not a mocked one).
  *   3. Drives three browsers like a classroom would: the teacher's laptop, the projector and the teacher's phone.
+ *      The phone's camera is Chromium's "fake camera" playing a video of a real printed team card turned to C and
+ *      then to A (made by `packages/vision/scripts/make-fake-camera.ts`), so the whole card scanner — camera, vision
+ *      worker, WebAssembly reader, `scan:check` against the game server — runs under the production security
+ *      headers without anyone holding a card. A fourth browser opens the stand-alone Scanner Lab (`/lab`).
  *   4. Checks every step against what a person sees (text, roles, `data-*` hooks), takes screenshots, and fails on
  *      any unexpected console error or uncaught exception.
+ *
+ * What it cannot show: that a particular real phone's lens and sensor read the printed card. That is tried by hand
+ * with the Scanner Lab (docs/CARDS.md §8).
  *
  * Usage
  *   npm run e2e                    build everything, then run
@@ -46,6 +53,9 @@ const ARTIFACTS = path.join(ROOT, 'e2e', 'artifacts');
 const WEB_DIST = path.join(ARTIFACTS, 'web-dist');
 const SHOTS = path.join(ARTIFACTS, 'screenshots');
 const DOCS_SHOTS = path.join(ROOT, 'docs', 'screenshots');
+/** The video the fake camera plays: team 7's printed card, turned to C for 3 s and then to A for 3 s, on a loop. */
+const FAKE_CAMERA_CLIP = path.join(ARTIFACTS, 'fake-camera', 'team-07.y4m');
+const FAKE_CAMERA_TEAM = 7;
 
 const SKIP_BUILD = process.env.E2E_SKIP_BUILD === '1';
 const REQUIRE_WEBGL = process.env.E2E_REQUIRE_WEBGL === '1';
@@ -139,6 +149,8 @@ const MIME_TYPES = {
   '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
+  // Like every real host: the card reader's WebAssembly is compiled while it downloads only with this type.
+  '.wasm': 'application/wasm',
   '.map': 'application/json; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
@@ -353,6 +365,26 @@ async function main() {
     writeFileSync(marker, API_FOR_BROWSERS);
   }
 
+  // 1b. the video the phone's camera will show
+  if (!SKIP_BUILD || !existsSync(FAKE_CAMERA_CLIP)) {
+    log('Making the fake-camera video (a printed team card turned to C, then to A)…');
+    mkdirSync(path.dirname(FAKE_CAMERA_CLIP), { recursive: true });
+    const made = await run(
+      'npm',
+      [
+        'run',
+        'fake-camera',
+        '-w',
+        '@reindeer/vision',
+        '--',
+        FAKE_CAMERA_CLIP,
+        String(FAKE_CAMERA_TEAM),
+      ],
+      { cwd: ROOT },
+    );
+    log(`  ${made.trim().split('\n').at(-1)}`);
+  }
+
   // 2. start the system under test (inside the try, so a port clash never leaves the server running)
   let api;
   let proxy;
@@ -376,6 +408,11 @@ async function main() {
         '--use-angle=swiftshader',
         '--enable-unsafe-swiftshader',
         '--ignore-gpu-blocklist',
+        // A camera that plays the video made above, and no permission prompt. Only the contexts that ask for the
+        // camera (the phone, the Scanner Lab) are affected.
+        '--use-fake-device-for-media-stream',
+        '--use-fake-ui-for-media-stream',
+        `--use-file-for-fake-video-capture=${FAKE_CAMERA_CLIP}`,
       ],
     });
     const probe = await browser.newContext();
@@ -449,6 +486,7 @@ async function main() {
       deviceScaleFactor: 2,
       isMobile: true,
       hasTouch: true,
+      permissions: ['camera'],
     });
 
     // Reading the UI.
@@ -593,6 +631,94 @@ async function main() {
       await teacher.getByText('Main screen: Connected').waitFor({ timeout: WAIT_MS });
       await teacher.getByText('Scanner phone: Connected').waitFor({ timeout: WAIT_MS });
     });
+
+    /** The letter team 7's tile shows on a phone's scanner (`reading-7`), or null while no card is read there. */
+    const letterOfTeam7 = async (page) => {
+      const label = (await page.getByTestId('reading-7').getAttribute('aria-label')) ?? '';
+      return /answer ([ABCD])/.exec(label)?.[1] ?? null;
+    };
+
+    await step(
+      'scanner phone: the camera reads a printed card turned to C and then to A, and the game knows the card',
+      async () => {
+        await phone.getByRole('button', { name: 'Start camera' }).click();
+        const tile = phone.getByTestId('reading-7');
+        // The clip may be at either letter when the camera opens; both must be read, in whatever order.
+        const seen = new Set();
+        await eventually(
+          'team 7 to be read as C and as A',
+          async () => {
+            const letter = await letterOfTeam7(phone);
+            if (letter) seen.add(letter);
+            return seen.has('C') && seen.has('A');
+          },
+          { timeoutMs: 30_000, intervalMs: 50 },
+        );
+        // `scan:check`: the game server resolved the card's code to team 7.
+        await eventually(
+          'the game server to recognise the card',
+          async () => (await tile.getAttribute('data-verified')) === 'true',
+        );
+        assert(
+          /no card seen/.test(
+            (await phone.getByTestId('reading-1').getAttribute('aria-label')) ?? '',
+          ),
+          'a team whose card is not in view shows no reading',
+        );
+        await shot(phone, '08-scanner-camera-live');
+        const overflow = await overflowOf(phone);
+        assert(
+          overflow.horizontal <= 1,
+          `the phone view does not scroll sideways with the camera on (${JSON.stringify(overflow)})`,
+        );
+        await phone.getByRole('button', { name: 'Stop camera' }).click();
+        await phone.getByRole('button', { name: 'Start camera' }).waitFor({ timeout: WAIT_MS });
+      },
+    );
+
+    await step(
+      'scanner lab (no game, no sign-in): a distance trial against the printed card is recorded as right',
+      async () => {
+        const lab = await open('lab', {
+          viewport: { width: 390, height: 844 },
+          deviceScaleFactor: 2,
+          isMobile: true,
+          hasTouch: true,
+          permissions: ['camera'],
+        });
+        await lab.goto(`${WEB_ORIGIN}/lab`);
+        await lab.getByRole('heading', { level: 1, name: 'Scanner Lab' }).waitFor();
+        await lab.getByRole('button', { name: 'Start camera' }).click();
+        // The clip turns the card every 3 s. Start the trial right after a turn, so that the card keeps its letter
+        // for the whole reading (about half a second) and the trial cannot straddle the next turn.
+        let before = null;
+        let letter = null;
+        await eventually(
+          'the card to be turned in front of the camera',
+          async () => {
+            const now = await letterOfTeam7(lab);
+            if (now && before && now !== before) {
+              letter = now;
+              return true;
+            }
+            if (now) before = now;
+            return false;
+          },
+          { timeoutMs: 30_000, intervalMs: 40 },
+        );
+        await lab.getByRole('radio', { name: letter, exact: true }).check({ force: true });
+        await lab.getByRole('button', { name: 'Read now' }).click();
+        await lab.getByText(`Right: ${letter} was read`).waitFor({ timeout: 8000 });
+        assert(
+          /right/.test((await lab.getByTestId(`cell-1-${letter}`).innerText()).toLowerCase()),
+          'the distance table marks the cell as right',
+        );
+        await shot(lab, '08b-lab-trial-right');
+        await lab.getByRole('button', { name: 'Stop camera' }).click();
+        await lab.close();
+        pages.delete('lab');
+      },
+    );
 
     await step('teacher renames a team and the projector shows the new name at once', async () => {
       await teacher

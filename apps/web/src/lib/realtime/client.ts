@@ -9,17 +9,20 @@ import {
   displayViewSchema,
   isErrorCode,
   presenceSchema,
+  scanCheckResultSchema,
   scannerViewSchema,
   teacherViewSchema,
   type DisplayView,
   type ErrorCode,
   type Role,
+  type ScanCheckRequest,
+  type ScannedTeam,
   type ScannerView,
   type TeacherCommand,
   type TeacherView,
 } from '@reindeer/shared';
 import { SOCKET_PATH } from '../config';
-import type { CommandResult, Failure, RealtimeSnapshot } from './types';
+import type { CommandErrorCode, CommandResult, Failure, RealtimeSnapshot } from './types';
 
 /**
  * Realtime client shared by the three roles (docs/REALTIME_PROTOCOL.md §6).
@@ -44,6 +47,7 @@ type CoreEmit = {
   'state:request': (ack: (result: unknown) => void) => void;
   'client:ping': (ack: (serverTimeMs: unknown) => void) => void;
   'teacher:command': (command: TeacherCommand, ack: (result: unknown) => void) => void;
+  'scan:check': (request: ScanCheckRequest, ack: (result: unknown) => void) => void;
 };
 export type RealtimeSocket = Socket<CoreListen, CoreEmit>;
 export type SocketFactory = (
@@ -467,6 +471,47 @@ export class TeacherRealtimeClient extends RealtimeClient<TeacherView> {
   }
 }
 
+/** The server's answer to "whose card is this?" — never rejects; a lost connection or a bad reply is a failure value. */
+export type CheckCardResult =
+  | { ok: true; team: ScannedTeam }
+  | { ok: false; error: { code: CommandErrorCode; message: string } };
+
+export class ScannerRealtimeClient extends RealtimeClient<ScannerView> {
+  /**
+   * Phase 2 dry run (`scan:check`): asks the server whether the text read from a card belongs to a team of this game.
+   * Changes nothing and scores nothing. Safe to call for every newly steady card.
+   */
+  checkCard(payload: string): Promise<CheckCardResult> {
+    const socket = this.socket;
+    if (!socket?.connected) {
+      return Promise.resolve({
+        ok: false,
+        error: { code: 'OFFLINE', message: 'Not connected to the game server' },
+      });
+    }
+    return new Promise((resolve) => {
+      socket.timeout(COMMAND_TIMEOUT_MS).emit('scan:check', { payload }, (error, raw) => {
+        if (error) {
+          resolve({
+            ok: false,
+            error: { code: 'TIMEOUT', message: 'The server did not answer in time' },
+          });
+          return;
+        }
+        const result = scanCheckResultSchema.safeParse(raw);
+        resolve(
+          result.success
+            ? result.data
+            : {
+                ok: false,
+                error: { code: 'BAD_RESPONSE', message: 'The server sent an unexpected answer' },
+              },
+        );
+      });
+    });
+  }
+}
+
 export interface ClientFactoryArgs {
   baseUrl: string;
   getToken: () => string | null;
@@ -511,8 +556,8 @@ export function createDisplayClient(args: ClientFactoryArgs): RealtimeClient<Dis
   });
 }
 
-export function createScannerClient(args: ClientFactoryArgs): RealtimeClient<ScannerView> {
-  return new RealtimeClient({
+export function createScannerClient(args: ClientFactoryArgs): ScannerRealtimeClient {
+  return new ScannerRealtimeClient({
     role: 'scanner',
     baseUrl: args.baseUrl,
     viewSchema: scannerViewSchema,

@@ -6,8 +6,13 @@ import {
   type FakeSocket,
   type FakeSocketFactory,
 } from '../../../test/fake-socket';
-import { displayView, syncPayload, teacherView } from '../../../test/fixtures';
-import { createDisplayClient, createTeacherClient, type RealtimeClient } from './client';
+import { displayView, scannerView, syncPayload, teacherView } from '../../../test/fixtures';
+import {
+  createDisplayClient,
+  createScannerClient,
+  createTeacherClient,
+  type RealtimeClient,
+} from './client';
 
 const BASE_URL = 'https://game.example';
 
@@ -624,5 +629,83 @@ describe('teacher commands', () => {
 
     await expect(result).resolves.toMatchObject({ ok: false, error: { code: 'TIMEOUT' } });
     expect(socket.emitsOf('state:request').length).toBe(requestsBefore + 1);
+  });
+});
+
+describe('checking a card (scan:check)', () => {
+  const TEAM = { teamNo: 7, name: 'Cupid', emoji: '💘', color: '#d94b8c' };
+
+  function scannerHarness(): {
+    client: ReturnType<typeof createScannerClient>;
+    socket: FakeSocket;
+  } {
+    const sockets = createFakeSocketFactory();
+    const client = createScannerClient({
+      baseUrl: BASE_URL,
+      getToken: () => 'scanner-token',
+      createSocket: sockets.factory,
+      now: () => 1_000_000,
+      random: () => 0.5,
+    });
+    client.start();
+    sockets.latest.accept();
+    sockets.latest.push('state:sync', syncPayload(scannerView({ version: 2 })));
+    return { client, socket: sockets.latest };
+  }
+
+  it('connects to the scanner namespace', () => {
+    expect(scannerHarness().socket.url).toBe(`${BASE_URL}/scanner`);
+  });
+
+  it('refuses to ask while disconnected, without throwing', async () => {
+    const sockets = createFakeSocketFactory();
+    const client = createScannerClient({
+      baseUrl: BASE_URL,
+      getToken: () => 'scanner-token',
+      createSocket: sockets.factory,
+    });
+    await expect(client.checkCard('RR1-T07-Q')).resolves.toEqual({
+      ok: false,
+      error: { code: 'OFFLINE', message: expect.any(String) },
+    });
+  });
+
+  it('sends the card text and resolves with the team the server names', async () => {
+    const { client, socket } = scannerHarness();
+    const result = client.checkCard('RR1-T07-Q');
+
+    const sent = socket.lastEmit('scan:check');
+    expect(sent.args).toEqual([{ payload: 'RR1-T07-Q' }]);
+    expect(sent.timeoutMs).toBe(5_000);
+
+    socket.answer('scan:check', { ok: true, team: TEAM });
+    await expect(result).resolves.toEqual({ ok: true, team: TEAM });
+  });
+
+  it('passes the server refusal through', async () => {
+    const { client, socket } = scannerHarness();
+    const result = client.checkCard('RR1-T07-Q');
+    socket.answer('scan:check', {
+      ok: false,
+      error: { code: 'UNKNOWN_CARD', message: 'This card does not belong to a team in this game' },
+    });
+    await expect(result).resolves.toEqual({
+      ok: false,
+      error: { code: 'UNKNOWN_CARD', message: 'This card does not belong to a team in this game' },
+    });
+  });
+
+  it('reports an answer it cannot understand as BAD_RESPONSE', async () => {
+    const { client, socket } = scannerHarness();
+    const result = client.checkCard('RR1-T07-Q');
+    socket.answer('scan:check', { ok: true });
+    await expect(result).resolves.toMatchObject({ ok: false, error: { code: 'BAD_RESPONSE' } });
+  });
+
+  it('reports TIMEOUT when no answer arrives', async () => {
+    const { client, socket } = scannerHarness();
+    const result = client.checkCard('RR1-T07-Q');
+    socket.timeOut('scan:check');
+    await expect(result).resolves.toMatchObject({ ok: false, error: { code: 'TIMEOUT' } });
   });
 });
