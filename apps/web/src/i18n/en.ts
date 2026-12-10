@@ -48,6 +48,7 @@ export const en = {
   'error.FORBIDDEN': 'This device is not allowed to do that.',
   'error.INVALID_PAYLOAD': 'That was not accepted. Please check it and try again.',
   'error.NOT_FOUND': 'We could not find that.',
+  'error.UNKNOWN_CARD': 'This card does not belong to a team in this game.',
   'error.STALE_STATE':
     'The game moved on while you were clicking. The screen was refreshed — please check and try again.',
   'error.INVALID_TRANSITION': 'That step is not available right now.',
@@ -76,6 +77,7 @@ export const en = {
   'landing.server.online': 'Game server online · version {version}',
   'landing.server.offline': 'Game server not reachable',
   'landing.footer': 'Phase 1 foundation build',
+  'landing.lab': 'Test the card scanner on this phone (no game needed)',
 
   // ---- not found ----------------------------------------------------------------------------------------------
   'notfound.title': 'This page does not exist',
@@ -283,13 +285,155 @@ export const en = {
   'scanner.answers.closed': 'Answers are closed',
   'scanner.answers.paused': 'Game paused',
   'scanner.lastUpdate': 'Last update {seconds} s ago',
-  'scanner.camera.title': 'Card scanning',
-  'scanner.camera.body':
-    'Scanning the team cards arrives in Phase 2. This phone is already connected and shows the live game status.',
   'scanner.teams': 'Teams',
   'scanner.unpair.title': 'Disconnect this phone?',
   'scanner.unpair.body': 'You will need a new pairing code to connect it again.',
   'scanner.unpair.confirm': 'Disconnect',
+
+  // ---- scanner phone: camera, card reading, card check -----------------------------------------------------------------
+  'scanner.camera.title': 'Card scanner',
+  'scanner.camera.intro':
+    'Hold the phone upright and point it at the class. Each team turns its card so the letter of its answer is at the top.',
+  'scanner.camera.privacy': 'The picture stays on this phone. Nothing is recorded or uploaded.',
+  'scanner.camera.practice': 'Practice mode: readings are shown here but not scored yet.',
+  'scanner.camera.start': 'Start camera',
+  'scanner.camera.starting': 'Starting the camera…',
+  'scanner.camera.stop': 'Stop camera',
+  'scanner.camera.retry': 'Try again',
+  'scanner.camera.videoLabel': 'Live picture from the phone camera',
+  'scanner.camera.error.denied.title': 'The camera is blocked',
+  'scanner.camera.error.denied.body':
+    'Allow the camera for this website, then tap Try again. On an iPhone: tap "aA" in the address bar, choose Website Settings, and set Camera to Allow.',
+  'scanner.camera.error.insecure.title': 'This page is not secure',
+  'scanner.camera.error.insecure.body':
+    'Browsers only allow the camera on secure (https) pages. Open the secure address of the game.',
+  'scanner.camera.error.unsupported.title': 'This browser cannot use the camera',
+  'scanner.camera.error.unsupported.body': 'Open this page in Safari (iPhone) or Chrome (Android).',
+  'scanner.camera.error.inAppBrowser.title': 'Open this page in your browser',
+  'scanner.camera.error.inAppBrowser.body':
+    'Apps such as LINE and Facebook open links in a built-in browser that cannot use the camera. Tap the share or "…" button and choose "Open in Safari" (or Chrome).',
+  'scanner.camera.error.noCamera.title': 'No camera found',
+  'scanner.camera.error.noCamera.body': 'This phone has no camera that the browser can use.',
+  'scanner.camera.error.inUse.title': 'The camera is busy',
+  'scanner.camera.error.inUse.body':
+    'Another app or tab is using the camera. Close it, then tap Try again.',
+  'scanner.camera.error.interrupted.title': 'The camera stopped',
+  'scanner.camera.error.interrupted.body':
+    'The phone took the camera away (a call, or another app). Tap Try again to turn it back on.',
+  'scanner.camera.error.failed.title': 'The camera did not start',
+  'scanner.camera.error.failed.body':
+    'Something went wrong while starting the camera. Tap Try again.',
+  'scanner.engine.starting': 'Starting the card reader…',
+  'scanner.engine.failed.title': 'The card reader stopped',
+  'scanner.engine.failed.body': 'Something went wrong in the card reader. Tap Try again.',
+  'scanner.status.searching': 'Looking for cards…',
+  'scanner.status.reading': '{count} of {total} cards read',
+
+  'scanner.hint.turnStraighter': 'A card is between two letters. Turn it a little more.',
+  'scanner.hint.tilted': 'A card is tilted. Hold it facing the phone.',
+  'scanner.hint.far': 'A card is too far away. Come closer, or hold it higher.',
+  'scanner.hint.markersHidden':
+    'The letters and dots on a card are not clear. Keep hands off the edges, or come closer.',
+  'scanner.hint.notACard': 'That QR code is not one of the game cards.',
+  'scanner.hint.mirrored': 'The picture looks mirrored. Use the back camera.',
+  'scanner.hint.misprinted':
+    'A card is put together wrongly (its QR code is turned). Fix it before playing.',
+
+  'scanner.readings.title': 'What the cards say',
+  'scanner.team.answer': 'Team {no} {name}: answer {letter}',
+  'scanner.team.reading': 'Team {no} {name}: reading',
+  'scanner.team.between': 'Team {no} {name}: between two letters',
+  'scanner.team.none': 'Team {no} {name}: no card seen',
+  'scanner.team.verified': 'Checked with the game.',
+  'scanner.team.noneShort': 'No card',
+  'scanner.team.readingShort': 'Reading…',
+  'scanner.team.betweenShort': 'Turn more',
+  'scanner.verify.refused': 'Team card {no}: {message}',
+  'scanner.verify.unreachable': 'The game could not check team card {no}. Check the connection.',
+
+  'scanner.check.title': 'Card check',
+  'scanner.check.intro':
+    "Before the lesson, show each team's card to the phone, one at a time, from about 2 metres. A tick means the card is put together correctly.",
+  'scanner.check.start': 'Start card check',
+  'scanner.check.close': 'Close card check',
+  'scanner.check.reset': 'Start over',
+  'scanner.check.needsCamera': 'Start the camera first.',
+  'scanner.check.ok': 'Card OK',
+  'scanner.check.seen': 'Seen, dots not clear',
+  'scanner.check.faulty': 'Card faulty',
+  'scanner.check.unseen': 'Not shown yet',
+  'scanner.check.summary': '{ok} of {total} cards OK',
+  'scanner.check.allOk': 'All {total} cards are in order.',
+  'scanner.check.teamLabel': 'Team {no} {name}: {status}',
+
+  'scanner.details.title': 'Details',
+  'scanner.details.fps': 'Pictures per second',
+  'scanner.details.picture': 'Picture size',
+  'scanner.details.cameraPicture': 'Camera sends',
+  'scanner.details.decoder': 'Reader',
+  'scanner.details.speed': 'Time per picture',
+  'scanner.details.boost': 'Extra clean-up',
+  'scanner.details.boostMode': 'Extra clean-up for cards that are hard to read',
+  'scanner.details.boostAuto': 'Automatic',
+  'scanner.details.boostOn': 'Always',
+  'scanner.details.boostOff': 'Never',
+  'scanner.details.boost.off': 'Off',
+  'scanner.details.boost.loading': 'Loading…',
+  'scanner.details.boost.ready': 'On',
+  'scanner.details.boost.failed': 'Not available',
+  'scanner.details.boostReason': 'Why',
+  'scanner.details.reduced':
+    'The phone is slow, so smaller pictures are used. Cards far away may be missed.',
+  'scanner.details.cardLine': 'Team {no}: {letter} · {px} px per square · {angle}° · dots {dots}',
+  'scanner.details.dots.confirmed': 'confirmed',
+  'scanner.details.dots.unverified': 'not checked',
+  'scanner.details.dots.contradicted': 'disagree',
+
+  // --- Scanner Lab (try the card scanner on a phone, no game needed) --------------------------------------------
+  'lab.title': 'Scanner Lab',
+  'lab.lead':
+    'Try the card scanner on this phone. No game and no sign-in are needed, and nothing leaves the phone.',
+  'lab.back': 'Back to the start page',
+  'lab.how.title': 'How to test',
+  'lab.how.step1':
+    'Open this page on the phone you will use in class. Tap Start camera and allow the camera.',
+  'lab.how.step2':
+    'Hold the phone upright, the way you will hold it in class, about 1 m from a card.',
+  'lab.how.step3':
+    'Choose the distance and the letter at the top of the card. Hold the card still and tap Read now.',
+  'lab.how.step4':
+    'Do all four letters at 1 m, 2 m and 3 m (4 m is a bonus). Then tap Copy results and send them on.',
+  'lab.trial.title': 'Distance test',
+  'lab.trial.hint':
+    'Show one card at a time. The letter at the top of the card is the answer being tested.',
+  'lab.trial.distance': 'Distance from the card',
+  'lab.trial.distanceOption': '{m} m',
+  'lab.trial.letter': 'Letter at the top of the card',
+  'lab.trial.read': 'Read now',
+  'lab.trial.waiting': 'Hold the card still… {seconds} s left',
+  'lab.trial.cancel': 'Cancel',
+  'lab.trial.result.correct': 'Right: {letter} was read in {seconds} s ({px} px per square).',
+  'lab.trial.result.wrong': 'Wrong letter! The card showed {expected}, the phone read {letter}.',
+  'lab.trial.result.none': 'No reading within {seconds} s.',
+  'lab.trial.undo': 'Undo last',
+  'lab.trial.clear': 'Clear all',
+  'lab.trial.copy': 'Copy results',
+  'lab.trial.copied': 'Copied. Paste it into a message.',
+  'lab.trial.copyFailed': 'The phone would not copy it. Select the text below and copy it by hand.',
+  'lab.trial.reportLabel': 'Results to copy',
+  'lab.camera.label': 'Camera',
+  'lab.table.caption': 'Results by distance and letter',
+  'lab.table.distance': 'Distance',
+  'lab.table.empty': 'Not tried yet',
+  'lab.table.right': 'right',
+  'lab.table.wrong': 'wrong letter',
+  'lab.table.none': 'no reading',
+  'lab.table.stats': 'median {seconds} s · {px} px per square',
+  'lab.verdict.none': 'No trials yet.',
+  'lab.verdict.pass': 'Pass: no wrong letter, and {rate} % of the readings at 1–3 m were right.',
+  'lab.verdict.wrong': 'Fail: a wrong letter was read ({count}). That must never happen.',
+  'lab.verdict.incomplete': 'Not finished: try all four letters at {distances} m.',
+  'lab.verdict.misses': 'Fail: only {rate} % of the readings at 1–3 m were right (95 % needed).',
 } as const;
 
 export type MessageKey = keyof typeof en;

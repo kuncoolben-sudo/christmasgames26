@@ -9,6 +9,7 @@ export default defineConfig(
   {
     ignores: [
       '**/dist/**',
+      '**/dist-lab/**',
       '**/node_modules/**',
       '**/coverage/**',
       'e2e/artifacts/**',
@@ -48,6 +49,12 @@ export default defineConfig(
   {
     files: ['apps/server/**/*.ts', 'packages/shared/**/*.ts'],
     languageOptions: { globals: globals.node },
+  },
+  {
+    // The card builder and the vision benchmarks are Node programs whose output is their console.
+    files: ['packages/*/scripts/**/*.ts'],
+    languageOptions: { globals: globals.node },
+    rules: { 'no-console': 'off' },
   },
   {
     // The end-to-end runner is Node, but its `page.evaluate(() => …)` callbacks run inside the browser.

@@ -31,3 +31,6 @@ e2e/artifacts/
 
 # local scratch
 .tmp/
+
+# stand-alone Scanner Lab build
+dist-lab/

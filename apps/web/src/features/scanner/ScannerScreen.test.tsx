@@ -61,10 +61,11 @@ describe('ScannerScreen', () => {
     expect(screen.getByText(/Last update 5 s ago/)).toBeInTheDocument();
   });
 
-  it('is honest that card scanning is not here yet', () => {
+  it('offers the camera, and does not ask for it before it is tapped', () => {
     renderScreen();
-    expect(screen.getByText(/Scanning the team cards arrives in Phase 2/)).toBeInTheDocument();
-    expect(screen.queryByText(/camera permission/i)).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Card scanner' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Start camera' })).toBeEnabled();
+    expect(screen.getByText(/Nothing is recorded or uploaded/)).toBeInTheDocument();
   });
 
   it('lists the ten teams', () => {

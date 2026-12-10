@@ -7,6 +7,8 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: { port: 5173, strictPort: true },
   preview: { port: 4173, strictPort: true },
+  // The vision worker loads the OpenCV rescue stage on demand, which needs a code-splitting (ES module) worker.
+  worker: { format: 'es' },
   build: {
     target: 'es2023',
     sourcemap: true,

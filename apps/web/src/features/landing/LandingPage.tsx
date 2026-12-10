@@ -90,6 +90,9 @@ export default function LandingPage() {
             </li>
           ))}
         </ul>
+        <Link to="/lab" className="self-start text-lg font-semibold text-ice-700 underline">
+          {t('landing.lab')}
+        </Link>
       </main>
 
       <footer className="mt-auto flex flex-wrap items-center gap-3 text-ink-soft">

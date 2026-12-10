@@ -51,6 +51,22 @@ describe('App routes', () => {
     ).toBeInTheDocument();
   });
 
+  it('loads the Scanner Lab at /lab without needing the game server', async () => {
+    visit('/lab');
+    render(<App />);
+    expect(await screen.findByRole('heading', { name: 'Scanner Lab' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Start camera' })).toBeInTheDocument();
+    expect(api.health).not.toHaveBeenCalled();
+  });
+
+  it('offers the Scanner Lab from the role chooser', async () => {
+    visit('/');
+    render(<App />);
+    expect(
+      await screen.findByRole('link', { name: /Test the card scanner on this phone/ }),
+    ).toHaveAttribute('href', '/lab');
+  });
+
   it('shows a friendly page for an unknown address', async () => {
     visit('/nothing-here');
     render(<App />);
