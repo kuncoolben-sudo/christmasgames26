@@ -1,0 +1,240 @@
+import { describe, expect, it } from 'vitest';
+import { AppError } from '../src/errors';
+import { createMemoryStore } from '../src/db/repositories/memory';
+import type { Store } from '../src/db/repositories/types';
+import { SessionManager } from '../src/game/session-manager';
+import { PersistenceQueue } from '../src/game/persistence-queue';
+import { createSilentLogger } from '../src/logging/logger';
+import { randomIds } from '../src/util/clock';
+import { createTestContext, sampleContent, seedTeacher, TestClock } from './helpers';
+
+async function managerOver(store: Store, clock = new TestClock()) {
+  const queue = new PersistenceQueue({ sessions: store.sessions, logger: createSilentLogger() });
+  const manager = new SessionManager({
+    store,
+    queue,
+    content: await sampleContent(),
+    clock,
+    ids: randomIds,
+    logger: createSilentLogger(),
+  });
+  return { manager, queue, clock };
+}
+
+describe('SessionManager', () => {
+  it('creates a session with 10 teams and the 25-question snapshot, lobby phase, version 0', async () => {
+    const store = createMemoryStore();
+    const teacher = await seedTeacher(store);
+    const { manager } = await managerOver(store);
+    const summary = await manager.create(teacher.id, 'Class 5/2');
+    expect(summary).toMatchObject({
+      title: 'Class 5/2',
+      status: 'active',
+      phase: 'lobby',
+      version: 0,
+    });
+
+    const stored = await store.sessions.load(summary.id);
+    expect(stored?.teams).toHaveLength(10);
+    expect(stored?.questions).toHaveLength(25);
+    expect(stored?.questions.filter((q) => q.activity === 'boss_battle')).toHaveLength(5);
+    // the answer key lives only in `correctOption`, never inside the public payload
+    for (const q of stored!.questions) expect(JSON.stringify(q.payload)).not.toMatch(/"correct"/);
+  });
+
+  it('persists changes through the queue and rehydrates exactly the same state after a "restart"', async () => {
+    const store = createMemoryStore();
+    const teacher = await seedTeacher(store);
+    const first = await managerOver(store);
+    const { id } = await first.manager.create(teacher.id, 'Restart me');
+    const engine = (await first.manager.get(id))!;
+    for (let i = 0; i < 7; i += 1) {
+      engine.dispatch(
+        { type: 'advance', expectedVersion: engine.state.version },
+        { role: 'teacher', id: teacher.id },
+      );
+    }
+    engine.dispatch(
+      { type: 'rename_team', teamId: engine.state.teams[0]!.id, name: 'Frosties' },
+      { role: 'teacher', id: teacher.id },
+    );
+    engine.dispatch({ type: 'pause' }, { role: 'teacher', id: teacher.id });
+    expect(await first.manager.flush()).toBe(true);
+    const before = engine.state;
+
+    // brand-new manager over the same database = process restart
+    const second = await managerOver(store, first.clock);
+    const restored = (await second.manager.get(id))!;
+    expect(restored).not.toBe(engine);
+    expect(restored.state).toEqual(before);
+    expect(restored.state.teams[0]!.name).toBe('Frosties');
+    expect(restored.state.paused).toBe(true);
+    // the dashboard's feed survives the restart too
+    expect(restored.recentEvents().map((e) => e.type)).toContain('team_renamed');
+    // and the restored engine keeps working
+    expect(restored.dispatch({ type: 'resume' }, { role: 'teacher', id: teacher.id }).ok).toBe(
+      true,
+    );
+  });
+
+  it('shares one load between concurrent callers', async () => {
+    const store = createMemoryStore();
+    const teacher = await seedTeacher(store);
+    const { manager } = await managerOver(store);
+    const { id } = await manager.create(teacher.id, 'Concurrent');
+    await manager.flush();
+
+    const other = await managerOver(store);
+    let loads = 0;
+    const original = store.sessions.load.bind(store.sessions);
+    store.sessions.load = (sessionId) => {
+      loads += 1;
+      return original(sessionId);
+    };
+    const engines = await Promise.all([
+      other.manager.get(id),
+      other.manager.get(id),
+      other.manager.get(id),
+    ]);
+    expect(loads).toBe(1);
+    expect(engines[0]).toBe(engines[1]);
+    expect(engines[1]).toBe(engines[2]);
+    expect(await other.manager.get(id)).toBe(engines[0]); // cached afterwards
+    expect(loads).toBe(1);
+  });
+
+  it('returns null for unknown or malformed ids without touching the database', async () => {
+    const store = createMemoryStore();
+    let loads = 0;
+    const original = store.sessions.load.bind(store.sessions);
+    store.sessions.load = (id) => {
+      loads += 1;
+      return original(id);
+    };
+    const { manager } = await managerOver(store);
+    expect(await manager.get('not-a-uuid')).toBeNull();
+    expect(await manager.get("' or 1=1 --")).toBeNull();
+    expect(loads).toBe(0);
+    expect(await manager.get('99999999-9999-4999-8999-999999999999')).toBeNull();
+    expect(loads).toBe(1);
+  });
+
+  it('getOwned: another teacher’s session is indistinguishable from a missing one', async () => {
+    const store = createMemoryStore();
+    const alice = await seedTeacher(store, 'alice');
+    const bob = await seedTeacher(store, 'bob');
+    const { manager } = await managerOver(store);
+    const { id } = await manager.create(alice.id, 'Alice only');
+
+    await expect(manager.getOwned(id, alice.id)).resolves.toBeDefined();
+    for (const probe of [
+      manager.getOwned(id, bob.id),
+      manager.getOwned('99999999-9999-4999-8999-999999999999', bob.id),
+    ]) {
+      await expect(probe).rejects.toBeInstanceOf(AppError);
+      await expect(probe).rejects.toMatchObject({
+        code: 'NOT_FOUND',
+        message: 'Session not found',
+      });
+    }
+  });
+
+  it('lists a teacher’s sessions with live state ahead of the (write-behind) database copy', async () => {
+    const store = createMemoryStore();
+    const alice = await seedTeacher(store, 'alice');
+    const bob = await seedTeacher(store, 'bob');
+    const { manager } = await managerOver(store);
+    const a1 = await manager.create(alice.id, 'A1');
+    await manager.create(bob.id, 'B1');
+    const engine = (await manager.get(a1.id))!;
+    engine.dispatch({ type: 'advance', expectedVersion: 0 }, { role: 'teacher', id: alice.id });
+    // no flush: the database still has version 0, the list must show the live version
+    const list = await manager.list(alice.id);
+    expect(list.map((s) => s.title)).toEqual(['A1']);
+    expect(list[0]).toMatchObject({ phase: 'intro', version: 1 });
+  });
+
+  it('refuses to load a corrupt stored session with INTERNAL and logs instead of guessing', async () => {
+    const store = createMemoryStore();
+    const teacher = await seedTeacher(store);
+    const first = await managerOver(store);
+    const { id } = await first.manager.create(teacher.id, 'Corrupt');
+    await first.manager.flush();
+    const stored = await store.sessions.load(id);
+    // tamper through the repository the way a bad migration might
+    await store.sessions.persist({
+      sessionId: id,
+      snapshot: {
+        sessionId: id,
+        status: 'active',
+        phase: 'lobby',
+        paused: false,
+        version: 5,
+        deviceEpoch: 0,
+        engineState: { schemaVersion: 99 },
+        updatedAt: stored!.session.updatedAt,
+        startedAt: null,
+        finishedAt: null,
+        teams: [],
+      },
+      events: [],
+    });
+    const second = await managerOver(store);
+    await expect(second.manager.get(id)).rejects.toMatchObject({ code: 'INTERNAL' });
+  });
+
+  it('evicts only closed, idle, fully-written sessions', async () => {
+    const store = createMemoryStore();
+    const teacher = await seedTeacher(store);
+    const { manager, clock } = await managerOver(store);
+    const active = await manager.create(teacher.id, 'Active');
+    const closed = await manager.create(teacher.id, 'Closed');
+    const closedEngine = (await manager.get(closed.id))!;
+    closedEngine.dispatch(
+      { type: 'end_session', expectedVersion: 0 },
+      { role: 'teacher', id: teacher.id },
+    );
+    await manager.flush();
+
+    expect(manager.evictClosed(60_000)).toBe(0); // not idle long enough
+    clock.advance(61_000);
+    expect(manager.evictClosed(60_000)).toBe(1);
+    expect(manager.peek(closed.id)).toBeNull();
+    expect(manager.peek(active.id)).not.toBeNull(); // active sessions are never evicted
+    // an evicted session loads again on demand
+    const again = await manager.get(closed.id);
+    expect(again?.state.status).toBe('aborted');
+  });
+
+  it('does not evict a closed session that still has unwritten changes', async () => {
+    const store = createMemoryStore();
+    const teacher = await seedTeacher(store);
+    const { manager, clock } = await managerOver(store);
+    const { id } = await manager.create(teacher.id, 'Pending');
+    (await manager.get(id))!.dispatch(
+      { type: 'end_session', expectedVersion: 0 },
+      { role: 'teacher', id: teacher.id },
+    );
+    clock.advance(10 * 60_000);
+    expect(manager.evictClosed(60_000)).toBe(0); // queue has not flushed yet
+    await manager.flush();
+    expect(manager.evictClosed(60_000)).toBe(1);
+  });
+
+  it('notifies change listeners and survives a throwing one', async () => {
+    const ctx = await createTestContext();
+    const teacher = await seedTeacher(ctx.store);
+    const { id } = await ctx.sessions.create(teacher.id, 'Listeners');
+    const seen: string[] = [];
+    ctx.sessions.onChange(() => {
+      throw new Error('bad listener');
+    });
+    ctx.sessions.onChange((engine, change) => seen.push(`${engine.sessionId}:${change.reason}`));
+    (await ctx.sessions.get(id))!.dispatch(
+      { type: 'advance', expectedVersion: 0 },
+      { role: 'teacher', id: teacher.id },
+    );
+    expect(seen).toEqual([`${id}:command`]);
+    await ctx.close();
+  });
+});

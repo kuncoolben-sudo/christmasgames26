@@ -1,0 +1,127 @@
+{
+  "schemaVersion": 1,
+  "status": "sample",
+  "activity": "picture_quiz",
+  "questions": [
+    {
+      "id": "picture-01",
+      "activity": "picture_quiz",
+      "prompt": { "textTh": "ภาพไหนคือ “ต้นคริสต์มาส”" },
+      "options": [
+        { "key": "A", "image": "picture-quiz/01-a.webp", "altTh": "ต้นคริสต์มาส" },
+        { "key": "B", "image": "picture-quiz/01-b.webp", "altTh": "กระดิ่ง" },
+        { "key": "C", "image": "picture-quiz/01-c.webp", "altTh": "ถุงเท้า" },
+        { "key": "D", "image": "picture-quiz/01-d.webp", "altTh": "ตุ๊กตาหิมะ" }
+      ],
+      "correct": "A"
+    },
+    {
+      "id": "picture-02",
+      "activity": "picture_quiz",
+      "prompt": { "textTh": "ซานตาคลอสเดินทางโดยใช้อะไร" },
+      "options": [
+        { "key": "A", "image": "picture-quiz/02-a.webp", "altTh": "เรือ" },
+        { "key": "B", "image": "picture-quiz/02-b.webp", "altTh": "รถไฟ" },
+        { "key": "C", "image": "picture-quiz/02-c.webp", "altTh": "เลื่อนหิมะ" },
+        { "key": "D", "image": "picture-quiz/02-d.webp", "altTh": "จักรยาน" }
+      ],
+      "correct": "C"
+    },
+    {
+      "id": "picture-03",
+      "activity": "picture_quiz",
+      "prompt": { "textTh": "ภาพไหนคือ “ตุ๊กตาหิมะ”" },
+      "options": [
+        { "key": "A", "image": "picture-quiz/03-a.webp", "altTh": "ดาว" },
+        { "key": "B", "image": "picture-quiz/03-b.webp", "altTh": "ของขวัญ" },
+        { "key": "C", "image": "picture-quiz/03-c.webp", "altTh": "เทียน" },
+        { "key": "D", "image": "picture-quiz/03-d.webp", "altTh": "ตุ๊กตาหิมะ" }
+      ],
+      "correct": "D"
+    },
+    {
+      "id": "picture-04",
+      "activity": "picture_quiz",
+      "prompt": { "textTh": "ข้อใดคือ “ของขวัญ”" },
+      "options": [
+        { "key": "A", "image": "picture-quiz/04-a.webp", "altTh": "หมวก" },
+        { "key": "B", "image": "picture-quiz/04-b.webp", "altTh": "กล่องของขวัญ" },
+        { "key": "C", "image": "picture-quiz/04-c.webp", "altTh": "รองเท้าบูต" },
+        { "key": "D", "image": "picture-quiz/04-d.webp", "altTh": "ผ้าพันคอ" }
+      ],
+      "correct": "B"
+    },
+    {
+      "id": "picture-05",
+      "activity": "picture_quiz",
+      "prompt": { "textTh": "สิ่งใดมักแขวนไว้ที่ประตูบ้านในเทศกาลคริสต์มาส" },
+      "options": [
+        { "key": "A", "image": "picture-quiz/05-a.webp", "altTh": "ร่ม" },
+        { "key": "B", "image": "picture-quiz/05-b.webp", "altTh": "นาฬิกา" },
+        { "key": "C", "image": "picture-quiz/05-c.webp", "altTh": "พวงหรีดคริสต์มาส" },
+        { "key": "D", "image": "picture-quiz/05-d.webp", "altTh": "กระเป๋า" }
+      ],
+      "correct": "C"
+    },
+    {
+      "id": "picture-06",
+      "activity": "picture_quiz",
+      "prompt": { "textTh": "ภาพไหนคือ “ไม้เท้าลูกอม”" },
+      "options": [
+        { "key": "A", "image": "picture-quiz/06-a.webp", "altTh": "ไม้เท้าลูกอม" },
+        { "key": "B", "image": "picture-quiz/06-b.webp", "altTh": "ดินสอ" },
+        { "key": "C", "image": "picture-quiz/06-c.webp", "altTh": "ช้อน" },
+        { "key": "D", "image": "picture-quiz/06-d.webp", "altTh": "แปรงสีฟัน" }
+      ],
+      "correct": "A"
+    },
+    {
+      "id": "picture-07",
+      "activity": "picture_quiz",
+      "prompt": { "textTh": "สัตว์ชนิดใดช่วยลากเลื่อนของซานตาคลอส" },
+      "options": [
+        { "key": "A", "image": "picture-quiz/07-a.webp", "altTh": "วัว" },
+        { "key": "B", "image": "picture-quiz/07-b.webp", "altTh": "แมว" },
+        { "key": "C", "image": "picture-quiz/07-c.webp", "altTh": "ช้าง" },
+        { "key": "D", "image": "picture-quiz/07-d.webp", "altTh": "กวางเรนเดียร์" }
+      ],
+      "correct": "D"
+    },
+    {
+      "id": "picture-08",
+      "activity": "picture_quiz",
+      "prompt": { "textTh": "ซานตาคลอสสวมเสื้อโค้ตสีอะไร" },
+      "options": [
+        { "key": "A", "image": "picture-quiz/08-a.webp", "altTh": "สีฟ้า" },
+        { "key": "B", "image": "picture-quiz/08-b.webp", "altTh": "สีแดง" },
+        { "key": "C", "image": "picture-quiz/08-c.webp", "altTh": "สีเขียว" },
+        { "key": "D", "image": "picture-quiz/08-d.webp", "altTh": "สีเหลือง" }
+      ],
+      "correct": "B"
+    },
+    {
+      "id": "picture-09",
+      "activity": "picture_quiz",
+      "prompt": { "textTh": "ภาพไหนคือ “ถุงเท้าคริสต์มาส”" },
+      "options": [
+        { "key": "A", "image": "picture-quiz/09-a.webp", "altTh": "ถุงมือ" },
+        { "key": "B", "image": "picture-quiz/09-b.webp", "altTh": "หมวกไหมพรม" },
+        { "key": "C", "image": "picture-quiz/09-c.webp", "altTh": "ถุงเท้าคริสต์มาส" },
+        { "key": "D", "image": "picture-quiz/09-d.webp", "altTh": "กางเกง" }
+      ],
+      "correct": "C"
+    },
+    {
+      "id": "picture-10",
+      "activity": "picture_quiz",
+      "prompt": { "textTh": "ภาพไหนคือ “กระดิ่ง”" },
+      "options": [
+        { "key": "A", "image": "picture-quiz/10-a.webp", "altTh": "กระดิ่ง" },
+        { "key": "B", "image": "picture-quiz/10-b.webp", "altTh": "แก้วน้ำ" },
+        { "key": "C", "image": "picture-quiz/10-c.webp", "altTh": "หนังสือ" },
+        { "key": "D", "image": "picture-quiz/10-d.webp", "altTh": "ลูกบอล" }
+      ],
+      "correct": "A"
+    }
+  ]
+}

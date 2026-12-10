@@ -1,0 +1,822 @@
+#!/usr/bin/env node
+/**
+ * End-to-end smoke test of the Phase 1 stack, in real browsers.
+ *
+ * What it does
+ *   1. Builds the game server and the web app. The web app is built with `VITE_API_URL` pointing at a *different*
+ *      origin than the page, exactly like the Vercel + Render deployment, so CORS and cross-origin Socket.IO are
+ *      really exercised.
+ *   2. Starts the server (in-memory store, development teacher account), a tiny static file server with the
+ *      single-page-app fallback for the web build, and a TCP proxy in front of the API that can sever the
+ *      connections of one device on demand (a real network outage, not a mocked one).
+ *   3. Drives three browsers like a classroom would: the teacher's laptop, the projector and the teacher's phone.
+ *   4. Checks every step against what a person sees (text, roles, `data-*` hooks), takes screenshots, and fails on
+ *      any unexpected console error or uncaught exception.
+ *
+ * Usage
+ *   npm run e2e                    build everything, then run
+ *   E2E_SKIP_BUILD=1 npm run e2e   reuse the previous build (same ports required)
+ *   E2E_REQUIRE_WEBGL=1 npm run e2e   fail when the projector falls back to the non-3D scene
+ *   node e2e/run-e2e.mjs --docs    also refresh the screenshots in docs/screenshots/
+ *                                  (a flag does not survive `npm run e2e` from the repository root)
+ *
+ * Needs Chromium: `npx playwright install chromium`, or an existing PLAYWRIGHT_BROWSERS_PATH.
+ * Output (git-ignored): e2e/artifacts/{screenshots,report.json}.
+ */
+import { spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import {
+  copyFileSync,
+  createReadStream,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
+import http from 'node:http';
+import net from 'node:net';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const ARTIFACTS = path.join(ROOT, 'e2e', 'artifacts');
+const WEB_DIST = path.join(ARTIFACTS, 'web-dist');
+const SHOTS = path.join(ARTIFACTS, 'screenshots');
+const DOCS_SHOTS = path.join(ROOT, 'docs', 'screenshots');
+
+const SKIP_BUILD = process.env.E2E_SKIP_BUILD === '1';
+const REQUIRE_WEBGL = process.env.E2E_REQUIRE_WEBGL === '1';
+const WITH_DOCS_SHOTS = process.argv.includes('--docs');
+
+const portFromEnv = (name, fallback) => Number(process.env[name] ?? fallback);
+const API_PORT = portFromEnv('E2E_API_PORT', 18787);
+const PROXY_PORT = portFromEnv('E2E_PROXY_PORT', 18788);
+const WEB_PORT = portFromEnv('E2E_WEB_PORT', 14173);
+const WEB_ORIGIN = `http://127.0.0.1:${WEB_PORT}`;
+/** What the browsers use as the API address: the proxy, which forwards to the real server. */
+const API_FOR_BROWSERS = `http://127.0.0.1:${PROXY_PORT}`;
+
+const WATCHDOG_MS = 5 * 60_000;
+const WAIT_MS = 15_000;
+/** The development teacher of the in-memory store (never exists in production). */
+const TEACHER = { username: 'teacher', password: 'reindeer' };
+const GAME_NAME = 'E2E smoke game';
+const LOST_NOTICE = 'Connection lost — trying to reconnect…';
+/** Screenshots copied to docs/screenshots with `--docs`. */
+const DOC_SHOTS = [
+  '01-landing',
+  '03-teacher-panel-lobby',
+  '05-display-lobby',
+  '07-scanner-lobby',
+  '09-display-question-open',
+  '10-scanner-answers-open',
+  '12-teacher-panel-answers-open',
+  '14-display-paused',
+];
+
+// ---- small helpers ------------------------------------------------------------------------------------------------
+
+const log = (message = '') => console.log(message);
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** A failure that retrying cannot fix (e.g. the server process died). */
+class FatalError extends Error {}
+
+function assert(condition, message) {
+  if (!condition) throw new Error(`Assertion failed: ${message}`);
+}
+
+/** Polls `check` until it returns something truthy and returns that value. */
+async function eventually(description, check, { timeoutMs = WAIT_MS, intervalMs = 100 } = {}) {
+  const deadline = Date.now() + timeoutMs;
+  let lastError;
+  for (;;) {
+    try {
+      const value = await check();
+      if (value) return value;
+    } catch (error) {
+      if (error instanceof FatalError) throw error;
+      lastError = error;
+    }
+    if (Date.now() > deadline) {
+      const detail = lastError ? ` (last error: ${lastError.message})` : '';
+      throw new Error(`Timed out after ${timeoutMs} ms waiting for ${description}${detail}`);
+    }
+    await sleep(intervalMs);
+  }
+}
+
+/** Runs a command to completion; rejects with its output when it fails. */
+function run(command, commandArgs, options = {}) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(command, commandArgs, {
+      stdio: ['ignore', 'pipe', 'pipe'],
+      shell: process.platform === 'win32',
+      ...options,
+    });
+    let output = '';
+    const collect = (chunk) => {
+      output = (output + chunk).slice(-6000);
+    };
+    child.stdout.on('data', collect);
+    child.stderr.on('data', collect);
+    child.once('error', reject);
+    child.once('close', (code) => {
+      if (code === 0) resolve(output);
+      else
+        reject(new Error(`"${command} ${commandArgs.join(' ')}" exited with ${code}\n${output}`));
+    });
+  });
+}
+
+// ---- infrastructure: static web server, cuttable proxy, API process ------------------------------------------------
+
+const MIME_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.map': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.ico': 'image/x-icon',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
+  '.mp3': 'audio/mpeg',
+  '.ogg': 'audio/ogg',
+  '.wav': 'audio/wav',
+  '.glb': 'model/gltf-binary',
+  '.txt': 'text/plain; charset=utf-8',
+};
+
+/**
+ * The security headers production serves (apps/web/vercel.json), so the app is tested under its real Content
+ * Security Policy. Only one thing differs: the test API is plain http/ws on loopback, which the production policy
+ * (`https:`/`wss:`) rightly refuses, so that one origin is added to `connect-src`.
+ */
+function loadProductionHeaders() {
+  const config = JSON.parse(readFileSync(path.join(ROOT, 'apps', 'web', 'vercel.json'), 'utf8'));
+  const rule = config.headers.find((entry) => entry.source === '/(.*)');
+  assert(rule, 'apps/web/vercel.json defines the headers for "/(.*)"');
+  const headers = Object.fromEntries(rule.headers.map(({ key, value }) => [key, value]));
+  const policy = headers['Content-Security-Policy'];
+  assert(policy?.includes("connect-src 'self'"), 'the Content-Security-Policy has a connect-src');
+  headers['Content-Security-Policy'] = policy.replace(
+    "connect-src 'self'",
+    `connect-src 'self' ${API_FOR_BROWSERS} ${API_FOR_BROWSERS.replace('http:', 'ws:')}`,
+  );
+  return headers;
+}
+
+/** Serves a built single-page app, falling back to `index.html` for client-side routes (like vercel.json does). */
+function startStaticServer(root, port) {
+  const securityHeaders = loadProductionHeaders();
+  const server = http.createServer((request, response) => {
+    let pathname;
+    try {
+      pathname = decodeURIComponent(new URL(request.url ?? '/', 'http://localhost').pathname);
+    } catch {
+      response.writeHead(400).end();
+      return;
+    }
+    let file = path.join(root, pathname);
+    const relative = path.relative(root, file);
+    if (relative.startsWith('..') || path.isAbsolute(relative)) {
+      response.writeHead(403).end();
+      return;
+    }
+    if (!existsSync(file) || !statSync(file).isFile()) file = path.join(root, 'index.html');
+    response.writeHead(200, {
+      ...securityHeaders,
+      'Content-Type': MIME_TYPES[path.extname(file)] ?? 'application/octet-stream',
+      'Cache-Control': 'no-store',
+    });
+    createReadStream(file).pipe(response);
+  });
+  return new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(port, '127.0.0.1', () => resolve(server));
+  });
+}
+
+/**
+ * A TCP proxy in front of the API. Every browser context identifies itself with an `e2e-<device>` token in its
+ * User-Agent, so `cut('display')` can sever just the projector's connections (WebSocket included) and refuse new
+ * ones until `restore('display')` — while the teacher's connection stays up and keeps changing the game.
+ */
+function startCuttableProxy({ listenPort, targetPort }) {
+  const open = new Set();
+  const blocked = new Set();
+  const server = net.createServer((client) => {
+    client.once('data', (firstChunk) => {
+      const head = firstChunk.toString('latin1', 0, Math.min(firstChunk.length, 4096));
+      const tag = /^user-agent:[^\r\n]*\be2e-([a-z]+)/im.exec(head)?.[1] ?? 'other';
+      if (blocked.has(tag)) {
+        client.destroy();
+        return;
+      }
+      const upstream = net.connect(targetPort, '127.0.0.1');
+      const entry = { tag, client, upstream };
+      open.add(entry);
+      const drop = () => {
+        open.delete(entry);
+        client.destroy();
+        upstream.destroy();
+      };
+      client.on('error', drop).on('close', drop);
+      upstream.on('error', drop).on('close', drop);
+      upstream.write(firstChunk);
+      client.pipe(upstream);
+      upstream.pipe(client);
+    });
+    client.on('error', () => client.destroy());
+  });
+  return new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(listenPort, '127.0.0.1', () =>
+      resolve({
+        cut(tag) {
+          blocked.add(tag);
+          for (const entry of [...open]) {
+            if (entry.tag === tag) {
+              entry.client.destroy();
+              entry.upstream.destroy();
+            }
+          }
+        },
+        restore(tag) {
+          blocked.delete(tag);
+        },
+        close() {
+          for (const entry of open) {
+            entry.client.destroy();
+            entry.upstream.destroy();
+          }
+          return new Promise((done) => server.close(() => done()));
+        },
+      }),
+    );
+  });
+}
+
+/** Starts the built game server with the in-memory store, whatever the developer's shell has exported. */
+async function startApi() {
+  const env = { ...process.env };
+  // Never let a developer's real database or accounts leak into a throw-away test run.
+  for (const key of [
+    'DATABASE_URL',
+    'TEST_DATABASE_URL',
+    'DATABASE_SSL',
+    'DATABASE_SSL_CA',
+    'BOOTSTRAP_TEACHER_USERNAME',
+    'BOOTSTRAP_TEACHER_PASSWORD_HASH',
+    'BOOTSTRAP_TEACHER_NAME',
+  ]) {
+    delete env[key];
+  }
+  Object.assign(env, {
+    NODE_ENV: 'development',
+    PORT: String(API_PORT),
+    PUBLIC_WEB_ORIGINS: WEB_ORIGIN,
+    JWT_SECRET: randomBytes(32).toString('hex'),
+    LOG_LEVEL: 'warn',
+  });
+  const child = spawn(process.execPath, [path.join(ROOT, 'apps/server/dist/index.js')], {
+    env,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let output = '';
+  const collect = (chunk) => {
+    output = (output + chunk).slice(-6000);
+  };
+  child.stdout.on('data', collect);
+  child.stderr.on('data', collect);
+  await eventually(
+    'the game server to answer /api/health',
+    async () => {
+      if (child.exitCode !== null) {
+        throw new FatalError(`The game server exited with ${child.exitCode}\n${output}`);
+      }
+      try {
+        return (await fetch(`http://127.0.0.1:${API_PORT}/api/health`)).ok;
+      } catch {
+        return false;
+      }
+    },
+    { timeoutMs: 20_000, intervalMs: 150 },
+  );
+  return {
+    child,
+    output: () => output,
+    async stop() {
+      if (child.exitCode !== null) return;
+      const exited = new Promise((resolve) => child.once('exit', resolve));
+      child.kill('SIGTERM');
+      const forced = setTimeout(() => child.kill('SIGKILL'), 3000);
+      await exited;
+      clearTimeout(forced);
+    },
+  };
+}
+
+// ---- the scenario -------------------------------------------------------------------------------------------------
+
+async function main() {
+  mkdirSync(ARTIFACTS, { recursive: true });
+  rmSync(SHOTS, { recursive: true, force: true });
+  mkdirSync(SHOTS, { recursive: true });
+
+  // 1. build
+  const marker = path.join(WEB_DIST, '.api-url');
+  if (SKIP_BUILD) {
+    const builtFor = existsSync(marker) ? readFileSync(marker, 'utf8') : null;
+    if (builtFor !== API_FOR_BROWSERS) {
+      throw new Error(
+        `E2E_SKIP_BUILD=1 but the last build ${builtFor ? `points at ${builtFor}` : 'does not exist'}; ` +
+          `run once without it (expected ${API_FOR_BROWSERS}).`,
+      );
+    }
+    log('Reusing the previous build.');
+  } else {
+    log('Building the server…');
+    await run('npm', ['run', 'build', '-w', '@reindeer/server'], { cwd: ROOT });
+    log('Building the web app (API on a different origin, like production)…');
+    await run('npx', ['vite', 'build', '--outDir', WEB_DIST, '--emptyOutDir'], {
+      cwd: path.join(ROOT, 'apps', 'web'),
+      env: { ...process.env, VITE_API_URL: API_FOR_BROWSERS },
+    });
+    writeFileSync(marker, API_FOR_BROWSERS);
+  }
+
+  // 2. start the system under test (inside the try, so a port clash never leaves the server running)
+  let api;
+  let proxy;
+  let web;
+  let browser;
+  const pages = new Map();
+  const results = [];
+  const shots = new Map();
+
+  try {
+    log('Starting the game server, the proxy and the static web server…');
+    api = await startApi();
+    apiProcess = api.child;
+    proxy = await startCuttableProxy({ listenPort: PROXY_PORT, targetPort: API_PORT });
+    web = await startStaticServer(WEB_DIST, WEB_PORT);
+
+    browser = await chromium.launch({
+      // Headless Chromium has no GPU: render WebGL in software so the 3D scene is really exercised.
+      args: [
+        '--use-gl=angle',
+        '--use-angle=swiftshader',
+        '--enable-unsafe-swiftshader',
+        '--ignore-gpu-blocklist',
+      ],
+    });
+    const probe = await browser.newContext();
+    const baseUserAgent = await (await probe.newPage()).evaluate(() => navigator.userAgent);
+    await probe.close();
+    const open = async (device, options) => {
+      const context = await browser.newContext({
+        ...options,
+        userAgent: `${baseUserAgent} e2e-${device}`,
+      });
+      const page = await context.newPage();
+      pages.set(device, page);
+      watch(device, page);
+      return page;
+    };
+
+    // Unexpected console errors and uncaught exceptions fail the run. While a device is deliberately cut off the
+    // browser logs the failed requests; that noise (and only that) is expected during an outage.
+    const problems = [];
+    /** Errors a step provokes on purpose (each is allowed exactly as many times as announced). */
+    const expectedErrors = [];
+    const expectConsoleError = (pattern, count = 1) =>
+      expectedErrors.push({ pattern, remaining: count });
+    let outageNoiseUntil = 0;
+    const OUTAGE_NOISE = /WebSocket|net::ERR_|Failed to load resource|XMLHttpRequest/i;
+    const watch = (device, page) => {
+      page.on('pageerror', (error) => problems.push(`[${device}] uncaught: ${error.message}`));
+      page.on('console', (message) => {
+        if (message.type() !== 'error') return;
+        const text = message.text();
+        const expected = expectedErrors.find((e) => e.remaining > 0 && e.pattern.test(text));
+        if (expected) {
+          expected.remaining -= 1;
+          return;
+        }
+        if (Date.now() < outageNoiseUntil && OUTAGE_NOISE.test(text)) return;
+        problems.push(
+          `[${device}] console.error: ${text.slice(0, 300)}${text.length > 300 ? '…' : ''}`,
+        );
+      });
+    };
+
+    const shot = async (page, name) => {
+      const file = path.join(SHOTS, `${name}.png`);
+      await page.screenshot({ path: file });
+      shots.set(name, file);
+    };
+
+    const step = async (name, fn) => {
+      const started = Date.now();
+      try {
+        await fn();
+        results.push({ name, ok: true, ms: Date.now() - started });
+        log(`  ✓ ${name}`);
+      } catch (error) {
+        results.push({ name, ok: false, ms: Date.now() - started, error: error.message });
+        log(`  ✗ ${name}\n      ${error.message.split('\n').join('\n      ')}`);
+        for (const [device, page] of pages) {
+          await page
+            .screenshot({ path: path.join(SHOTS, `FAILED-${device}.png`) })
+            .catch(() => undefined);
+        }
+        throw error;
+      }
+    };
+
+    const teacher = await open('teacher', { viewport: { width: 1366, height: 900 } });
+    const display = await open('display', { viewport: { width: 1920, height: 1080 } });
+    const phone = await open('scanner', {
+      viewport: { width: 390, height: 844 },
+      deviceScaleFactor: 2,
+      isMobile: true,
+      hasTouch: true,
+    });
+
+    // Reading the UI.
+    const next = teacher.getByTestId('next-step');
+    const phaseOf = async () => (await teacher.getByTestId('current-phase').innerText()).trim();
+    const nextLabel = async () => (await next.innerText()).trim();
+    const where = async () => `${await phaseOf()} → ${await nextLabel()}`;
+    const phoneState = () => phone.getByTestId('answer-state').getAttribute('data-answer-state');
+    const overflowOf = (page) =>
+      page.evaluate(() => ({
+        horizontal: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        vertical: document.documentElement.scrollHeight - window.innerHeight,
+      }));
+    /** Clicks the big button and returns the control panel's new, settled position (not the in-flight "Working…"). */
+    const advance = async () => {
+      const before = await where();
+      await next.click();
+      return eventually(`the control panel to move on from "${before}"`, async () => {
+        if ((await nextLabel()) === 'Working…') return null; // the command is still on its way
+        const now = await where();
+        return now !== before ? now : null;
+      });
+    };
+
+    let displayCode = '';
+    let scannerLink = '';
+    let scannerCode = '';
+    const trace = [];
+
+    log('\nRunning the scenario:');
+
+    await step('landing page: the game server reports it is online', async () => {
+      await teacher.goto(`${WEB_ORIGIN}/`);
+      await teacher.getByText(/Game server online/).waitFor({ timeout: WAIT_MS });
+      for (const name of [/Teacher dashboard/, /Main screen/, /Scanner phone/]) {
+        await teacher.getByRole('link', { name }).waitFor({ timeout: WAIT_MS });
+      }
+      await shot(teacher, '01-landing');
+    });
+
+    await step('teacher: a wrong password is refused, the right one signs in', async () => {
+      await teacher.goto(`${WEB_ORIGIN}/teacher`);
+      expectConsoleError(/status of 401/); // the browser logs the refused login request
+      await teacher.getByLabel('Username').fill(TEACHER.username);
+      await teacher.getByLabel('Password').fill('definitely-the-wrong-password');
+      await teacher.getByRole('button', { name: 'Sign in' }).click();
+      await teacher.getByRole('alert').first().waitFor({ timeout: WAIT_MS });
+      await teacher.getByLabel('Username').fill(TEACHER.username);
+      await teacher.getByLabel('Password').fill(TEACHER.password);
+      await teacher.getByRole('button', { name: 'Sign in' }).click();
+      await teacher.getByText('Your games').waitFor({ timeout: WAIT_MS });
+      await shot(teacher, '02-teacher-games');
+    });
+
+    await step('teacher: creates a game and opens its live control panel', async () => {
+      await teacher.getByLabel('Game name').fill(GAME_NAME);
+      await teacher.getByRole('button', { name: 'Create game' }).click();
+      await teacher.waitForURL(/\/teacher\/sessions\/[^/]+$/, { timeout: WAIT_MS });
+      await teacher.getByTestId('session-title').filter({ hasText: GAME_NAME }).waitFor();
+      await teacher.getByText(/^Live/).first().waitFor({ timeout: WAIT_MS });
+      assert(
+        (await teacher.getByTestId('team-row').count()) === 10,
+        'the panel lists exactly ten teams',
+      );
+      await teacher.getByText('Main screen: Not connected').waitFor();
+      await teacher.getByText('Scanner phone: Not connected').waitFor();
+    });
+
+    await step(
+      'teacher: shows a pairing code for the main screen and one for the phone',
+      async () => {
+        await teacher.getByRole('button', { name: 'Show pairing code' }).first().click();
+        displayCode = (await teacher.getByTestId('pairing-code-display').innerText()).trim();
+        // The first button now reads "New code", so the remaining "Show pairing code" belongs to the phone.
+        await teacher.getByRole('button', { name: 'Show pairing code' }).first().click();
+        scannerCode = (await teacher.getByTestId('pairing-code-scanner').innerText()).trim();
+        assert(/^[A-Z0-9]{6}$/.test(displayCode), 'the main screen code has six characters');
+        assert(/^[A-Z0-9]{6}$/.test(scannerCode), 'the phone code has six characters');
+        assert(displayCode !== scannerCode, 'the two codes differ');
+        scannerLink = (await teacher.getByText(/\/scanner\?code=/).innerText()).trim();
+        assert(
+          scannerLink === `${WEB_ORIGIN}/scanner?code=${scannerCode}`,
+          'the link shown (and encoded in the QR code) opens the scanner page with its code',
+        );
+        await shot(teacher, '03-teacher-panel-lobby');
+      },
+    );
+
+    await step(
+      'main screen: pairs with the typed code and shows the game and the 3D scene',
+      async () => {
+        await display.goto(`${WEB_ORIGIN}/display`);
+        await display.getByLabel('Pairing code').fill(displayCode);
+        await shot(display, '04-display-pair');
+        await display.getByRole('button', { name: 'Connect' }).click();
+        await display.getByTestId('phase-headline').waitFor({ timeout: WAIT_MS });
+        await eventually(
+          'ten team chips on the projector',
+          async () => (await display.getByTestId('team-chip').count()) === 10,
+        );
+        // "loading" is the interim value while the lazy 3D chunk downloads; wait for the final one.
+        const scene = await eventually(
+          'the 3D scene to settle on "webgl" or "fallback"',
+          async () => {
+            const value = await display.locator('[data-scene]').first().getAttribute('data-scene');
+            return value === 'webgl' || value === 'fallback' ? value : null;
+          },
+          { timeoutMs: 30_000 },
+        );
+        log(`      scene: ${scene}`);
+        if (REQUIRE_WEBGL)
+          assert(scene === 'webgl', `WebGL is required but the scene is "${scene}"`);
+        await display.waitForTimeout(1200); // let the first frames render before the screenshot
+        const overflow = await overflowOf(display);
+        assert(
+          overflow.horizontal <= 1 && overflow.vertical <= 1,
+          `the projector view fits the screen without scrolling (${JSON.stringify(overflow)})`,
+        );
+        await shot(display, '05-display-lobby');
+      },
+    );
+
+    await step('scanner phone: opens the QR link, pairs and waits in the lobby', async () => {
+      await phone.goto(scannerLink);
+      assert(
+        (await phone.getByLabel('Pairing code').inputValue()) === scannerCode,
+        'the code from the link is prefilled',
+      );
+      await shot(phone, '06-scanner-pair');
+      await phone.getByRole('button', { name: 'Connect' }).click();
+      await phone.getByTestId('answer-state').waitFor({ timeout: WAIT_MS });
+      assert((await phoneState()) === 'closed', 'answers are closed in the lobby');
+      const overflow = await overflowOf(phone);
+      assert(
+        overflow.horizontal <= 1,
+        `the phone view does not scroll sideways (${JSON.stringify(overflow)})`,
+      );
+      await shot(phone, '07-scanner-lobby');
+    });
+
+    await step('teacher: sees both devices connect', async () => {
+      await teacher.getByText('Main screen: Connected').waitFor({ timeout: WAIT_MS });
+      await teacher.getByText('Scanner phone: Connected').waitFor({ timeout: WAIT_MS });
+    });
+
+    await step('teacher renames a team and the projector shows the new name at once', async () => {
+      await teacher
+        .getByRole('button', { name: /^Rename: / })
+        .first()
+        .click();
+      await teacher.getByLabel('New name for team 1').fill('Red Rockets');
+      await teacher.getByRole('button', { name: 'Save' }).click();
+      await teacher
+        .getByTestId('team-row')
+        .first()
+        .getByText('Red Rockets')
+        .waitFor({ timeout: WAIT_MS });
+      await display
+        .getByTestId('team-chip')
+        .filter({ hasText: 'Red Rockets' })
+        .waitFor({ timeout: WAIT_MS });
+    });
+
+    await step(
+      'teacher steps through the story until answers open; the phone follows',
+      async () => {
+        trace.push(await where());
+        for (let i = 0; i < 12 && !(await nextLabel()).includes('Close answers'); i += 1) {
+          trace.push(await advance());
+        }
+        assert((await nextLabel()).includes('Close answers'), 'the game reached an open question');
+        await eventually('the phone to report "open"', async () => (await phoneState()) === 'open');
+        await display.waitForTimeout(1000); // the banner springs in with GSAP; capture the settled state
+        await shot(display, '09-display-question-open');
+        await shot(phone, '10-scanner-answers-open');
+        await shot(teacher, '12-teacher-panel-answers-open');
+        log(`      path: ${trace.join('  ›  ')}`);
+      },
+    );
+
+    await step(
+      'teacher closes the answers; the phone follows, then the answer is revealed',
+      async () => {
+        await advance();
+        await eventually(
+          'the phone to report "closed"',
+          async () => (await phoneState()) === 'closed',
+        );
+        await shot(phone, '11-scanner-answers-closed');
+        await advance(); // reveal the answer
+      },
+    );
+
+    await step('pause and resume reach the projector and the phone', async () => {
+      await teacher.getByRole('button', { name: 'Pause game' }).click();
+      await display.getByTestId('pause-overlay').waitFor({ timeout: WAIT_MS });
+      await eventually(
+        'the phone to report "paused"',
+        async () => (await phoneState()) === 'paused',
+      );
+      await display.waitForTimeout(500);
+      await shot(display, '14-display-paused');
+      await shot(teacher, '13-teacher-panel-paused');
+      await teacher.getByRole('button', { name: 'Resume game' }).click();
+      await display.getByTestId('pause-overlay').waitFor({ state: 'hidden', timeout: WAIT_MS });
+      await eventually(
+        'the phone to leave "paused"',
+        async () => (await phoneState()) !== 'paused',
+      );
+    });
+
+    /**
+     * Cuts one device off the network, changes the game while it is away, restores the network and checks that the
+     * device catches up by itself (no reload, no new pairing code).
+     */
+    const survivesOutage = async ({ device, label, page, expectPausedAgain, expectResumed }) => {
+      outageNoiseUntil = Date.now() + 90_000;
+      proxy.cut(device);
+      await page.getByText(LOST_NOTICE).first().waitFor({ timeout: WAIT_MS });
+      await teacher.getByText(`${label}: Not connected`).waitFor({ timeout: WAIT_MS });
+      await teacher.getByRole('button', { name: 'Pause game' }).click(); // the game moves on without this device
+      await teacher.getByRole('button', { name: 'Resume game' }).waitFor({ timeout: WAIT_MS });
+      await sleep(600);
+      proxy.restore(device);
+      await page.getByText(LOST_NOTICE).first().waitFor({ state: 'hidden', timeout: 40_000 });
+      await expectPausedAgain();
+      await teacher.getByText(`${label}: Connected`).waitFor({ timeout: WAIT_MS });
+      await teacher.getByRole('button', { name: 'Resume game' }).click();
+      await expectResumed();
+    };
+
+    await step(
+      'reconnect: the projector loses the network, misses a pause and catches up on its own',
+      async () => {
+        await survivesOutage({
+          device: 'display',
+          label: 'Main screen',
+          page: display,
+          expectPausedAgain: () =>
+            display.getByTestId('pause-overlay').waitFor({ timeout: WAIT_MS }),
+          expectResumed: () =>
+            display.getByTestId('pause-overlay').waitFor({ state: 'hidden', timeout: WAIT_MS }),
+        });
+      },
+    );
+
+    await step(
+      'reconnect: the phone loses the network, misses a pause and catches up on its own',
+      async () => {
+        await survivesOutage({
+          device: 'scanner',
+          label: 'Scanner phone',
+          page: phone,
+          expectPausedAgain: () =>
+            eventually(
+              'the phone to report "paused"',
+              async () => (await phoneState()) === 'paused',
+            ),
+          expectResumed: () =>
+            eventually(
+              'the phone to leave "paused"',
+              async () => (await phoneState()) !== 'paused',
+            ),
+        });
+      },
+    );
+
+    await step('teacher disconnects every device; both return to the pairing screen', async () => {
+      await teacher.getByRole('button', { name: 'Disconnect all devices' }).click();
+      await teacher.getByRole('dialog').getByRole('button', { name: 'Disconnect all' }).click();
+      await teacher.getByText('All devices were disconnected.').waitFor({ timeout: WAIT_MS });
+      await display.getByLabel('Pairing code').waitFor({ timeout: WAIT_MS });
+      await phone.getByLabel('Pairing code').waitFor({ timeout: WAIT_MS });
+    });
+
+    await step(
+      'a disconnected projector can pair again with a new code and joins the running game',
+      async () => {
+        await teacher
+          .getByRole('button', { name: /^(Show pairing code|New code)$/ })
+          .first()
+          .click();
+        const code = (await teacher.getByTestId('pairing-code-display').innerText()).trim();
+        assert(code !== displayCode, 'a fresh code was issued');
+        await display.getByLabel('Pairing code').fill(code);
+        await display.getByRole('button', { name: 'Connect' }).click();
+        await display.getByTestId('phase-headline').waitFor({ timeout: WAIT_MS });
+        await eventually(
+          'ten team chips again',
+          async () => (await display.getByTestId('team-chip').count()) === 10,
+        );
+        await display
+          .getByTestId('team-chip')
+          .filter({ hasText: 'Red Rockets' })
+          .waitFor({ timeout: WAIT_MS });
+      },
+    );
+
+    await step('teacher ends the game for everyone', async () => {
+      await teacher.getByRole('button', { name: 'End game' }).click();
+      await teacher.getByRole('dialog').getByRole('button', { name: 'End game' }).click();
+      await teacher.getByText('The game was ended early.').waitFor({ timeout: WAIT_MS });
+      assert(
+        (await next.count()) === 0 || (await next.isDisabled()),
+        'nothing can be advanced any more',
+      );
+      await shot(teacher, '15-teacher-panel-ended');
+    });
+
+    await step('teacher signs out; the control panel link then asks for a sign-in', async () => {
+      const panelUrl = teacher.url();
+      await teacher.getByRole('button', { name: 'Sign out' }).click();
+      await teacher.getByLabel('Username').waitFor({ timeout: WAIT_MS });
+      await teacher.goto(panelUrl);
+      await teacher.getByLabel('Username').waitFor({ timeout: WAIT_MS });
+    });
+
+    await step('no unexpected console errors or uncaught exceptions in any browser', async () => {
+      assert(problems.length === 0, `\n${problems.join('\n')}`);
+    });
+
+    if (WITH_DOCS_SHOTS) {
+      mkdirSync(DOCS_SHOTS, { recursive: true });
+      for (const name of DOC_SHOTS) {
+        const file = shots.get(name);
+        if (file) copyFileSync(file, path.join(DOCS_SHOTS, `${name}.png`));
+      }
+      log(`\nCopied ${DOC_SHOTS.length} screenshots to docs/screenshots/.`);
+    }
+  } catch (error) {
+    if (!(error instanceof Error) || results.every((result) => result.ok)) {
+      log(`\nSetup failed: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    if (api) log(`\nGame server output (last lines):\n${api.output().trim() || '(none)'}`);
+    throw error;
+  } finally {
+    writeFileSync(
+      path.join(ARTIFACTS, 'report.json'),
+      JSON.stringify({ finishedAt: new Date().toISOString(), results }, null, 2),
+    );
+    await browser?.close().catch(() => undefined);
+    if (web) await new Promise((done) => web.close(() => done()));
+    await proxy?.close();
+    await api?.stop();
+  }
+
+  const passed = results.filter((result) => result.ok).length;
+  const seconds = (results.reduce((sum, result) => sum + result.ms, 0) / 1000).toFixed(1);
+  log(`\nEnd-to-end smoke test passed: ${passed}/${results.length} steps in ${seconds} s.`);
+  log(`Screenshots: ${path.relative(ROOT, SHOTS)}/`);
+}
+
+/** Whatever happens (watchdog, Ctrl-C, crash), the server process this script started must not outlive it. */
+let apiProcess;
+process.on('exit', () => apiProcess?.kill('SIGKILL'));
+for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => process.exit(130));
+
+const watchdog = setTimeout(() => {
+  console.error(`End-to-end smoke test: still running after ${WATCHDOG_MS / 1000} s, giving up.`);
+  process.exit(1);
+}, WATCHDOG_MS);
+watchdog.unref();
+
+main()
+  .then(() => process.exit(0))
+  .catch((error) => {
+    console.error(
+      `\nEnd-to-end smoke test FAILED: ${error instanceof Error ? error.message : error}`,
+    );
+    process.exit(1);
+  });

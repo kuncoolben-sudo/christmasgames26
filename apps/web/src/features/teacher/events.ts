@@ -1,0 +1,58 @@
+import type { AuditEventView } from '@reindeer/shared';
+import { QUESTION_STATUSES, type QuestionStatus } from '@reindeer/shared';
+import { t, type MessageKey } from '../../i18n';
+import { isPhase, phaseLabel } from './phase-groups';
+
+function text(value: unknown): string {
+  return typeof value === 'string' || typeof value === 'number' ? String(value) : '';
+}
+
+function isQuestionStatus(value: unknown): value is QuestionStatus {
+  return typeof value === 'string' && (QUESTION_STATUSES as readonly string[]).includes(value);
+}
+
+function phaseText(value: unknown): string {
+  return isPhase(value) ? phaseLabel(value) : text(value);
+}
+
+/**
+ * One human sentence per audit event. Event `data` comes from the server as loose JSON, so every field is checked
+ * before use; an unknown event type is shown by name instead of being dropped.
+ */
+export function describeEvent(event: Pick<AuditEventView, 'type' | 'data'>): string {
+  const { data } = event;
+  switch (event.type) {
+    case 'session_created':
+    case 'game_started':
+    case 'paused':
+    case 'resumed':
+    case 'session_finished':
+    case 'session_aborted':
+    case 'devices_revoked':
+      return t(`event.${event.type}`);
+    case 'phase_changed':
+      return t('event.phase_changed', { from: phaseText(data.from), to: phaseText(data.to) });
+    case 'question_status_changed': {
+      const index = typeof data.index === 'number' ? data.index + 1 : 0;
+      return t('event.question_status_changed', {
+        n: index,
+        status: isQuestionStatus(data.status)
+          ? t(`question.status.${data.status}`)
+          : text(data.status),
+      });
+    }
+    case 'team_renamed':
+      return t('event.team_renamed', {
+        teamNo: text(data.teamNo),
+        from: text(data.from),
+        to: text(data.to),
+      });
+    case 'device_paired': {
+      const role: MessageKey | null =
+        data.role === 'display' ? 'role.display' : data.role === 'scanner' ? 'role.scanner' : null;
+      return t('event.device_paired', { role: role ? t(role) : text(data.role) });
+    }
+    default:
+      return t('event.unknown', { type: event.type });
+  }
+}

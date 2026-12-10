@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "teams": [
+    { "teamNo": 1, "name": "Rudolph", "color": "#E63946", "emoji": "⭐", "cardCode": "T01" },
+    { "teamNo": 2, "name": "Dasher", "color": "#F77F00", "emoji": "🎁", "cardCode": "T02" },
+    { "teamNo": 3, "name": "Dancer", "color": "#FCBF49", "emoji": "🔔", "cardCode": "T03" },
+    { "teamNo": 4, "name": "Prancer", "color": "#2A9D8F", "emoji": "🍪", "cardCode": "T04" },
+    { "teamNo": 5, "name": "Vixen", "color": "#52B788", "emoji": "🧦", "cardCode": "T05" },
+    { "teamNo": 6, "name": "Comet", "color": "#4CC9F0", "emoji": "☄️", "cardCode": "T06" },
+    { "teamNo": 7, "name": "Cupid", "color": "#4361EE", "emoji": "💘", "cardCode": "T07" },
+    { "teamNo": 8, "name": "Donner", "color": "#9D4EDD", "emoji": "🌩️", "cardCode": "T08" },
+    { "teamNo": 9, "name": "Blitzen", "color": "#F72585", "emoji": "⚡", "cardCode": "T09" },
+    { "teamNo": 10, "name": "Holly", "color": "#A1887F", "emoji": "🌿", "cardCode": "T10" }
+  ]
+}

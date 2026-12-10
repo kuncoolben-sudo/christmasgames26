@@ -1,0 +1,43 @@
+# Render Blueprint for the game server (Express + Socket.IO, one persistent process).
+# The frontend is a static site on Vercel (apps/web/vercel.json). Full guide: docs/DEPLOYMENT.md.
+#
+# Secrets marked `sync: false` are asked for once in the Render dashboard when the Blueprint is created.
+# Never put their values in this file.
+services:
+  - type: web
+    name: reindeer-race-api
+    runtime: node
+    region: singapore # closest to Thai classrooms; keep Supabase in the same region
+    # Starter never sleeps. The free plan sleeps after 15 minutes idle and would drop every classroom socket.
+    plan: starter
+    # Build from the repository root so the npm workspaces (and @reindeer/shared) resolve.
+    # `--include=dev` because esbuild (the bundler) is a dev dependency and Render sets NODE_ENV=production.
+    buildCommand: npm ci --include=dev && npm run build -w @reindeer/server
+    startCommand: node apps/server/dist/index.js
+    healthCheckPath: /api/health
+    # Migrations are forward-only SQL applied by hand in Phase 1 (`npm run db:migrate`, see docs/DEPLOYMENT.md §3).
+    # Phase 6 automates them before each deploy; when it does, uncomment:
+    # preDeployCommand: node apps/server/dist/migrate.js
+    envVars:
+      - key: NODE_VERSION
+        value: '22'
+      - key: NODE_ENV
+        value: production
+      - key: LOG_LEVEL
+        value: info
+      - key: TRUST_PROXY
+        value: '1' # Render terminates TLS in front of the service
+      - key: DATABASE_SSL
+        value: require
+      - key: JWT_SECRET
+        generateValue: true # random, stored by Render, stable across deploys
+      - key: PUBLIC_WEB_ORIGINS
+        sync: false # the Vercel URL, e.g. https://reindeer-race.vercel.app (comma-separated, no wildcards)
+      - key: DATABASE_URL
+        sync: false # Supabase *session pooler* connection string (port 5432)
+      - key: BOOTSTRAP_TEACHER_USERNAME
+        sync: false # first teacher account, created on first boot only
+      - key: BOOTSTRAP_TEACHER_PASSWORD_HASH
+        sync: false # output of `npm run teacher:hash -w @reindeer/server`
+      - key: BOOTSTRAP_TEACHER_NAME
+        sync: false

@@ -1,0 +1,97 @@
+# Continuous integration: the same commands a developer runs before pushing (see CLAUDE.md).
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # Browsers are installed explicitly where they are needed (the e2e job); never as an install side effect.
+  PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+
+jobs:
+  check:
+    name: Typecheck, lint, test, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      # Real PostgreSQL for the database tests (schema, migrations, repositories, store contract).
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: reindeer
+          POSTGRES_PASSWORD: reindeer_dev
+          POSTGRES_DB: reindeer_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U reindeer -d reindeer_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      TEST_DATABASE_URL: postgresql://reindeer:reindeer_dev@localhost:5432/reindeer_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Create the Supabase API roles the migrations refer to
+        env:
+          PGPASSWORD: reindeer_dev
+        run: >-
+          psql -h localhost -U reindeer -d reindeer_test -v ON_ERROR_STOP=1
+          -c "create role anon nologin"
+          -c "create role authenticated nologin"
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+
+  audit:
+    name: Dependency audit (production)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run audit:prod
+
+  e2e:
+    name: End-to-end (teacher, projector and phone in real browsers)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e
+        env:
+          # Fail if the projector silently falls back to the non-3D scene.
+          E2E_REQUIRE_WEBGL: '1'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-screenshots
+          path: e2e/artifacts/screenshots
+          if-no-files-found: ignore
+          retention-days: 7

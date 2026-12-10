@@ -1,0 +1,127 @@
+{
+  "schemaVersion": 1,
+  "status": "sample",
+  "activity": "emoji_challenge",
+  "questions": [
+    {
+      "id": "emoji-01",
+      "activity": "emoji_challenge",
+      "prompt": { "emoji": "🎄", "hintTh": "ต้นคริสต์มาส" },
+      "options": [
+        { "key": "A", "text": "Gift" },
+        { "key": "B", "text": "Christmas tree" },
+        { "key": "C", "text": "Candle" },
+        { "key": "D", "text": "Stocking" }
+      ],
+      "correct": "B"
+    },
+    {
+      "id": "emoji-02",
+      "activity": "emoji_challenge",
+      "prompt": { "emoji": "🎁", "hintTh": "ของขวัญ" },
+      "options": [
+        { "key": "A", "text": "Bell" },
+        { "key": "B", "text": "Star" },
+        { "key": "C", "text": "Snowman" },
+        { "key": "D", "text": "Gift" }
+      ],
+      "correct": "D"
+    },
+    {
+      "id": "emoji-03",
+      "activity": "emoji_challenge",
+      "prompt": { "emoji": "🔔", "hintTh": "กระดิ่ง" },
+      "options": [
+        { "key": "A", "text": "Bell" },
+        { "key": "B", "text": "Cookie" },
+        { "key": "C", "text": "Reindeer" },
+        { "key": "D", "text": "Angel" }
+      ],
+      "correct": "A"
+    },
+    {
+      "id": "emoji-04",
+      "activity": "emoji_challenge",
+      "prompt": { "emoji": "⛄", "hintTh": "ตุ๊กตาหิมะ" },
+      "options": [
+        { "key": "A", "text": "Sleigh" },
+        { "key": "B", "text": "Star" },
+        { "key": "C", "text": "Snowman" },
+        { "key": "D", "text": "Elf" }
+      ],
+      "correct": "C"
+    },
+    {
+      "id": "emoji-05",
+      "activity": "emoji_challenge",
+      "prompt": { "emoji": "🦌", "hintTh": "กวางเรนเดียร์" },
+      "options": [
+        { "key": "A", "text": "Snowman" },
+        { "key": "B", "text": "Reindeer" },
+        { "key": "C", "text": "Angel" },
+        { "key": "D", "text": "Candle" }
+      ],
+      "correct": "B"
+    },
+    {
+      "id": "emoji-06",
+      "activity": "emoji_challenge",
+      "prompt": { "emoji": "⭐", "hintTh": "ดาว" },
+      "options": [
+        { "key": "A", "text": "Star" },
+        { "key": "B", "text": "Bell" },
+        { "key": "C", "text": "Elf" },
+        { "key": "D", "text": "Candle" }
+      ],
+      "correct": "A"
+    },
+    {
+      "id": "emoji-07",
+      "activity": "emoji_challenge",
+      "prompt": { "emoji": "🧣", "hintTh": "ผ้าพันคอ" },
+      "options": [
+        { "key": "A", "text": "Hat" },
+        { "key": "B", "text": "Boots" },
+        { "key": "C", "text": "Mittens" },
+        { "key": "D", "text": "Scarf" }
+      ],
+      "correct": "D"
+    },
+    {
+      "id": "emoji-08",
+      "activity": "emoji_challenge",
+      "prompt": { "emoji": "🍪", "hintTh": "คุกกี้" },
+      "options": [
+        { "key": "A", "text": "Cake" },
+        { "key": "B", "text": "Candy" },
+        { "key": "C", "text": "Cookie" },
+        { "key": "D", "text": "Bread" }
+      ],
+      "correct": "C"
+    },
+    {
+      "id": "emoji-09",
+      "activity": "emoji_challenge",
+      "prompt": { "emoji": "🛷", "hintTh": "เลื่อนหิมะ" },
+      "options": [
+        { "key": "A", "text": "Sleigh" },
+        { "key": "B", "text": "Bus" },
+        { "key": "C", "text": "Bike" },
+        { "key": "D", "text": "Boat" }
+      ],
+      "correct": "A"
+    },
+    {
+      "id": "emoji-10",
+      "activity": "emoji_challenge",
+      "prompt": { "emoji": "🎅", "hintTh": "ซานตาคลอส" },
+      "options": [
+        { "key": "A", "text": "Elf" },
+        { "key": "B", "text": "Angel" },
+        { "key": "C", "text": "Snowman" },
+        { "key": "D", "text": "Santa Claus" }
+      ],
+      "correct": "D"
+    }
+  ]
+}

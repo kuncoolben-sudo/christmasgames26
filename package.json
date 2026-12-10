@@ -1,0 +1,41 @@
+{
+  "name": "christmas-reindeer-race",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Christmas Reindeer Race — Santa's Gift Rescue: a 3D cartoon classroom game (monorepo).",
+  "type": "module",
+  "engines": {
+    "node": ">=22.22.0"
+  },
+  "workspaces": [
+    "packages/*",
+    "apps/*",
+    "e2e"
+  ],
+  "scripts": {
+    "dev": "concurrently -k -n server,web -c blue,green \"npm run dev -w @reindeer/server\" \"npm run dev -w @reindeer/web\"",
+    "build": "npm run build -w @reindeer/server && npm run build -w @reindeer/web",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "lint": "eslint . && prettier --check .",
+    "format": "prettier --write .",
+    "test": "npm run test --workspaces --if-present",
+    "e2e": "npm run e2e -w @reindeer/e2e",
+    "audit:prod": "npm audit --omit=dev --audit-level=high",
+    "db:migrate": "npm run db:migrate -w @reindeer/server",
+    "check": "npm run typecheck && npm run lint && npm test"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "concurrently": "^10.1.0",
+    "eslint": "^10.16.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-react-refresh": "^0.5.8",
+    "globals": "^17.15.0",
+    "prettier": "^3.10.2",
+    "typescript": "~6.0.2",
+    "typescript-eslint": "^8.75.0"
+  },
+  "overrides": {
+    "ws": "^8.23.2"
+  }
+}
