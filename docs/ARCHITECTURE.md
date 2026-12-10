@@ -272,7 +272,7 @@ deliberately **not** part of `check`; see [Risks & testing](RISKS_AND_TESTING.md
   [SECURITY §7](SECURITY.md) about answer keys in a public repository).
 * **Language**: every UI string comes from a typed catalogue (`apps/web/src/i18n`), so Thai can be added without
   touching components, but only English is shipped; the Thai-language quiz in Activity 2 is content data, not UI.
-* **Not yet verified against live infrastructure**: `render.yaml`, `vercel.json` and `.github/workflows/ci.yml` were
-  validated locally (the built server was smoke-tested in production mode against a scratch PostgreSQL, and the e2e
-  run uses the real `vercel.json` headers), but no Supabase project, Render service, Vercel project or GitHub Actions
-  run was involved. That is Phase 6 work; see [PHASE1_REPORT §6](PHASE1_REPORT.md).
+* **Not yet verified against live infrastructure**: `render.yaml` and `vercel.json` were validated locally (the built
+  server was smoke-tested in production mode against a scratch PostgreSQL, and the e2e run uses the real `vercel.json`
+  headers), but no Supabase project, Render service or Vercel project was involved. That is Phase 6 work; see
+  [PHASE1_REPORT §6](PHASE1_REPORT.md). The CI workflow *has* run on GitHub, green (pull request 1).

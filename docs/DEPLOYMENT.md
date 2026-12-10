@@ -1,11 +1,12 @@
 # Cloud deployment architecture
 
-> **Status (end of Phase 1):** the deployment files exist and were checked locally — [`render.yaml`](../render.yaml),
-> [`apps/web/vercel.json`](../apps/web/vercel.json) and [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) parse,
-> the built server was booted in production mode against a scratch PostgreSQL 16 (refuses unsafe config, applies the
-> migrations, passes `/api/ready`), and the end-to-end run serves the web build with the real `vercel.json` headers from a
-> *different origin than the API*, exactly like Vercel + Render. **No Supabase project, Render service, Vercel project or
-> GitHub Actions run was involved yet** — that is Phase 6 ([PHASE1_REPORT §6](PHASE1_REPORT.md)).
+> **Status (end of Phase 1):** the deployment files exist and were checked — [`render.yaml`](../render.yaml) and
+> [`apps/web/vercel.json`](../apps/web/vercel.json) parse, the built server was booted in production mode against a
+> scratch PostgreSQL 16 (refuses unsafe config, applies the migrations, passes `/api/ready`), and the end-to-end run serves
+> the web build with the real `vercel.json` headers from a *different origin than the API*, exactly like Vercel + Render.
+> The CI workflow ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)) has run on GitHub and passed all three jobs.
+> **No Supabase project, Render service or Vercel project was involved yet** — that is Phase 6
+> ([PHASE1_REPORT §6](PHASE1_REPORT.md)).
 
 ## 1. Topology
 

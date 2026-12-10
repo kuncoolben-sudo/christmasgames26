@@ -57,7 +57,7 @@ listed in §6. Neither list is hidden in the numbers below.
 
 ## 3. Verification evidence
 
-Everything below was run on the final tree of this phase (Node 22.23, PostgreSQL 16).
+Everything below except the last row was run locally on the final tree of this phase (Node 22.23, PostgreSQL 16).
 
 | Check | Command | Result |
 | --- | --- | --- |
@@ -68,6 +68,7 @@ Everything below was run on the final tree of this phase (Node 22.23, PostgreSQL
 | End-to-end | `E2E_REQUIRE_WEBGL=1 npm run e2e` | **18/18 steps in 14 s**, scene reached `webgl`, no console errors, production CSP enforced |
 | Audit | `npm run audit:prod` | 0 vulnerabilities (an advisory in `ws` was closed with an `overrides` pin) |
 | Production boot | built server, `NODE_ENV=production`, scratch PostgreSQL 16 | 13/13 checks: refuses to start without `DATABASE_URL`, with a short `JWT_SECRET` or a wildcard origin; migrations apply; `/api/ready` reports `postgres` / `ok`; bootstrap teacher signs in, the dev account does not; CORS allows only the configured origin; security headers present. *Hand-run and not yet automated* ([RISKS_AND_TESTING §5](RISKS_AND_TESTING.md#5-test-data-and-tooling-notes)) |
+| CI | the workflow's first run, on GitHub-hosted runners, for pull request 1 (commit `7a6d0a6`) | **all three jobs green on the first attempt**: typecheck + lint + tests on a PostgreSQL 16 service + build (1 m 51 s), dependency audit (18 s), browser e2e with WebGL required (1 m 10 s) |
 
 What the end-to-end run proves (three real Chromium contexts — teacher laptop, 1080p projector, phone with touch — against
 production builds; the web app is served from a *different origin* than the API with the real `vercel.json` headers, like
@@ -154,7 +155,6 @@ These are *unknowns*, not failures. Each has an owner and a phase.
 | --- | --- | --- |
 | A real **Supabase** project (pooler, SSL, advisor) | no project or connection string was available; the migrations and every repository run on PostgreSQL 16 and PGlite, and the Supabase-only roles are exercised by tests that create them. Migrations were **not** applied to any real project | owner creates a project; Phase 6 (earlier on request) |
 | **Render** and **Vercel** deployments | no accounts attached; `render.yaml` and `vercel.json` parse, and the e2e run serves the web build with the real `vercel.json` headers from a different origin than the API | Phase 6 ([R24](RISKS_AND_TESTING.md)) |
-| The **GitHub Actions** workflow | it can only run on GitHub; its commands are the ones run locally above | first pull request |
 | **Real phones and cameras** | Phase 2 by definition; the test matrix is in [RISKS_AND_TESTING §4](RISKS_AND_TESTING.md) | Phase 2 |
 | **Other browsers.** The e2e run uses Chromium only; Safari (iOS and macOS) and Firefox were not tried | no devices available in this environment | Phase 2 (phones) and Phase 6 (matrix) |
 | **Projector PC performance** on a weak school machine | the scene is a placeholder; a real benchmark needs the real scene | Phase 4 |
