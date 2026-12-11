@@ -9,15 +9,23 @@
  *   2. Starts the server (in-memory store, development teacher account), a tiny static file server with the
  *      single-page-app fallback for the web build, and a TCP proxy in front of the API that can sever the
  *      connections of one device on demand (a real network outage, not a mocked one).
- *   3. Drives three browsers like a classroom would: the teacher's laptop, the projector and the teacher's phone.
+ *   3. Drives three devices like a classroom would: the teacher's laptop, the projector and the teacher's phone. The
+ *      projector has a browser of its own — its 3D scene is drawn in software here, and a classroom projector is another
+ *      computer, so it must not share a graphics process with the phone — while the laptop and the phone share one.
  *      The phone's camera is Chromium's "fake camera" playing a video of a real printed team card turned to C and
  *      then to A (made by `packages/vision/scripts/make-fake-camera.ts`), so the whole card scanner — camera, vision
  *      worker, WebAssembly reader, `scan:check` against the game server — runs under the production security
- *      headers without anyone holding a card. A fourth browser opens the stand-alone Scanner Lab (`/lab`).
+ *      headers without anyone holding a card. A further browser opens the stand-alone Scanner Lab (`/lab`).
  *   4. Plays the first question like a lesson: the phone sends the card it sees as team 7's answer, the teacher types
  *      in team 1's, takes team 7's back and the phone sends again, then the answer is revealed. Each screen is checked
  *      for what it may and may not show at that moment (the projector shows who answered, not what, until the reveal).
- *   5. Checks every step against what a person sees (text, roles, `data-*` hooks), takes screenshots, and fails on
+ *   5. Plays the REST of the lesson through the teacher's buttons (the teacher types in the answers of a few teams): the
+ *      rest of the Emoji Challenge, the whole Picture Quiz, the five boss questions and the podium. On the projector it
+ *      checks, at every stop, that the 3D scene really draws (the WebGL canvas is not blank), that it stays inside the
+ *      performance budget (triangles and draw calls, read from the scene's own probe), and that what the scene says —
+ *      the plates, the medals, the captions, the Grinch's strength, the podium and its awards — is exactly what the
+ *      server computed from the answers.
+ *   6. Checks every step against what a person sees (text, roles, `data-*` hooks), takes screenshots, and fails on
  *      any unexpected console error or uncaught exception.
  *
  * What it cannot show: that a particular real phone's lens and sensor read the printed card. That is tried by hand
@@ -26,7 +34,8 @@
  * Usage
  *   npm run e2e                    build everything, then run
  *   E2E_SKIP_BUILD=1 npm run e2e   reuse the previous build (same ports required)
- *   E2E_REQUIRE_WEBGL=1 npm run e2e   fail when the projector falls back to the non-3D scene
+ *   E2E_REQUIRE_WEBGL=1 npm run e2e   fail when the projector falls back to the non-3D scene (without it, a run that
+ *                                  falls back still plays the lesson, and checks the plain screen instead of the 3D)
  *   node e2e/run-e2e.mjs --docs    also refresh the screenshots in docs/screenshots/
  *                                  (a flag does not survive `npm run e2e` from the repository root)
  *
@@ -78,12 +87,22 @@ const FAKE_CAMERA_HOLD_SECONDS = 4;
  */
 const FAKE_CAMERA_STILL_CLIP = path.join(ARTIFACTS, 'fake-camera', 'team-07-still-a.y4m');
 const FAKE_CAMERA_STILL_LETTER = 'A';
+/** Headless Chromium has no GPU: render WebGL in software so the 3D scene is really exercised. */
+const SOFTWARE_GL_ARGS = [
+  '--use-gl=angle',
+  '--use-angle=swiftshader',
+  '--enable-unsafe-swiftshader',
+  '--ignore-gpu-blocklist',
+];
 /** Chromium flags for a camera that plays a video file, without a permission prompt. */
 const fakeCameraArgs = (clip) => [
   '--use-fake-device-for-media-stream',
   '--use-fake-ui-for-media-stream',
   `--use-file-for-fake-video-capture=${clip}`,
 ];
+
+/** What a classroom projector shows. The step that tries the phone's camera makes it smaller for a moment. */
+const PROJECTOR_SIZE = { width: 1920, height: 1080 };
 
 const SKIP_BUILD = process.env.E2E_SKIP_BUILD === '1';
 const REQUIRE_WEBGL = process.env.E2E_REQUIRE_WEBGL === '1';
@@ -97,12 +116,21 @@ const WEB_ORIGIN = `http://127.0.0.1:${WEB_PORT}`;
 /** What the browsers use as the API address: the proxy, which forwards to the real server. */
 const API_FOR_BROWSERS = `http://127.0.0.1:${PROXY_PORT}`;
 
-const WATCHDOG_MS = 5 * 60_000;
+/**
+ * The whole run gives up after this long. A laptop plays the lesson in about two minutes; the GitHub runner, which draws
+ * the 3D scenes in software on two cores, takes about six — and the CI job itself is cut off at 15 minutes, about 45 s
+ * of which are spent installing and building before this script starts.
+ */
+const WATCHDOG_MS = 12 * 60_000;
 const WAIT_MS = 15_000;
 /** The development teacher of the in-memory store (never exists in production). */
 const TEACHER = { username: 'teacher', password: 'reindeer' };
 const GAME_NAME = 'E2E smoke game';
 const LOST_NOTICE = 'Connection lost — trying to reconnect…';
+/** The performance budget of docs/GDD.md §8, as the scene's own probe reports it (`data-triangles`, `data-draw-calls`). */
+const MAX_TRIANGLES = 150_000;
+/** Not in the GDD: a guard against a model that stops being merged (the real scenes draw about 200). */
+const MAX_DRAW_CALLS = 400;
 /** Screenshots copied to docs/screenshots with `--docs`. */
 const DOC_SHOTS = [
   '01-landing',
@@ -117,6 +145,12 @@ const DOC_SHOTS = [
   '12-teacher-panel-answers-open',
   '12b-teacher-panel-answers',
   '14-display-paused',
+  '16-display-race-emoji',
+  '17-display-race-picture',
+  '18-display-boss-intro',
+  '19-display-boss-battle',
+  '20-display-boss-result',
+  '21-display-podium',
 ];
 
 // ---- small helpers ------------------------------------------------------------------------------------------------
@@ -427,6 +461,8 @@ async function main() {
   let proxy;
   let web;
   let browser;
+  /** The projector's own browser: see the header (a software-drawn 3D scene must not slow the phone down). */
+  let projectorBrowser;
   /** The Scanner Lab step's own browser (a camera that shows a card that never moves). */
   let labBrowser;
   const pages = new Map();
@@ -441,16 +477,13 @@ async function main() {
     web = await startStaticServer(WEB_DIST, WEB_PORT);
 
     browser = await chromium.launch({
-      // Headless Chromium has no GPU: render WebGL in software so the 3D scene is really exercised.
       args: [
-        '--use-gl=angle',
-        '--use-angle=swiftshader',
-        '--enable-unsafe-swiftshader',
-        '--ignore-gpu-blocklist',
+        ...SOFTWARE_GL_ARGS,
         // The phone's camera: the card turned to C and then to A. Only the contexts that ask for a camera are affected.
         ...fakeCameraArgs(FAKE_CAMERA_CLIP),
       ],
     });
+    projectorBrowser = await chromium.launch({ args: SOFTWARE_GL_ARGS });
     const probe = await browser.newContext();
     const baseUserAgent = await (await probe.newPage()).evaluate(() => navigator.userAgent);
     await probe.close();
@@ -501,11 +534,15 @@ async function main() {
       const started = Date.now();
       try {
         await fn();
-        results.push({ name, ok: true, ms: Date.now() - started });
-        log(`  ✓ ${name}`);
+        const ms = Date.now() - started;
+        results.push({ name, ok: true, ms });
+        log(`  ✓ ${name}${ms >= 1000 ? ` (${(ms / 1000).toFixed(1)} s)` : ''}`);
       } catch (error) {
-        results.push({ name, ok: false, ms: Date.now() - started, error: error.message });
-        log(`  ✗ ${name}\n      ${error.message.split('\n').join('\n      ')}`);
+        const ms = Date.now() - started;
+        results.push({ name, ok: false, ms, error: error.message });
+        log(
+          `  ✗ ${name} (${(ms / 1000).toFixed(1)} s)\n      ${error.message.split('\n').join('\n      ')}`,
+        );
         for (const [device, page] of pages) {
           await page
             .screenshot({ path: path.join(SHOTS, `FAILED-${device}.png`) })
@@ -516,7 +553,11 @@ async function main() {
     };
 
     const teacher = await open('teacher', { viewport: { width: 1366, height: 900 } });
-    const display = await open('display', { viewport: { width: 1920, height: 1080 } });
+    const display = await open(
+      'display',
+      { viewport: { width: PROJECTOR_SIZE.width, height: PROJECTOR_SIZE.height } },
+      projectorBrowser,
+    );
     const phone = await open('scanner', {
       viewport: { width: 390, height: 844 },
       deviceScaleFactor: 2,
@@ -547,6 +588,11 @@ async function main() {
       });
     };
 
+    /** What the projector's 3D scene turned out to be: `webgl`, or `fallback` where this browser cannot draw it. */
+    let sceneMode = 'loading';
+    /** The projector's list of teams: plates inside the 3D race and podium scenes, the strip everywhere else. */
+    const teamsOnProjector = () =>
+      display.getByTestId(sceneMode === 'webgl' ? 'race-plate' : 'team-chip');
     let displayCode = '';
     let scannerLink = '';
     let scannerCode = '';
@@ -614,15 +660,12 @@ async function main() {
     await step(
       'main screen: pairs with the typed code and shows the game and the 3D scene',
       async () => {
-        await display.goto(`${WEB_ORIGIN}/display`);
+        // `?quality=high`: the scene never lowers its own resolution, however slowly this software renderer runs.
+        await display.goto(`${WEB_ORIGIN}/display?quality=high`);
         await display.getByLabel('Pairing code').fill(displayCode);
         await shot(display, '04-display-pair');
         await display.getByRole('button', { name: 'Connect' }).click();
         await display.getByTestId('phase-headline').waitFor({ timeout: WAIT_MS });
-        await eventually(
-          'ten team chips on the projector',
-          async () => (await display.getByTestId('team-chip').count()) === 10,
-        );
         // "loading" is the interim value while the lazy 3D chunk downloads; wait for the final one.
         const scene = await eventually(
           'the 3D scene to settle on "webgl" or "fallback"',
@@ -635,7 +678,30 @@ async function main() {
         log(`      scene: ${scene}`);
         if (REQUIRE_WEBGL)
           assert(scene === 'webgl', `WebGL is required but the scene is "${scene}"`);
+        sceneMode = scene;
+        // The lobby is the race scene: its team names are plates level with the ten lanes. Without 3D they are the strip.
+        await eventually(
+          'ten teams on the projector',
+          async () => (await teamsOnProjector().count()) === 10,
+        );
         await display.waitForTimeout(1200); // let the first frames render before the screenshot
+        if (scene === 'webgl') {
+          // The scene's own figures, printed so a slow runner shows in the log how slowly it draws (the figures are
+          // published every two seconds, so the first ones can take a while on a machine that draws a frame per second).
+          const figures = await eventually(
+            'the scene to publish its first figures',
+            async () =>
+              display
+                .locator('canvas[data-fps]')
+                .first()
+                .evaluate((el) => ({ ...el.dataset })),
+            { timeoutMs: 30_000 },
+          );
+          log(
+            `      lobby scene: ${figures.triangles} triangles, ${figures.drawCalls} draw calls, ${figures.fps} fps` +
+              ` (pixel ratio ${figures.dpr}, quality ${figures.quality})`,
+          );
+        }
         const overflow = await overflowOf(display);
         assert(
           overflow.horizontal <= 1 && overflow.vertical <= 1,
@@ -691,6 +757,12 @@ async function main() {
       const label = (await page.getByTestId('reading-7').getAttribute('aria-label')) ?? '';
       return /answer ([ABCD])/.exec(label)?.[1] ?? null;
     };
+
+    // A classroom projector is another computer. Here it shares a small machine with the phone, and its software-drawn
+    // 3D scene would take the processor from the camera pipeline, so it idles at a small size for the next two steps
+    // (the scene redraws itself at whatever size its window has, and it must survive the change — it does not matter
+    // that nobody could read it) and gets its full size back for the step that needs the projector again.
+    await display.setViewportSize({ width: 480, height: 270 });
 
     await step(
       'scanner phone: the camera reads a printed card turned to C and then to A, and the game knows the card',
@@ -780,6 +852,7 @@ async function main() {
     );
 
     await step('teacher renames a team and the projector shows the new name at once', async () => {
+      await display.setViewportSize(PROJECTOR_SIZE);
       await teacher
         .getByRole('button', { name: /^Rename: / })
         .first()
@@ -791,10 +864,7 @@ async function main() {
         .first()
         .getByText('Red Rockets')
         .waitFor({ timeout: WAIT_MS });
-      await display
-        .getByTestId('team-chip')
-        .filter({ hasText: 'Red Rockets' })
-        .waitFor({ timeout: WAIT_MS });
+      await teamsOnProjector().filter({ hasText: 'Red Rockets' }).waitFor({ timeout: WAIT_MS });
     });
 
     await step(
@@ -1202,16 +1272,409 @@ async function main() {
       },
     );
 
-    await step('teacher ends the game for everyone', async () => {
-      await teacher.getByRole('button', { name: 'End game' }).click();
-      await teacher.getByRole('dialog').getByRole('button', { name: 'End game' }).click();
-      await teacher.getByText('The game was ended early.').waitFor({ timeout: WAIT_MS });
-      assert(
-        (await next.count()) === 0 || (await next.isDisabled()),
-        'nothing can be advanced any more',
+    // ---- the rest of the lesson, played through the teacher's buttons ------------------------------------------------
+    //
+    // The teacher types in the answers of a few teams (the phone has done its part above), so the server computes real
+    // scores, race positions and boss damage; the projector must then show exactly that, drawn by the 3D scene.
+    // Teams (numbers as on the cards): 1 "Red Rockets" is always right, 2 "Dasher" right most of the time, 3 "Dancer"
+    // and 4 "Prancer" now and then, 5 "Vixen" once; everybody else stays silent.
+    //
+    //   Emoji Challenge (10)  team 1: 10 right · team 2: 4 right (questions 2–5)
+    //   Picture Quiz    (10)  team 1: 10 right · team 2: 10 right · team 4: 3 right
+    //   Battle          (5)   team 1: 5 right · team 2: 5 right · team 3: 3 right · team 5: 1 right
+    //   → points 250 / 190 / 30 / 30 / 10, a tie for third, six teams on nothing, and a Grinch brought down in question 3.
+
+    const LETTERS = ['A', 'B', 'C', 'D'];
+    const lesson = {
+      emoji: (q) => ({ right: q < 5 ? [1, 2] : [1], wrong: q < 4 ? [3] : [] }),
+      picture: (q) => ({ right: q < 3 ? [1, 2, 4] : [1, 2], wrong: q === 0 ? [3] : [] }),
+      boss: (q) => ({
+        right: [1, 2, ...(q < 3 ? [3] : []), ...(q === 0 ? [5] : [])],
+        wrong: q < 2 ? [4] : [],
+      }),
+    };
+
+    /** A decoded screenshot, summarised: how many different colours it has, and how much of it the commonest one fills. */
+    let analyser;
+    const pictureStats = async (png) => {
+      analyser ??= await (await browser.newContext()).newPage();
+      return analyser.evaluate(async (base64) => {
+        const image = new Image();
+        image.src = `data:image/png;base64,${base64}`;
+        await image.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = image.naturalWidth;
+        canvas.height = image.naturalHeight;
+        const context = canvas.getContext('2d');
+        context.drawImage(image, 0, 0);
+        const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+        const bins = new Map();
+        let sampled = 0;
+        for (let i = 0; i < data.length; i += 16) {
+          const bin = ((data[i] >> 4) << 8) | ((data[i + 1] >> 4) << 4) | (data[i + 2] >> 4);
+          bins.set(bin, (bins.get(bin) ?? 0) + 1);
+          sampled += 1;
+        }
+        return { colours: bins.size, topShare: Math.max(...bins.values()) / sampled };
+      }, png.toString('base64'));
+    };
+
+    /**
+     * The projector's 3D scene `sceneId` is up and draws: its canvas is not blank and the scene's own probe reports
+     * figures inside the budget. Without WebGL (a run that did not insist on it) there is nothing to measure.
+     */
+    const checkScene = async (sceneId, what) => {
+      if (sceneMode !== 'webgl') return null;
+      await display
+        .locator(`[data-scene="webgl"][data-scene-id="${sceneId}"]`)
+        .waitFor({ timeout: 30_000 });
+      const canvas = display.locator('canvas[data-triangles]').first();
+      // The probe writes its figures once a measuring window (two seconds of frames) is over.
+      const figures = await eventually(
+        `the 3D probe to report (${what})`,
+        async () => {
+          if ((await canvas.count()) === 0) return null;
+          const read = async (name) => Number(await canvas.getAttribute(`data-${name}`));
+          const triangles = await read('triangles');
+          return triangles > 0
+            ? { triangles, drawCalls: await read('draw-calls'), fps: await read('fps') }
+            : null;
+        },
+        { timeoutMs: 30_000 },
       );
-      await shot(teacher, '15-teacher-panel-ended');
-    });
+      assert(
+        figures.triangles >= 2000 && figures.triangles <= MAX_TRIANGLES,
+        `${what}: ${figures.triangles} triangles is not inside 2 000 … ${MAX_TRIANGLES}`,
+      );
+      assert(
+        figures.drawCalls >= 5 && figures.drawCalls <= MAX_DRAW_CALLS,
+        `${what}: ${figures.drawCalls} draw calls is not inside 5 … ${MAX_DRAW_CALLS}`,
+      );
+      const picture = await pictureStats(await canvas.screenshot());
+      assert(
+        picture.colours >= 40 && picture.topShare < 0.8,
+        `${what}: the canvas looks blank (${JSON.stringify(picture)})`,
+      );
+      log(
+        `      ${what}: ${figures.triangles} triangles, ${figures.drawCalls} draw calls, ${figures.fps} fps, ` +
+          `${picture.colours} colours`,
+      );
+      return figures;
+    };
+
+    /** The teacher types in one team's answer for the open question; the panel must then call it `verdict`. */
+    const typeAnswer = async (teamNo, letter, verdict) => {
+      await teacher
+        .getByRole('button', { name: new RegExp(`^Enter an answer for team ${teamNo} `) })
+        .click();
+      await teacher
+        .getByRole('dialog', { name: `Answer for team ${teamNo}` })
+        .getByRole('button', { name: new RegExp(`^Letter ${letter}:`) })
+        .click();
+      await eventually(`the panel to mark team ${teamNo}'s answer ${verdict}`, async () =>
+        (await teacher.getByTestId(`answer-status-${teamNo}`).innerText()).includes(verdict),
+      );
+    };
+
+    /** One question, from "Open answers" to the revealed answer; returns the correct letter. */
+    const playQuestion = async ({ right, wrong }) => {
+      assert(
+        (await nextLabel()).includes('Open answers'),
+        `a question is ready to open (the button says "${await nextLabel()}")`,
+      );
+      await advance();
+      const said = (await teacher.getByTestId('question-key').innerText()).trim();
+      const correct = /Correct answer: ([ABCD])$/.exec(said)?.[1] ?? '';
+      assert(correct !== '', `the panel states the correct answer (it said "${said}")`);
+      const mistake = LETTERS.find((letter) => letter !== correct);
+      for (const no of right) await typeAnswer(no, correct, 'Correct');
+      for (const no of wrong) await typeAnswer(no, mistake, 'Wrong');
+      await advance(); // close the answers
+      await advance(); // reveal the answer
+      await display
+        .locator('[data-testid="question-stage"][data-revealed="true"]')
+        .waitFor({ timeout: WAIT_MS });
+      if (right[0] !== undefined) {
+        const first = display.getByTestId('team-chip').nth(right[0] - 1);
+        await eventually(
+          `the projector to mark team ${right[0]} right`,
+          async () => (await first.getAttribute('data-status')) === 'correct',
+        );
+      }
+      return correct;
+    };
+
+    /** Plays questions `from` … `total - 1` of an activity; the teacher is on the first of them ("Open answers"). */
+    const playQuestions = async (activity, from, total, afterEach = async () => undefined) => {
+      for (let q = from; q < total; q += 1) {
+        await playQuestion(lesson[activity](q));
+        await afterEach(q);
+        if (q < total - 1) await advance(); // "Next question"
+      }
+    };
+
+    const plate = (name) => display.getByTestId('race-plate').filter({ hasText: name });
+    const plateLabel = async (name) => (await plate(name).first().getAttribute('aria-label')) ?? '';
+    const saysOnPlate = async (name, text) => {
+      const label = await eventually(`the plate of ${name} to read "${text}"`, async () => {
+        const said = await plateLabel(name);
+        return said === text ? said : null;
+      });
+      return label;
+    };
+
+    await step(
+      'projector: the rest of the Emoji Challenge is played, then the 3D race shows who runs where',
+      async () => {
+        await advance(); // "Next question": the second of ten
+        await playQuestions('emoji', 1, 10);
+        assert(
+          (await nextLabel()).includes('Show the race'),
+          'the last question leads to the race',
+        );
+        await advance();
+        await display
+          .getByTestId('phase-headline')
+          .filter({ hasText: 'The reindeer race!' })
+          .waitFor({ timeout: WAIT_MS });
+        if (sceneMode === 'webgl') {
+          // The scene is the race: its plates carry the names, scores and medals, its captions say who is in front.
+          await saysOnPlate('Red Rockets', 'Red Rockets, 100 points, First place');
+          await saysOnPlate('Dasher', 'Dasher, 40 points, Second place');
+          assert(
+            (await plateLabel('Dancer')) === 'Dancer, 0 points',
+            'a team on nothing has no medal',
+          );
+          assert(
+            (await plateLabel('Cupid')) === 'Cupid, 0 points',
+            "team 7's wrong answer scored nothing",
+          );
+          assert(
+            (await display.getByTestId('race-medal').allInnerTexts()).join() === '1,2',
+            'two medals, 1 and 2, because only two teams have scored',
+          );
+          await display
+            .getByTestId('race-headline')
+            .filter({ hasText: 'Red Rockets is in front!' })
+            .waitFor({ timeout: WAIT_MS });
+          await display
+            .getByTestId('race-award')
+            .filter({ hasText: 'Emoji Master: Red Rockets (10 right)' })
+            .waitFor({ timeout: WAIT_MS });
+        } else {
+          assert((await teamsOnProjector().count()) === 10, 'without 3D the strip shows ten teams');
+        }
+        await checkScene('race', 'race after the Emoji Challenge');
+        await display.waitForTimeout(3500); // the reindeer run for a few seconds: capture them on the track
+        await shot(display, '16-display-race-emoji');
+      },
+    );
+
+    await step(
+      "projector: Santa's Picture Quiz is played, and the race moves on from where it stood",
+      async () => {
+        await advance(); // → the picture quiz's introduction
+        await display
+          .getByTestId('phase-headline')
+          .filter({ hasText: "Santa's Picture Quiz" })
+          .waitFor({ timeout: WAIT_MS });
+        await advance(); // "Show the first question"
+        await playQuestions('picture', 0, 10);
+        assert(
+          (await nextLabel()).includes('Show the race'),
+          'the last question leads to the race',
+        );
+        await advance();
+        await display
+          .getByTestId('phase-headline')
+          .filter({ hasText: 'The chase goes on!' })
+          .waitFor({ timeout: WAIT_MS });
+        if (sceneMode === 'webgl') {
+          await saysOnPlate('Red Rockets', 'Red Rockets, 200 points, First place');
+          await saysOnPlate('Dasher', 'Dasher, 140 points, Second place');
+          await saysOnPlate('Prancer', 'Prancer, 30 points, Third place');
+          assert(
+            (await display.getByTestId('race-medal').allInnerTexts()).join() === '1,2,3',
+            'medals 1, 2 and 3',
+          );
+          await display
+            .getByTestId('race-award')
+            .filter({ hasText: 'Picture Pro: Red Rockets and Dasher (10 right)' })
+            .waitFor({ timeout: WAIT_MS });
+        }
+        await checkScene('race', 'race after the Picture Quiz');
+        await display.waitForTimeout(3500);
+        await shot(display, '17-display-race-picture');
+      },
+    );
+
+    await step(
+      'projector: the Battle of Christmas — the arena, then every right answer hits the Grinch',
+      async () => {
+        await advance(); // → the battle's introduction
+        await display
+          .getByTestId('phase-headline')
+          .filter({ hasText: 'Battle of Christmas' })
+          .waitFor({ timeout: WAIT_MS });
+        await checkScene('boss', 'the arena');
+        await display.waitForTimeout(1200);
+        await shot(display, '18-display-boss-intro');
+        const meter = display.getByRole('meter', { name: "Grinch's strength" });
+        assert((await meter.getAttribute('aria-valuenow')) === '100', 'the Grinch starts at 100');
+        await advance(); // "Show the first question"
+
+        // Shared strength: 10 off for every right answer of every team, never below nothing.
+        let hp = 100;
+        const caption = display.getByTestId('boss-caption');
+        await playQuestions('boss', 0, 5, async (q) => {
+          hp = Math.max(0, hp - 10 * lesson.boss(q).right.length);
+          await eventually(
+            `the Grinch's strength to settle at ${hp} after question ${q + 1}`,
+            async () => (await meter.getAttribute('aria-valuenow')) === String(hp),
+            { timeoutMs: 30_000 },
+          );
+          const hits = lesson.boss(q).right.length;
+          const said =
+            hp === 0
+              ? 'The Grinch is down! Every right answer still scores points.'
+              : `${hits} hits this round · ${hp} strength left`;
+          await eventually(
+            `the arena to say "${said}"`,
+            async () => (await caption.innerText()).trim() === said,
+          );
+          if (q === 0) {
+            await checkScene('boss', 'the battle');
+            await shot(display, '19-display-boss-battle');
+          }
+        });
+        assert(hp === 0, 'the plan brings the Grinch down');
+        assert(
+          (await meter.getAttribute('aria-valuetext')) === '0 / 100',
+          'the meter says 0 / 100',
+        );
+      },
+    );
+
+    await step(
+      'projector: the battle is won; the race screen shows the outcome and the final positions',
+      async () => {
+        assert(
+          (await nextLabel()).includes('Show results'),
+          'the last boss question leads to the result',
+        );
+        await advance();
+        await display
+          .getByTestId('phase-headline')
+          .filter({ hasText: 'The battle is over' })
+          .waitFor({ timeout: WAIT_MS });
+        if (sceneMode === 'webgl') {
+          await display
+            .getByTestId('race-outcome')
+            .filter({ hasText: 'The Grinch is defeated!' })
+            .waitFor({ timeout: WAIT_MS });
+          await saysOnPlate('Red Rockets', 'Red Rockets, 250 points, First place');
+          await saysOnPlate('Dasher', 'Dasher, 190 points, Second place');
+          // A tie shares its place: both teams on 30 points have the medal for third.
+          await saysOnPlate('Dancer', 'Dancer, 30 points, Third place');
+          await saysOnPlate('Prancer', 'Prancer, 30 points, Third place');
+          await saysOnPlate('Vixen', 'Vixen, 10 points');
+          assert(
+            (await display.getByTestId('race-medal').allInnerTexts()).join() === '1,2,3,3',
+            'medals 1, 2, 3 and 3 (the tie)',
+          );
+          await display
+            .getByTestId('race-award')
+            .filter({ hasText: 'Boss Buster: Red Rockets and Dasher (5 right)' })
+            .waitFor({ timeout: WAIT_MS });
+        }
+        await checkScene('race', 'the result of the battle');
+        await display.waitForTimeout(3500);
+        await shot(display, '20-display-boss-result');
+      },
+    );
+
+    await step(
+      'projector: the podium — the best three on their steps, the ranking of all ten, the awards',
+      async () => {
+        await advance(); // → the ending
+        await advance(); // → the podium
+        await display
+          .getByTestId('phase-headline')
+          .filter({ hasText: 'The podium' })
+          .waitFor({ timeout: WAIT_MS });
+        if (sceneMode === 'webgl') {
+          const rows = display.getByTestId('podium-row');
+          await eventually('the ranking of all ten teams', async () => (await rows.count()) === 10);
+          const labels = await rows.evaluateAll((nodes) =>
+            nodes.map((node) => node.getAttribute('aria-label')),
+          );
+          assert(
+            labels.slice(0, 5).join(' | ') ===
+              [
+                '1. Red Rockets: 250 points',
+                '2. Dasher: 190 points',
+                '3. Dancer: 30 points',
+                '3. Prancer: 30 points',
+                '5. Vixen: 10 points',
+              ].join(' | '),
+            `the ranking starts as the answers say (it says: ${labels.join(' | ')})`,
+          );
+          assert(
+            labels.slice(5).every((label) => /^6\. .*: 0 points$/.test(label ?? '')),
+            `the six teams without points share place 6 (${labels.slice(5).join(' | ')})`,
+          );
+          const awards = await display.getByTestId('podium-award').allInnerTexts();
+          assert(
+            awards.join(' | ') ===
+              [
+                'Emoji Master: Red Rockets (10 right)',
+                'Picture Pro: Red Rockets and Dasher (10 right)',
+                'Boss Buster: Red Rockets and Dasher (5 right)',
+              ].join(' | '),
+            `the three awards are named (${awards.join(' | ')})`,
+          );
+        }
+        await checkScene('podium', 'the podium');
+        await display.waitForTimeout(2500); // the confetti is in the air
+        await shot(display, '21-display-podium');
+      },
+    );
+
+    await step(
+      'teacher: the last step finishes the game, and the projector stays on the podium',
+      async () => {
+        assert((await nextLabel()).includes('Finish the game'), 'the podium leads to the end');
+        // The button goes with the last step, so `advance()` (which waits for the label to change) does not fit here.
+        await next.click();
+        await teacher.getByText('The game is finished.').waitFor({ timeout: WAIT_MS });
+        assert((await next.count()) === 0, 'nothing is left to advance');
+        await display
+          .getByTestId('phase-headline')
+          .filter({ hasText: 'Merry Christmas!' })
+          .waitFor({ timeout: WAIT_MS });
+        await checkScene('podium', 'the finished game');
+        await shot(teacher, '15-teacher-panel-finished');
+      },
+    );
+
+    await step(
+      'teacher: a second game, ended early, is closed for everybody (nothing can be advanced any more)',
+      async () => {
+        await teacher.goto(`${WEB_ORIGIN}/teacher`);
+        await teacher.getByLabel('Game name').fill('E2E second game');
+        await teacher.getByRole('button', { name: 'Create game' }).click();
+        await teacher.waitForURL(/\/teacher\/sessions\/[^/]+$/, { timeout: WAIT_MS });
+        await teacher.getByTestId('session-title').filter({ hasText: 'E2E second game' }).waitFor();
+        await teacher.getByRole('button', { name: 'End game' }).click();
+        await teacher.getByRole('dialog').getByRole('button', { name: 'End game' }).click();
+        await teacher.getByText('The game was ended early.').waitFor({ timeout: WAIT_MS });
+        assert(
+          (await next.count()) === 0 || (await next.isDisabled()),
+          'nothing can be advanced any more',
+        );
+        await shot(teacher, '15-teacher-panel-ended');
+      },
+    );
 
     await step('teacher signs out; the control panel link then asks for a sign-in', async () => {
       const panelUrl = teacher.url();
@@ -1245,6 +1708,7 @@ async function main() {
       JSON.stringify({ finishedAt: new Date().toISOString(), results }, null, 2),
     );
     await labBrowser?.close().catch(() => undefined);
+    await projectorBrowser?.close().catch(() => undefined);
     await browser?.close().catch(() => undefined);
     if (web) await new Promise((done) => web.close(() => done()));
     await proxy?.close();

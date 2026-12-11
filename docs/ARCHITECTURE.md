@@ -69,6 +69,7 @@ christmasgames26/
 │  ├─ PHASE1_REPORT.md           #   what was built, the evidence, the limitations
 │  ├─ CARDS.md · PHASE2_REPORT.md #   the answer cards (print, assemble, use, test) · Phase 2 evidence
 │  ├─ PHASE3_REPORT.md           #   the quizzes, answers and scoring: what was built, the evidence, the limitations
+│  ├─ PHASE4_REPORT.md           #   the 3D race, the boss battle and the podium: what was built, the evidence, the limitations
 │  ├─ DESIGN_SYSTEM.md           #   "Christmas clay" tokens, components, motion, accessibility
 │  └─ screenshots/               #   real screenshots taken by the e2e run
 │
@@ -150,8 +151,8 @@ christmasgames26/
 │           │                    #   panel/: devices, roster, event feed, and the question panel
 │           │                    #   (QuestionPanel · QuestionSummary · AnswerRow · EnterAnswerDialog)
 │           ├─ pairing/          # one-time code gate shared by display and scanner
-│           ├─ display/          # HUD: phase banner, TeamStrip (10 chips), BossMeter,
-│           │                    #   pause overlay, sound control                  (Main Game Screen)
+│           ├─ display/          # HUD: phase banner, TeamStrip (10 chips; hidden while a 3D scene carries the
+│           │                    #   names), BossMeter, pause overlay, sound control      (Main Game Screen)
 │           │                    #   question/: the question on the projector — QuestionStage → Emoji/Picture/Boss
 │           │                    #   stage, OptionGrid + tiles, voice buttons, the reveal footer
 │           ├─ scanner/          # status shell + the camera:                       (Mobile QR Scanner)
@@ -160,7 +161,18 @@ christmasgames26/
 │           │                  #   use-answer-submission (a steady card → scan:submit) · answer-state · tile-status
 │           ├─ lab/              # Scanner Lab: distance test for trying the printed cards on a phone (/lab)
 │           ├─ audio/            # AudioManager (Howler.js)
-│           └─ scene3d/          # SceneManager (React Three Fiber) + WebGL fallback
+│           └─ scene3d/          # 3D Scene Manager (React Three Fiber) — the projector's pictures:
+│                                #   scene-manager.ts (phase → scene, lazy-loaded) · SceneHost (loading / ready / failed,
+│                                #   WebGL fallback, error boundary) · StackCheckScene (Phase 1 placeholder)
+│                                #   core/       SceneCanvas (demand frames, adaptive resolution, context loss) · toon kit
+│                                #               (4-band ramp, outlines) · mergeParts (one draw call per model) · SceneProbe
+│                                #               (the figures the e2e run checks) · camera fitting · quality policy
+│                                #   characters/ reindeer + Grinch (procedural geometry, pure pose maths, team badges)
+│                                #   scenery/    mountain & cave, pines, snowfall, lights, the presents, the Christmas tree
+│                                #   race/       lanes, track, the herd and its run timeline, the lair, plates, caption
+│                                #   boss/       arena, squad, projectiles, damage pops, BattleDirector (plays the published
+│                                #               round: the plan is a pure function of the reveal) · battle.ts (the plan)
+│                                #   podium/     layout (steps, ties, fans), steps, herd, confetti, ranking + awards (HTML)
 │
 └─ e2e/                          # run-e2e.mjs: builds, boots API + fault-injecting proxy + static web,
                                  #   drives real Chromium contexts (teacher, projector, phone, Scanner Lab); the phone's
@@ -171,7 +183,7 @@ christmasgames26/
 
 | Required module | Location | Delivered in |
 | --- | --- | --- |
-| Main Game Screen | `apps/web/src/features/display` | shell P1 · question screens, answered ticks and reveal **P3** · 3D race/boss P4 · cinematics P5 |
+| Main Game Screen | `apps/web/src/features/display` | shell P1 · question screens, answered ticks and reveal **P3** · the 3D race, boss battle and podium around the HUD **P4** · cinematics P5 |
 | Mobile QR Scanner | `apps/web/src/features/scanner` (+ `packages/vision`, `packages/cards`, `features/lab`) | pairing/status shell **P1** · camera, card reader, card check, Scanner Lab **P2** (real-iPhone acceptance pending) · sending answers **P3** |
 | Teacher Dashboard | `apps/web/src/features/teacher` | flow control **P1** · question panel (key, answers, reopen, manual answer) **P3** |
 | Game Session Manager | `apps/server/src/game/session-manager.ts` (+ `engine.ts`, `machine.ts`) | **P1** |
@@ -179,15 +191,15 @@ christmasgames26/
 | Question Manager | `apps/server/src/game/question-manager.ts` (+ `content/`) | content loading/validation/projections **P1** · answer checking **P3** |
 | Answer rules | `apps/server/src/game/answer-manager.ts` | **P3** — submit, duplicate, window, reopen; split out of the Game Session Manager so it can be tested on its own |
 | Score Manager | `apps/server/src/game/score-manager.ts` | scores, correct counts, boss HP accounting and the *published* totals **P3** |
-| Race Manager | `apps/server/src/game/race-manager.ts` | **P4** (the per-team `correctCount` it needs is already kept) |
-| Boss Manager | `apps/server/src/game/boss-manager.ts` | **P4** (the HP accounting is already in the Score Manager; the battle is P4) |
+| Race Manager | `apps/server/src/game/race-manager.ts` | **P4** — positions per leg (4 units per right answer, track of 100), published only when a race screen opens; competition ranks by published points; the awards. A pure function of the answers: nothing extra is stored |
+| Boss Manager | server: HP accounting in `score-manager.ts` (**P3**) · projector: `apps/web/src/features/scene3d/boss` (**P4**) | there is no separate server file on purpose: the shared HP is derived from the same answers as the scores. What Phase 4 added is the *battle*: `BattleDirector` plays the published round (baubles, the meter stepping down, the knock-out) and always arrives at the server's number |
 | Audio Manager | `apps/web/src/features/audio` | engine + autoplay unlock + synthesized test jingle **P1** · interim pronunciation with the browser's voice **P3** · recorded clips **P5** |
-| 3D Scene Manager | `apps/web/src/features/scene3d` | scene registry + stack-verification scene **P1** · real scenes **P4/P5** |
+| 3D Scene Manager | `apps/web/src/features/scene3d` | scene registry + stack-verification scene **P1** · the race, arena and podium scenes **P4** · modelled assets and cinematics **P5** |
 
-The Score Manager exists since Phase 3 because it only needs the answers. The Race and Boss managers are still **not
-created**: they are about *presenting* progress (the track, the battle), which is Phase 4. Everything they will need is
-already kept — each team's `score` and `correctCount`, the shared `boss.hp` — and derived from the same list of answers, so
-Phase 4 adds screens and animation without changing the rules or the stored data.
+The Score and Race managers need nothing but the list of answers: each team's `score` and `correctCount`, the shared
+`boss.hp`, the race positions and ranks are all **derived** from it (and rebuilt when a game is restored), so Phase 4 added
+screens and one more view field (`race`) without changing the rules or the stored data. Only the *rendering* of a published
+result lives on the projector.
 
 ## 4. Layering rules
 
@@ -365,9 +377,22 @@ deliberately **not** part of `check`; see [Risks & testing](RISKS_AND_TESTING.md
 
 ## 9. Known limitations (documented on purpose)
 
-* **3D**: the display renders a *procedural stack-verification scene* (toon-shaded primitives: snow, gift box). It exists
-  only to prove React Three Fiber, the toon pipeline and the WebGL fallback. **It is not the game's art.** Real modelled
-  assets, rigs and cinematics are Phase 5; the race/boss scenes are Phase 4.
+* **3D (Phase 4): everything is procedural stand-in art.** The reindeer, the Grinch, the arena, the Grinch's lair, the
+  podium, the Christmas tree, the presents and the pines are built in code from primitives (spheres, cylinders, cones,
+  rounded boxes, merged into one geometry per model, toon-shaded with vertex colours and an inverted-hull outline). They
+  prove the pipeline, the staging, the animation logic and the performance budget with the real game flow, but **they are
+  not the final art**: no modelled, rigged or textured assets, no skeletal animation (the poses are a handful of
+  angles), no bloom, no shadows beyond a blob under each reindeer, and no cinematics. The Grinch is an *original*
+  "Grinch-inspired" design (a lanky green grump in Santa's stolen hat), deliberately not a film model. Modelled assets
+  and the opening/ending cinematics are Phase 5; **`intro` and `ending` still show the Phase 1 stack-verification scene**
+  (snow and a gift box) as a placeholder until then.
+* **3D performance is measured with a software renderer only.** The end-to-end run reads the scene's own figures
+  (≈ 107k triangles for the race, ≈ 80k for the arena, ≈ 85k for the podium, ≈ 190–200 draw calls — inside the 150k
+  budget) and checks that the canvas is not blank, but headless Chromium's SwiftShader runs it at 6–19 fps, so **the frame
+  rate on a real school PC and projector is untested**. The scene lowers its own resolution (down to 0.75× pixels) when it
+  measures under ≈ 22 fps; `?quality=high` turns that off.
+* **No WebGL, no scene:** the screen shows the static winter picture and brings the ten-team strip back (the race plates and
+  the podium ranking are part of the 3D scenes). The podium's awards and the race captions are then not shown.
 * **Audio**: no recorded audio exists yet. The AudioManager ships a synthesized four-note test jingle so classroom speakers
   can be checked. **Pronunciation (Activity 1) is interim**: since Phase 3 the display reads the four English words aloud with
   the browser's own speech synthesis (`AudioManager.pronounce`, Web Speech). It needs no files, but the voice differs from
@@ -380,11 +405,13 @@ deliberately **not** part of `check`; see [Risks & testing](RISKS_AND_TESTING.md
   round). They let the whole Thai quiz be played and tested; they are **not the final artwork**, and a few Thai answers
   (for example the colour swatches) are only as good as a flat drawing can be. The teacher's own pictures replace them under the
   same file names (≤ 60 KB, 512 × 512; `apps/web/test/sample-pictures.test.ts` enforces it).
-* **Questions on the projector replace the 3D scene** while a question is on screen. The 3D stage is the Phase 1
-  stack-verification scene anyway; the race and the boss battle that will share the screen with the quiz are Phase 4.
-* **Boss battle (Phase 3 part)**: the shared boss HP is *accounted* (−10 per correct answer, clamped at 0, reversed by a
-  reopen) and shown as a bar, but there is no boss, no fight and no "defeated" moment on screen yet — Phase 4. The open
-  design question that 10 correct answers kill the boss ([GDD Q1](GDD.md)) is unchanged.
+* **Questions on the projector replace the 3D scene** in the two quiz activities (a classroom reads the question, not the
+  scenery); in the boss battle the arena stays beside the question (54 / 46 split), so the fight is visible while it is asked.
+* **Boss battle**: the shared boss HP is accounted by the server (−10 per right answer, clamped at 0, reversed by a reopen);
+  the projector plays the published round (baubles, the strength stepping down, the knock-out) from the reveal. A projector
+  that opens or reconnects in the middle of a round shows the published state without replaying it; with reduced motion
+  nothing is played. The open design question that 10 right answers kill the boss ([GDD Q1](GDD.md)) is unchanged: all five
+  questions are always played, and a defeated Grinch still lets every right answer score.
 * **Scanner (Phase 2)**: the camera, the card reader, the team tiles and the card check are real code — there is **no mock
   orientation detector** anywhere (project rule). What is *not* done: (1) **a real iPhone has not been tried** — the
   reader is verified on synthetic frames, on the real print files and on a Chromium fake camera playing the printed card

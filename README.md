@@ -37,11 +37,24 @@ result only when the teacher reveals it. Evidence, limitations and what the owne
 [`docs/PHASE3_REPORT.md`](docs/PHASE3_REPORT.md). The 40 pictures of the picture quiz are **generated sample art** and the
 word pronunciation is the **browser's own voice** for now — both are documented limitations.
 
-The 3D race and boss (Phase 4) and the final art, sound and cinematics (Phase 5) are **not built yet**.
+**Phase 4 (the 3D race, the shared boss battle and the podium) is built and tested.** After each activity the projector
+runs a short 3D race in which every team's reindeer move up the track by their own right answers, with name plates,
+medals and a one-line caption; the Battle of Christmas puts the question beside the Grinch's arena, where every right
+answer is a hit on the one shared boss (100 HP); the game ends on a podium with the three awards. The server decides every
+position, rank and hit and the screen only plays them. Evidence, measured numbers, limitations and what the owner still has
+to check: [`docs/PHASE4_REPORT.md`](docs/PHASE4_REPORT.md). The reindeer, the Grinch, the arena and the podium are
+**procedural stand-in models** built in code, and the opening and ending cinematics still show the Phase 1 stack-check
+screen — both are documented limitations; the final art, sound and cinematics are Phase 5. **Frame rate has only been
+measured with software rendering, not on a real classroom PC.**
 
 <p>
   <img src="docs/screenshots/05-display-lobby.png" alt="Main game screen in the lobby" width="49%">
   <img src="docs/screenshots/12-teacher-panel-answers-open.png" alt="Teacher control panel while answers are open" width="49%">
+</p>
+
+<p>
+  <img src="docs/screenshots/16-display-race-emoji.png" alt="The 3D reindeer race after the Emoji Challenge, with a name plate and a medal for each team" width="49%">
+  <img src="docs/screenshots/19-display-boss-battle.png" alt="The Battle of Christmas: the question beside the Grinch's arena and the shared strength meter" width="49%">
 </p>
 
 ## Quick start
@@ -80,7 +93,7 @@ Database tests run on PGlite out of the box; export `TEST_DATABASE_URL` to run t
 
 ```text
 apps/server     authoritative backend (Node 22, Express 5, Socket.IO, PostgreSQL)
-apps/web        React 19 + Vite + Tailwind 4 SPA: /teacher, /display, /scanner, /lab
+apps/web        React 19 + Vite + Tailwind 4 SPA (and the Three.js scenes): /teacher, /display, /scanner, /lab
 packages/shared types, zod schemas and constants shared by both sides (@reindeer/shared)
 packages/cards  the answer cards: layout, artwork, print files (@reindeer/cards)
 packages/vision the card reader: finds the cards in a camera picture and reads the letter (@reindeer/vision)
@@ -100,7 +113,7 @@ Start with [`CLAUDE.md`](CLAUDE.md) (frozen decisions and working rules) and
 [State machine](docs/STATE_MACHINE.md) · [Security](docs/SECURITY.md) · [Deployment](docs/DEPLOYMENT.md) ·
 [Risks & testing](docs/RISKS_AND_TESTING.md) · [Design system](docs/DESIGN_SYSTEM.md) ·
 [Answer cards](docs/CARDS.md) · [Phase 1 report](docs/PHASE1_REPORT.md) · [Phase 2 report](docs/PHASE2_REPORT.md) ·
-[Phase 3 report](docs/PHASE3_REPORT.md)
+[Phase 3 report](docs/PHASE3_REPORT.md) · [Phase 4 report](docs/PHASE4_REPORT.md)
 
 ## Content and licence notes
 

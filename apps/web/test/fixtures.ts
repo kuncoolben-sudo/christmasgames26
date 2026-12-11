@@ -9,6 +9,7 @@ import {
   type OptionKey,
   type PublicQuestion,
   type PublicTeamView,
+  type RaceView,
   type ScannerView,
   type ScoredTeamView,
   type StateSyncPayload,
@@ -92,6 +93,37 @@ export function teacherView(overrides: Partial<TeacherView> = {}): TeacherView {
   };
 }
 
+export interface RaceOptions {
+  legs?: RaceView['legs'];
+  runningLeg?: RaceView['runningLeg'];
+  /** Where team n (1-based) stands: `to[n - 1]` track units. Teams that are not listed stand on the start line. */
+  to?: readonly number[];
+  /** Where team n started the run on the screen; defaults to `to` (nothing is running). */
+  from?: readonly number[];
+  awards?: RaceView['awards'];
+}
+
+/**
+ * The race of a game in which team n stands `to[n - 1]` units along the track. Ranks follow the positions here (the
+ * server ranks by published points, which orders teams the same way once a race screen is up).
+ */
+export function raceView(options: RaceOptions = {}): RaceView {
+  const to = options.to ?? [];
+  const from = options.from ?? to;
+  const positionOf = (index: number) => to[index] ?? 0;
+  return {
+    legs: options.legs ?? 0,
+    runningLeg: options.runningLeg ?? null,
+    standings: publicTeams().map((team, index) => ({
+      teamId: team.id,
+      from: from[index] ?? 0,
+      to: positionOf(index),
+      rank: 1 + to.filter((_, other) => positionOf(other) > positionOf(index)).length,
+    })),
+    awards: options.awards ?? [],
+  };
+}
+
 export function displayView(overrides: Partial<DisplayView> = {}): DisplayView {
   return {
     role: 'display',
@@ -101,6 +133,7 @@ export function displayView(overrides: Partial<DisplayView> = {}): DisplayView {
     flow: flow(),
     teams: scoredTeams(),
     boss: { hp: BOSS_MAX_HP, maxHp: BOSS_MAX_HP },
+    race: raceView(),
     activeQuestion: null,
     ...overrides,
   };

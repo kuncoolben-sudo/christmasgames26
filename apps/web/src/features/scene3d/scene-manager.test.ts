@@ -11,6 +11,36 @@ describe('scene manager', () => {
   it('has a lazy component for every scene id', () => {
     for (const id of SCENE_IDS) expect(SCENE_COMPONENTS[id]).toBeDefined();
   });
+
+  it('shows the race scene for the lobby, the activity intros and races, and the result of the battle', () => {
+    for (const phase of [
+      'lobby',
+      'emoji_intro',
+      'emoji_question',
+      'emoji_race',
+      'picture_intro',
+      'picture_question',
+      'picture_race',
+      'boss_result',
+    ] as const) {
+      expect(sceneForPhase(phase)).toBe('race');
+    }
+  });
+
+  it('shows the arena for the introduction of the battle and its questions', () => {
+    expect(sceneForPhase('boss_intro')).toBe('boss');
+    expect(sceneForPhase('boss_question')).toBe('boss');
+  });
+
+  it('shows the podium for the final screen and after it', () => {
+    expect(sceneForPhase('podium')).toBe('podium');
+    expect(sceneForPhase('finished')).toBe('podium');
+  });
+
+  it('keeps the placeholder only for the opening and the ending, until their cinematics (Phase 5)', () => {
+    const placeholder = PHASES.filter((phase) => sceneForPhase(phase) === 'stack-check');
+    expect(placeholder).toEqual(['intro', 'ending']);
+  });
 });
 
 describe('isWebGLAvailable', () => {

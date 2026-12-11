@@ -65,7 +65,7 @@ describe('DisplayPage', () => {
     await game.accept();
     expect(screen.getByText('Connecting to the game…')).toBeInTheDocument(); // connected, no snapshot yet
     await game.push('state:sync', syncPayload(displayView({ version: 3 })));
-    expect(await screen.findAllByTestId('team-chip')).toHaveLength(10);
+    expect(await screen.findByTestId('scene')).toBeInTheDocument();
     expect(screen.getByTestId('phase-headline')).toHaveTextContent('Christmas Reindeer Race');
   });
 
@@ -78,7 +78,7 @@ describe('DisplayPage', () => {
     const game = server();
     await game.accept();
     await game.push('state:sync', syncPayload(displayView()));
-    expect(await screen.findAllByTestId('team-chip')).toHaveLength(10);
+    expect(await screen.findByTestId('scene')).toBeInTheDocument();
   });
 
   it('follows the game as new snapshots arrive, and ignores stale ones', async () => {
@@ -115,7 +115,9 @@ describe('DisplayPage', () => {
       fakeSockets.latest.drop('transport close');
     });
     expect(screen.getByText('Connection lost — trying to reconnect…')).toBeInTheDocument();
-    expect(screen.getAllByTestId('team-chip')).toHaveLength(10); // the projector never goes blank
+    // The projector never goes blank: the last picture and headline stay.
+    expect(screen.getByTestId('scene')).toBeInTheDocument();
+    expect(screen.getByTestId('phase-headline')).toHaveTextContent('Christmas Reindeer Race');
 
     await game.accept();
     await game.push('state:sync', syncPayload(displayView({ version: 2 })));

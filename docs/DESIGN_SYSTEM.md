@@ -34,6 +34,7 @@ Defined with `--color-*: initial` first, so *only* these colours exist (no accid
 | Brand / danger | `cherry-100/600/700/800` | `#fde3e6`, `#c8102e`, `#a30d26`, `#7e0a1d` | logo disc, destructive button (white on 700 ≈ 8 : 1), errors |
 | Accent / warning | `gold-100/400/500/700` | `#fff1c2`, `#ffd23f`, `#f5b301`, `#8a5a00` | headline accent on night (12.0 : 1), accent button (ink on 400 = 11.1 : 1), focus glow |
 | Information | `ice-100/400/700` | `#dcf0fc`, `#7cc8f2`, `#14588a` | info notices, links on night (9.4 : 1) |
+| Medals (Phase 4) | `gold-400/700`, `silver-300/700`, `bronze-400/800` | `#ffd23f`/`#8a5a00`, `#c2ccdb`/`#46546b`, `#e3a05a`/`#6e3b0e` | the disc (fill + rim) of the 1st / 2nd / 3rd place on the race plates and the podium ranking; the **place number is always printed on it** |
 
 Team colours are **data** (`content/teams.json`), not tokens. The theme test checks every team colour for ≥ 3 : 1 against
 the night background and picks ink or white text per team (`lib/color.ts → readableTextColor`). Some brand-saturated
@@ -96,6 +97,22 @@ Built from the same tokens; the colour pairs below are read from the components'
 | **Scanner tile status** | `scanner/TeamReadings.tsx`, `tile-status.ts` | one word per state (*Sending…, Sent C, Already C, Answered, Answer again, Tap to send, Not accepted, Not sent*) with the tile a real `<button>` only when tapping can do something (≥ 48 px) |
 | **Answer row** | `teacher/panel/AnswerRow.tsx` | a responsive list, not a table: it adapts to the **width of its own column** with container queries (`@container`, `@min-[40rem]:`, `@max-[24rem]:`), because at a 1024 px window the panel sits in a narrow left column and viewport breakpoints would pick the wrong layout. Status = icon + word; the Reopen / Enter buttons keep their words (icons drop out first when the column is very narrow) |
 
+### Race, battle and podium patterns (Phase 4)
+
+The 3D scenes carry no text: everything a person must read is **HTML laid over the canvas**, so Thai and English are crisp,
+selectable, scalable and in the fonts above. The overlays use the same tokens and are in the contrast test.
+
+| Pattern | Where | Notes |
+| --- | --- | --- |
+| **Race plate** | `scene3d/race/RacePlates.tsx` | one clay plate per team, level with its lane: emoji badge in the team colour, name, points, and the medal disc for the top three. Its lettering is sized from the lane pitch (`plate-size.ts`) and never drops below what can be read from the back of a classroom. The `<li>` has one `aria-label` ("Red Rockets, 100 points, First place"), the printed pieces are `aria-hidden`, so a screen reader hears each team once |
+| **Medal** | `race/medals.ts → MEDAL_STYLE` | gold / silver / bronze fills with a dark rim **and the number 1 / 2 / 3** — colour is never the only cue. A team without points has no medal; teams on equal points share one |
+| **Race caption** | `race/RaceCaption.tsx` | lower third: the outcome of the battle (gold), who is in front (white) and the award of the leg (cherry), `aria-live="polite"` |
+| **Damage pop** | `boss/DamagePops.tsx`, `.damage-pop` in `index.css` | "Hit! −10" floating up from the Grinch for 1.3 s in four fixed columns (`pop-slot.ts`) so ten pops in a row never overlap; the HUD meter and caption say the same in words |
+| **Boss caption** | `boss/BossCaption.tsx` | "7 hits this round · 50 strength left", or "The Grinch is down! Every right answer still scores points." |
+| **Strength meter** | `display/BossMeter.tsx` | `role="meter"`; the number is printed next to the bar; steps down blow by blow while a round plays out |
+| **Podium ranking** | `podium/PodiumRanking.tsx` | all ten teams as a list: place disc (medal colours for 1–3, "–" for everybody when nobody scored), emoji badge, name, points; ties share the place number |
+| **Award pill** | `podium/PodiumAwards.tsx` | one cherry pill per award, as words ("Boss Buster: Red Rockets and Dasher (5 right)") |
+
 Projector text for questions uses `text-hud-lg` for the prompt and answers, so a question and its four answers are readable at
 ≈ 54 px on a 1920-px screen; the layouts were checked at 1920 × 1080 and 1280 × 720 with no scrolling.
 
@@ -107,6 +124,9 @@ Projector text for questions uses `text-hud-lg` for the prompt and answers, so a
 | Phase banner on the projector | GSAP: headline and detail spring in (`y 28 → 0`, `opacity 0 → 1`, 0.45 s, `back.out(1.4)`, 0.08 s stagger) whenever the banner key changes | no tween, text just changes |
 | `float`, `live` keyframes | decorative, infinite | disabled |
 | 3D scene | slow idle motion, falling snow, `frameloop: 'always'` | `prefers-reduced-motion` is read live; the scene switches to `frameloop: 'demand'` (no animation), as it also does while the game is paused |
+| The race | the reindeer start lane by lane, ease into a gallop and ease out; the leader hops and cheers when it has stopped | everybody is shown where they finished; nothing runs |
+| The battle | baubles arc to the Grinch one team after another, the meter steps down as each lands, "Hit! −10" pops, the Grinch topples at 0 | nothing is played: the meter and the Grinch show the published state at once |
+| The podium | winners proud, the fans cheer, confetti falls | still poses, no confetti motion, the ranking list is the same |
 
 Motion always conveys meaning (new phase, answers opened) and never carries information on its own.
 
@@ -128,9 +148,9 @@ Thai copy (not yet exercised): no letter-spacing, line-height ≥ 1.3, allow 30 
 
 ## 9. Known limitations
 
-* The 3D scene is the **stack-check scene** (a gift, snowy hills, trees, falling snow) that proves the WebGL pipeline and
-  the fallback path — not the final art. Phase 5 replaces it with the real reindeer, sleigh, Grinch and Santa assets
-  (see `docs/ARCHITECTURE.md` §9).
+* The 3D scenes are **procedural stand-in art** (reindeer, Grinch, arena, lair, podium, tree, presents — all built in code
+  from primitives) and the opening/ending still show the Phase 1 **stack-check scene**. Phase 5 replaces them with the
+  modelled, rigged assets and the cinematics (see `docs/ARCHITECTURE.md` §9). There is no bloom and no real shadow.
 * No dark theme for the teacher tools (the classroom is bright; the projector already uses the dark surfaces).
 * The 40 pictures of the picture quiz are **generated samples** (emoji font + a few SVGs), not designed art
   (`docs/ARCHITECTURE.md` §9); and pronunciation uses the browser's voice until recorded clips exist (Phase 5).

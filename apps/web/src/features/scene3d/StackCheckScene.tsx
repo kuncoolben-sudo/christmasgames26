@@ -8,6 +8,7 @@ import {
   type Group,
   type Points,
 } from 'three';
+import { t } from '../../i18n';
 import { usePrefersReducedMotion } from '../../lib/hooks';
 import type { SceneProps } from './scene-manager';
 
@@ -228,32 +229,34 @@ export default function StackCheckScene({ paused, onReady, onContextLost }: Scen
   useEffect(() => () => gradient.dispose(), [gradient]);
 
   return (
-    <Canvas
-      // A still scene costs (almost) nothing: render on demand when motion is off or the game is paused.
-      frameloop={animate ? 'always' : 'demand'}
-      dpr={[1, 1.75]}
-      camera={{ position: [0, 1.6, 8.5], fov: 42 }}
-      gl={{ antialias: true, powerPreference: 'high-performance' }}
-      onCreated={({ gl }) => {
-        const element = gl.domElement;
-        element.addEventListener('webglcontextlost', (event) => {
-          event.preventDefault();
-          onContextLost(true);
-        });
-        element.addEventListener('webglcontextrestored', () => onContextLost(false));
-        onReady();
-      }}
-    >
-      <color attach="background" args={[COLORS.sky]} />
-      <fog attach="fog" args={[COLORS.sky, 14, 30]} />
-      <hemisphereLight args={['#bcd9ff', '#1a2a4a', 1.1]} />
-      <directionalLight position={[5, 8, 6]} intensity={2.4} color="#fff4d6" />
-      <Hills gradient={gradient} />
-      {TREES.map((tree) => (
-        <Tree key={`${tree.x},${tree.z}`} {...tree} gradient={gradient} />
-      ))}
-      <Gift animate={animate} gradient={gradient} />
-      <Snowfall animate={animate} />
-    </Canvas>
+    <div role="img" aria-label={t('display.scene.label')} className="size-full">
+      <Canvas
+        // A still scene costs (almost) nothing: render on demand when motion is off or the game is paused.
+        frameloop={animate ? 'always' : 'demand'}
+        dpr={[1, 1.75]}
+        camera={{ position: [0, 1.6, 8.5], fov: 42 }}
+        gl={{ antialias: true, powerPreference: 'high-performance' }}
+        onCreated={({ gl }) => {
+          const element = gl.domElement;
+          element.addEventListener('webglcontextlost', (event) => {
+            event.preventDefault();
+            onContextLost(true);
+          });
+          element.addEventListener('webglcontextrestored', () => onContextLost(false));
+          onReady();
+        }}
+      >
+        <color attach="background" args={[COLORS.sky]} />
+        <fog attach="fog" args={[COLORS.sky, 14, 30]} />
+        <hemisphereLight args={['#bcd9ff', '#1a2a4a', 1.1]} />
+        <directionalLight position={[5, 8, 6]} intensity={2.4} color="#fff4d6" />
+        <Hills gradient={gradient} />
+        {TREES.map((tree) => (
+          <Tree key={`${tree.x},${tree.z}`} {...tree} gradient={gradient} />
+        ))}
+        <Gift animate={animate} gradient={gradient} />
+        <Snowfall animate={animate} />
+      </Canvas>
+    </div>
   );
 }

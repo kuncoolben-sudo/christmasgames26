@@ -47,7 +47,7 @@ After each activity teams advance by their correct answers. The ending: Santa fo
 | 1 | architecture, frontend + backend foundation, DB connection, teacher auth, realtime | **done — see `docs/PHASE1_REPORT.md`** |
 | 2 | QR card system and A/B/C/D orientation detection (real phones) | **built and tested; real-iPhone acceptance by the owner is pending — see `docs/PHASE2_REPORT.md`, `docs/CARDS.md` §8** |
 | 3 | both quiz systems and scoring | **built and tested — see `docs/PHASE3_REPORT.md`; the picture-quiz images are generated samples and the pronunciation is the browser's voice until Phase 5** |
-| 4 | 3D race and shared boss battle | not started |
+| 4 | 3D race and shared boss battle | **built and tested — see `docs/PHASE4_REPORT.md`; the models are procedural stand-ins and the frame rate is not yet measured on a real classroom PC** |
 | 5 | 3D assets, animation, sound, opening and ending cinematics | not started |
 | 6 | integration testing and cloud deployment | not started |
 

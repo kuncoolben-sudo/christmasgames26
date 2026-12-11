@@ -10,6 +10,7 @@ import { allowedCommands, nextStep } from './machine';
 import type { RecentEvent } from './engine';
 import type { PersistenceHealth } from './persistence-queue';
 import { QuestionManager } from './question-manager';
+import { buildRaceView } from './race-manager';
 import { answersToCurrent, outcomeOf, publishedTotals } from './score-manager';
 import type { EngineState } from './state';
 
@@ -21,7 +22,8 @@ import type { EngineState } from './state';
  * What a question reveals, and to whom:
  *  - teacher: the question, its answer key and what every team answered (the teacher's private panel);
  *  - display: the question WITHOUT the key and a tick per team that has answered; the key, each team's result and
- *    the score changes only from the reveal on — and the scores and boss HP it shows are the published ones;
+ *    the score changes only from the reveal on — and the scores and boss HP it shows are the published ones. The
+ *    race is published the same way, one leg at a time, when its race screen opens (`race-manager.ts`);
  *  - scanner: no question content, only who has answered.
  */
 
@@ -161,6 +163,7 @@ export function buildDisplayView(state: EngineState, question?: Question | undef
       score: t.score,
     })),
     boss: { hp: published.bossHp, maxHp: state.boss.maxHp },
+    race: buildRaceView(state),
     activeQuestion: displayQuestion(state, question),
   };
 }
