@@ -90,7 +90,13 @@ export const INTRO_SCRIPT: CinematicScript<IntroShotId> = {
           },
         },
       ],
-      sounds: [{ at: 2.4, action: { kind: 'cue', id: 'sfx-crash' } }],
+      sounds: [
+        // The catapult lets go, the snowball strikes the sleigh, and the sleigh reaches the snow (the 3D stage's
+        // `THROW_AT`, `HIT_AT` and `CRASH_AT`: a test keeps the two in step).
+        { at: 1, action: { kind: 'cue', id: 'sfx-throw' } },
+        { at: 2.6, action: { kind: 'cue', id: 'sfx-hit' } },
+        { at: 5, action: { kind: 'cue', id: 'sfx-crash' } },
+      ],
     },
     {
       id: 'sack',
@@ -107,8 +113,11 @@ export const INTRO_SCRIPT: CinematicScript<IntroShotId> = {
         },
       ],
       sounds: [
-        { at: 1, action: { kind: 'cue', id: 'sfx-sack' } },
-        { at: 5.6, action: { kind: 'cue', id: 'sfx-footsteps' } },
+        // Three rounds of presents going into the sack (each rustle's thumps are the presents landing), then the getaway.
+        { at: 2, action: { kind: 'cue', id: 'sfx-sack' } },
+        { at: 3.2, action: { kind: 'cue', id: 'sfx-sack', rate: 1.06 } },
+        { at: 4.4, action: { kind: 'cue', id: 'sfx-sack', rate: 0.94 } },
+        { at: 5.9, action: { kind: 'cue', id: 'sfx-footsteps' } },
       ],
     },
     {

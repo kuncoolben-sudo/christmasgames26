@@ -47,3 +47,30 @@ export function toWorld(origin: Vec3, yaw: number, local: Vec3, scale = 1): Vec3
     origin[2] - x * sin + z * cos,
   ];
 }
+
+/** An actor with a body to pose: where it is, and the numbers that move its limbs. */
+export interface Posed<Pose> {
+  placement: Placement;
+  pose: Pose;
+}
+
+/** Where something thrown is `t` seconds after it left `from` at velocity `velocity`, pulled down by `gravity`. */
+export function ballistic(from: Vec3, velocity: Vec3, gravity: number, t: number): Vec3 {
+  return [
+    from[0] + velocity[0] * t,
+    from[1] + velocity[1] * t - 0.5 * gravity * t * t,
+    from[2] + velocity[2] * t,
+  ];
+}
+
+/**
+ * The velocity that carries something from `from` to `to` in `seconds` under `gravity`: how a snowball is aimed at a sleigh,
+ * a present at the mouth of a sack.
+ */
+export function velocityFor(from: Vec3, to: Vec3, gravity: number, seconds: number): Vec3 {
+  return [
+    (to[0] - from[0]) / seconds,
+    (to[1] - from[1]) / seconds + 0.5 * gravity * seconds,
+    (to[2] - from[2]) / seconds,
+  ];
+}

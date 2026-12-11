@@ -60,3 +60,8 @@ export function buildPresentsPile(): BufferGeometry {
     ...present([-0.12, 1.25, 0.05], [0.4, 0.34, 0.4], c[0], 0.7),
   ]);
 }
+
+/** One wrapped present on its own, standing on y = 0 at the origin: the ones that fly into the sack. */
+export function buildPresent(color: string, size: Vec3 = [0.9, 0.7, 0.8]): BufferGeometry {
+  return mergeParts(present([0, 0, 0], size, color));
+}
