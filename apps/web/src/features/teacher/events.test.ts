@@ -30,6 +30,45 @@ describe('describeEvent', () => {
     ).toBe('Question 1: Answer now!');
   });
 
+  it('says who answered what, whether it was right, and how it got there', () => {
+    expect(
+      describeEvent({
+        type: 'answer_accepted',
+        data: {
+          teamNo: 3,
+          activity: 'emoji_challenge',
+          index: 0,
+          option: 'B',
+          correct: true,
+          source: 'scanner',
+        },
+      }),
+    ).toBe('Question 1: team 3 answered B (correct, scanned)');
+    expect(
+      describeEvent({
+        type: 'answer_accepted',
+        data: {
+          teamNo: 7,
+          activity: 'boss_battle',
+          index: 4,
+          option: 'D',
+          correct: false,
+          source: 'teacher',
+          afterReopen: true,
+        },
+      }),
+    ).toBe('Question 5: team 7 answered D (wrong, entered by the teacher)');
+  });
+
+  it('says when an answer was taken back', () => {
+    expect(
+      describeEvent({
+        type: 'answer_reopened',
+        data: { teamNo: 3, activity: 'emoji_challenge', index: 1, option: 'C', correct: false },
+      }),
+    ).toBe('Question 2: team 3 may answer again (answer C removed)');
+  });
+
   it('describes renames and paired devices', () => {
     expect(
       describeEvent({ type: 'team_renamed', data: { teamNo: 3, from: 'Dancer', to: 'Stars' } }),
@@ -45,6 +84,11 @@ describe('describeEvent', () => {
       describeEvent({ type: 'question_status_changed', data: { index: 'x' } }),
     ).not.toThrow();
     expect(() => describeEvent({ type: 'device_paired', data: { role: null } })).not.toThrow();
+    expect(() => describeEvent({ type: 'answer_accepted', data: {} })).not.toThrow();
+    expect(() =>
+      describeEvent({ type: 'answer_accepted', data: { teamNo: 'x', option: 7, source: null } }),
+    ).not.toThrow();
+    expect(() => describeEvent({ type: 'answer_reopened', data: { index: null } })).not.toThrow();
   });
 
   it('names an unknown event type instead of hiding it', () => {

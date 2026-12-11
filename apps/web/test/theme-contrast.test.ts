@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { INK, WHITE, contrastRatio, readableTextColor } from '../src/lib/color';
+import { CHIP_STATUS_TEXT, CHIP_STICKER } from '../src/features/display/team-status';
+import { LETTER_BADGE, TILE_FRAME } from '../src/features/display/question/tile-style';
 
 /**
  * The design system promises readable text from the back of a classroom. This test turns that promise into a check:
@@ -29,6 +31,16 @@ function color(name: string): string {
 
 function ratio(foreground: string, background: string): number {
   return contrastRatio(color(foreground), color(background));
+}
+
+/** Reads the colours a Tailwind class string asks for (`bg-holly-100 border-holly-700 text-holly-800`). */
+function colorsOf(classes: string): { text: string; background: string; border: string | null } {
+  const pick = (prefix: string): string | null =>
+    new RegExp(`(?:^| )${prefix}-([a-z0-9-]+)(?= |$)`).exec(classes)?.[1] ?? null;
+  const text = pick('text');
+  const background = pick('bg');
+  if (!text || !background) throw new Error(`No text/background colour pair in "${classes}"`);
+  return { text, background, border: pick('border') };
 }
 
 describe('design tokens', () => {
@@ -127,4 +139,70 @@ describe('team colours (content/teams.json)', () => {
       expect(contrastRatio(teamColor, readableTextColor(teamColor))).toBeGreaterThanOrEqual(3);
     },
   );
+});
+
+// ---- Phase 3: the quiz screens ---------------------------------------------------------------------------------------
+// These pairs are read from the very class strings the components use, so the test cannot drift from the screens.
+
+describe('the question on the projector', () => {
+  it.each(Object.entries(LETTER_BADGE))('letter badge %s is readable', (_letter, classes) => {
+    const { text, background } = colorsOf(classes);
+    expect(ratio(text, background)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('the four letter badges are four different colours (the tiles can be told apart)', () => {
+    const backgrounds = Object.values(LETTER_BADGE).map((classes) => colorsOf(classes).background);
+    expect(new Set(backgrounds).size).toBe(4);
+  });
+
+  it.each(Object.entries(TILE_FRAME))(
+    'answer tile "%s" keeps its text readable',
+    (_state, classes) => {
+      const { text, background } = colorsOf(classes);
+      expect(ratio(text, background)).toBeGreaterThanOrEqual(4.5);
+    },
+  );
+
+  it('the answer tiles stand out from the night background', () => {
+    // The open tile and the right answer are white / pale green panels on the night blue.
+    for (const state of ['open', 'correct'] as const) {
+      const { background } = colorsOf(TILE_FRAME[state]);
+      expect(ratio(background, 'night-900')).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it.each(Object.entries(CHIP_STICKER))(
+    'team chip sticker "%s" is a readable shape',
+    (_kind, classes) => {
+      const { text, background } = colorsOf(classes);
+      // The tick / cross / dash is a graphic, but "none" and the others also have a border: keep the strictest bar.
+      expect(ratio(text, background)).toBeGreaterThanOrEqual(4.5);
+    },
+  );
+
+  it.each(Object.entries(CHIP_STATUS_TEXT))(
+    'the sentence under a team name ("%s") is readable on the white chip',
+    (_kind, classes) => {
+      const text = /text-([a-z0-9-]+)/.exec(classes)?.[1] ?? '';
+      expect(ratio(text, 'white')).toBeGreaterThanOrEqual(4.5);
+    },
+  );
+});
+
+describe("the teacher's question panel", () => {
+  // AnswerRow / QuestionSummary / QuestionPanel: every status word sits on snow or white, the key on pale green.
+  it.each([
+    ['holly-800', 'snow'], // Correct
+    ['holly-800', 'white'],
+    ['cherry-800', 'snow'], // Wrong
+    ['cherry-800', 'white'],
+    ['gold-700', 'snow'], // May answer again
+    ['gold-700', 'white'],
+    ['ink-soft', 'snow'], // No answer yet, captions
+    ['ink-soft', 'white'],
+    ['holly-800', 'holly-100'], // the right option in the summary
+    ['ink', 'snow'],
+  ])('%s on %s', (foreground, background) => {
+    expect(ratio(foreground, background)).toBeGreaterThanOrEqual(4.5);
+  });
 });

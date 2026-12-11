@@ -4,6 +4,7 @@ import { renderAt } from '../../../test/render';
 import { ApiClientError } from '../../lib/api';
 import { api } from '../../lib/api-client';
 import LandingPage from './LandingPage';
+import { PROTOCOL_VERSION } from '@reindeer/shared';
 
 vi.mock('../../lib/api-client', () => ({ api: { health: vi.fn() } }));
 
@@ -16,7 +17,7 @@ describe('LandingPage', () => {
     vi.mocked(api.health).mockResolvedValue({
       status: 'ok',
       uptimeSec: 1,
-      protocol: 1,
+      protocol: PROTOCOL_VERSION,
       version: 'dev',
     });
     renderAt(<LandingPage />);
@@ -32,7 +33,7 @@ describe('LandingPage', () => {
     vi.mocked(api.health).mockResolvedValue({
       status: 'ok',
       uptimeSec: 1,
-      protocol: 1,
+      protocol: PROTOCOL_VERSION,
       version: '1.2.3',
     });
     renderAt(<LandingPage />);

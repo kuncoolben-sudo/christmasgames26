@@ -48,7 +48,8 @@ export function TeamsPanel({ teams, canEdit, onRename }: TeamsPanelProps) {
 
   return (
     <Card heading={t('panel.teams.heading')} headingId="teams-heading">
-      <div className="overflow-x-auto">
+      {/* `relative` keeps the visually hidden header inside this box, so it cannot widen the whole page. */}
+      <div className="relative overflow-x-auto">
         <table className="w-full min-w-[34rem] border-separate border-spacing-y-1.5 text-left">
           <caption className="sr-only">{t('panel.teams.heading')}</caption>
           <thead>

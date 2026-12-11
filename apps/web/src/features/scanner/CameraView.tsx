@@ -12,7 +12,7 @@ import type { CheckState } from './card-check';
 import { hintMessage, pickHints } from './hints';
 import type { BoostMode, ScanSnapshot } from './pipeline/scan-pipeline';
 import { ScanDetails } from './ScanDetails';
-import { TeamReadings, type TeamInfo } from './TeamReadings';
+import { TeamReadings, type AnswerTiles, type TeamInfo } from './TeamReadings';
 import type { EngineState } from './use-card-scanner';
 import type { Verdict } from './use-card-verification';
 import { useVideoSize } from './use-video-size';
@@ -63,6 +63,12 @@ export interface CameraViewProps {
   boostReason?: string | null;
   teams: readonly TeamInfo[];
   verdicts: ReadonlyMap<string, Verdict>;
+  /** The answers (Phase 3): what each team's tile shows, and the line about the latest one. Absent in the Lab. */
+  answering?: AnswerTiles & {
+    /** A question is on the screen (so "N of 10 teams have answered" means something). */
+    questionOnScreen: boolean;
+    note: string | null;
+  };
   check: { active: boolean; state: CheckState };
   onStart(): void;
   onStop(): void;
@@ -84,6 +90,7 @@ export function CameraView({
   boostReason = null,
   teams,
   verdicts,
+  answering,
   check,
   onStart,
   onStop,
@@ -228,7 +235,29 @@ export function CameraView({
               />
             ) : (
               <>
-                <TeamReadings teams={teams} cards={cards} verified={verified} />
+                {answering ? (
+                  <div className="flex flex-col gap-1" aria-live="polite">
+                    {answering.questionOnScreen ? (
+                      <p className="font-display text-xl text-ink" data-testid="answered-summary">
+                        {t('scanner.answered.summary', {
+                          count: answering.answered.size,
+                          total: teams.length,
+                        })}
+                      </p>
+                    ) : null}
+                    {answering.note ? (
+                      <p className="text-base font-semibold text-ink" data-testid="answer-note">
+                        {answering.note}
+                      </p>
+                    ) : null}
+                  </div>
+                ) : null}
+                <TeamReadings
+                  teams={teams}
+                  cards={cards}
+                  verified={verified}
+                  answering={answering}
+                />
                 <div className="flex flex-wrap gap-2">
                   <Button variant="secondary" onClick={onToggleCheck}>
                     {t('scanner.check.start')}
@@ -251,7 +280,9 @@ export function CameraView({
               boostReason={boostReason}
               onBoostMode={onBoostMode}
             />
-            <p className="text-sm text-ink-soft">{t('scanner.camera.practice')}</p>
+            <p className="text-sm text-ink-soft">
+              {t(answering ? 'scanner.camera.live' : 'scanner.camera.practice')}
+            </p>
           </>
         ) : null}
       </div>

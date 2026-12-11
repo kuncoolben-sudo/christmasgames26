@@ -6,6 +6,7 @@ export {
   createScannerClient,
   createTeacherClient,
   type CheckCardResult,
+  type SubmitAnswerResult,
   type RealtimeOptions,
   type RealtimeSocket,
   type SocketFactory,

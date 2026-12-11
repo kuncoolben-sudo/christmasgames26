@@ -1,17 +1,20 @@
 import { useLayoutEffect, useRef } from 'react';
 import { gsap } from 'gsap';
+import { cx } from '../../lib/cx';
 import { usePrefersReducedMotion } from '../../lib/hooks';
 import type { Banner } from './banner';
 
 export interface PhaseBannerProps {
   banner: Banner;
+  /** A smaller headline, so the question on the screen gets the room. */
+  compact?: boolean;
 }
 
 /**
  * Headline + detail line. Both parts spring in whenever the banner key changes (new phase, next question, answers
  * opened …). With `prefers-reduced-motion` nothing moves: the text simply changes.
  */
-export function PhaseBanner({ banner }: PhaseBannerProps) {
+export function PhaseBanner({ banner, compact = false }: PhaseBannerProps) {
   const root = useRef<HTMLDivElement>(null);
   const reducedMotion = usePrefersReducedMotion();
 
@@ -33,7 +36,10 @@ export function PhaseBanner({ banner }: PhaseBannerProps) {
       <h1
         data-banner-part
         data-testid="phase-headline"
-        className="font-display text-hud-xl font-bold text-balance text-white"
+        className={cx(
+          'font-display font-bold text-balance text-white',
+          compact ? 'text-hud-lg' : 'text-hud-xl',
+        )}
       >
         {banner.headline}
       </h1>

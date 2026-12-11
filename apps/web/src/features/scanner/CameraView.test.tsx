@@ -292,6 +292,95 @@ describe('with the camera live', () => {
   });
 });
 
+describe('answering (Phase 3)', () => {
+  function answering(
+    overrides: Partial<NonNullable<CameraViewProps['answering']>> = {},
+  ): NonNullable<CameraViewProps['answering']> {
+    return {
+      submissions: new Map(),
+      answered: new Set<number>(),
+      reopened: new Set<number>(),
+      canAnswer: new Set(TEAMS.map((team) => team.teamNo)),
+      questionOnScreen: true,
+      note: null,
+      onSend: vi.fn(),
+      ...overrides,
+    };
+  }
+
+  it('counts the teams that have answered, so the teacher knows who is still missing', () => {
+    render(
+      <CameraView
+        {...props({
+          ...LIVE,
+          snapshot: snapshot(),
+          answering: answering({ answered: new Set([1, 4, 7]) }),
+        })}
+      />,
+    );
+    expect(screen.getByTestId('answered-summary')).toHaveTextContent('3 of 10 teams have answered');
+  });
+
+  it('does not count answers while no question is on the screen', () => {
+    render(
+      <CameraView
+        {...props({
+          ...LIVE,
+          snapshot: snapshot(),
+          answering: answering({ questionOnScreen: false }),
+        })}
+      />,
+    );
+    expect(screen.queryByTestId('answered-summary')).not.toBeInTheDocument();
+  });
+
+  it('says what just happened, in a line that is announced', () => {
+    render(
+      <CameraView
+        {...props({
+          ...LIVE,
+          snapshot: snapshot(),
+          answering: answering({ note: 'Team 7 Cupid: answer C sent.' }),
+        })}
+      />,
+    );
+    const note = screen.getByTestId('answer-note');
+    expect(note).toHaveTextContent('Team 7 Cupid: answer C sent.');
+    expect(note.parentElement).toHaveAttribute('aria-live', 'polite');
+  });
+
+  it('has no note line when nothing happened yet', () => {
+    render(<CameraView {...props({ ...LIVE, snapshot: snapshot(), answering: answering() })} />);
+    expect(screen.queryByTestId('answer-note')).not.toBeInTheDocument();
+  });
+
+  it('sends a team card when its tile is tapped', async () => {
+    const onSend = vi.fn();
+    render(
+      <CameraView
+        {...props({
+          ...LIVE,
+          snapshot: snapshot({ cards: [trackedCard('T07', 'steady', 'C')] }),
+          answering: answering({ onSend }),
+        })}
+      />,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Team 7 Cupid: send answer C' }));
+    expect(onSend).toHaveBeenCalledExactlyOnceWith({ cardCode: 'T07', teamNo: 7, option: 'C' });
+  });
+
+  it('explains how answers are sent while answering, and calls it practice otherwise', () => {
+    const { rerender } = render(
+      <CameraView {...props({ ...LIVE, snapshot: snapshot(), answering: answering() })} />,
+    );
+    expect(screen.getByText(/a card is sent as soon as it holds still/)).toBeInTheDocument();
+    expect(screen.queryByText(/Practice mode/)).not.toBeInTheDocument();
+
+    rerender(<CameraView {...props({ ...LIVE, snapshot: snapshot() })} />);
+    expect(screen.getByText(/Practice mode/)).toBeInTheDocument();
+  });
+});
+
 describe('the card check', () => {
   it('opens from the readings and shows how many cards are in order', async () => {
     const p = props({ ...LIVE, snapshot: snapshot() });

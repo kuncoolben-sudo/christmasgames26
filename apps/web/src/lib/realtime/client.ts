@@ -10,12 +10,15 @@ import {
   isErrorCode,
   presenceSchema,
   scanCheckResultSchema,
+  scanSubmitResultSchema,
   scannerViewSchema,
   teacherViewSchema,
   type DisplayView,
   type ErrorCode,
+  type OptionKey,
   type Role,
   type ScanCheckRequest,
+  type ScanSubmitRequest,
   type ScannedTeam,
   type ScannerView,
   type TeacherCommand,
@@ -48,6 +51,7 @@ type CoreEmit = {
   'client:ping': (ack: (serverTimeMs: unknown) => void) => void;
   'teacher:command': (command: TeacherCommand, ack: (result: unknown) => void) => void;
   'scan:check': (request: ScanCheckRequest, ack: (result: unknown) => void) => void;
+  'scan:submit': (request: ScanSubmitRequest, ack: (result: unknown) => void) => void;
 };
 export type RealtimeSocket = Socket<CoreListen, CoreEmit>;
 export type SocketFactory = (
@@ -510,7 +514,58 @@ export class ScannerRealtimeClient extends RealtimeClient<ScannerView> {
       });
     });
   }
+
+  /**
+   * Phase 3: sends the answer a card shows (`scan:submit`). The server judges it; this only reports its verdict.
+   * Safe to repeat: the server accepts one answer per team and question, so a retry after a lost acknowledgement
+   * comes back as `DUPLICATE_ANSWER` with the letter it already holds, never as a second answer.
+   */
+  submitAnswer(request: ScanSubmitRequest): Promise<SubmitAnswerResult> {
+    const socket = this.socket;
+    if (!socket?.connected) {
+      return Promise.resolve({
+        ok: false,
+        error: { code: 'OFFLINE', message: 'Not connected to the game server' },
+      });
+    }
+    return new Promise((resolve) => {
+      socket.timeout(COMMAND_TIMEOUT_MS).emit('scan:submit', request, (error, raw) => {
+        if (error) {
+          // The answer may or may not have arrived; the snapshot that follows tells which (a tick for that team).
+          this.requestResync();
+          resolve({
+            ok: false,
+            error: { code: 'TIMEOUT', message: 'The server did not answer in time' },
+          });
+          return;
+        }
+        const result = scanSubmitResultSchema.safeParse(raw);
+        resolve(
+          result.success
+            ? result.data
+            : {
+                ok: false,
+                error: { code: 'BAD_RESPONSE', message: 'The server sent an unexpected answer' },
+              },
+        );
+      });
+    });
+  }
 }
+
+/**
+ * The server's verdict on one answer — never rejects; a lost connection or a bad reply is a failure value.
+ * A refusal that happened after the card was recognised still names the team, and `recordedOption` is the letter the
+ * server already holds for it (only with `DUPLICATE_ANSWER`).
+ */
+export type SubmitAnswerResult =
+  | { ok: true; team: ScannedTeam; option: OptionKey }
+  | {
+      ok: false;
+      error: { code: CommandErrorCode; message: string };
+      team?: ScannedTeam;
+      recordedOption?: OptionKey;
+    };
 
 export interface ClientFactoryArgs {
   baseUrl: string;

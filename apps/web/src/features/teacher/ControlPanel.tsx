@@ -10,6 +10,7 @@ import { DevicesPanel } from './panel/DevicesPanel';
 import { EventFeed } from './panel/EventFeed';
 import { NextStepCard } from './panel/NextStepCard';
 import { PhaseStepper } from './panel/PhaseStepper';
+import { QuestionPanel } from './panel/QuestionPanel';
 import { StatusBadges } from './panel/StatusBadges';
 import { TeamsPanel } from './panel/TeamsPanel';
 
@@ -106,6 +107,16 @@ export function ControlPanel({
               onResume={() => send({ type: 'resume', expectedVersion: version })}
               onEnd={() => send({ type: 'end_session', expectedVersion: version })}
             />
+            {view.activeQuestion ? (
+              <QuestionPanel
+                question={view.activeQuestion}
+                cursor={view.flow.question}
+                teams={view.teams}
+                canAct={connected && active && !view.flow.paused}
+                onReopen={(teamId) => send({ type: 'reopen_answer', teamId })}
+                onEnterAnswer={(teamId, option) => send({ type: 'manual_answer', teamId, option })}
+              />
+            ) : null}
             <PhaseStepper flow={view.flow} />
             <TeamsPanel
               teams={view.teams}

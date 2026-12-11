@@ -2,7 +2,7 @@ import type { TeacherView } from '@reindeer/shared';
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { flow, questionFlow, snapshot, teacherView } from '../../../test/fixtures';
+import { flow, questionFlow, snapshot, teacherQuestion, teacherView } from '../../../test/fixtures';
 import { renderAt } from '../../../test/render';
 import type { CommandResult, RealtimeSnapshot } from '../../lib/realtime';
 import { ControlPanel } from './ControlPanel';
@@ -277,6 +277,99 @@ describe('status and activity', () => {
   it('says so when nothing has happened yet', () => {
     renderPanel();
     expect(screen.getByText('Nothing has happened yet.')).toBeInTheDocument();
+  });
+});
+
+function questionView(overrides: Partial<TeacherView> = {}): TeacherView {
+  return teacherView({
+    version: 12,
+    flow: questionFlow('open'),
+    nextStep: 'close_question',
+    allowedCommands: ['advance', 'pause', 'rename_team', 'reopen_answer', 'manual_answer'],
+    // The key is B: teams 1 and 3 got it right, team 2 did not, the others have not answered.
+    activeQuestion: teacherQuestion({ 1: 'B', 2: 'A', 3: 'B' }),
+    ...overrides,
+  });
+}
+
+describe('the question on screen', () => {
+  it('has no answers panel while no question is on the projector', () => {
+    renderPanel();
+    expect(screen.queryByTestId('question-panel')).not.toBeInTheDocument();
+  });
+
+  it('shows the question, its key and what each team answered', () => {
+    renderPanel({ view: questionView() });
+    const panel = screen.getByTestId('question-panel');
+    expect(within(panel).getByTestId('question-key')).toHaveTextContent('Correct answer: B');
+    expect(within(panel).getByTestId('answers-progress')).toHaveTextContent(
+      '3 of 10 teams have answered',
+    );
+    expect(within(panel).getByTestId('answer-status-2')).toHaveTextContent('Wrong');
+  });
+
+  it('reopens a team after the teacher confirms: one command, no version needed', async () => {
+    const { sendCommand } = renderPanel({ view: questionView() });
+    await userEvent.click(screen.getByRole('button', { name: 'Let team 2 Dasher answer again' }));
+    await userEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Reopen answer' }),
+    );
+    expect(sendCommand).toHaveBeenCalledTimes(1);
+    expect(sendCommand).toHaveBeenCalledWith({ type: 'reopen_answer', teamId: 'team-2' });
+  });
+
+  it('enters an answer for a team that could not be scanned', async () => {
+    const { sendCommand } = renderPanel({ view: questionView() });
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Enter an answer for team 4 Prancer' }),
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Letter C: Candle' }));
+    expect(sendCommand).toHaveBeenCalledTimes(1);
+    expect(sendCommand).toHaveBeenCalledWith({
+      type: 'manual_answer',
+      teamId: 'team-4',
+      option: 'C',
+    });
+  });
+
+  it("shows the server's refusal in words", async () => {
+    renderPanel({
+      view: questionView(),
+      send: () =>
+        Promise.resolve({
+          ok: false,
+          error: { code: 'QUESTION_NOT_OPEN', message: 'closed' },
+        }),
+    });
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Enter an answer for team 4 Prancer' }),
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Letter A: Gift' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'That could not be saved. Answers are not open for this question.',
+    );
+  });
+
+  it('cannot change an answer while the game is paused', () => {
+    renderPanel({
+      view: questionView({
+        flow: questionFlow('open', { paused: true }),
+        allowedCommands: ['resume', 'rename_team', 'end_session'],
+      }),
+    });
+    expect(screen.getByRole('button', { name: 'Let team 1 Rudolph answer again' })).toBeDisabled();
+    expect(
+      screen.getByRole('button', { name: 'Enter an answer for team 4 Prancer' }),
+    ).toBeDisabled();
+  });
+
+  it('cannot change an answer while the connection is down, but still shows the answers', () => {
+    renderPanel({ view: questionView(), state: { status: 'reconnecting' } });
+    expect(screen.getByRole('button', { name: 'Let team 1 Rudolph answer again' })).toBeDisabled();
+    expect(
+      screen.getByRole('button', { name: 'Enter an answer for team 4 Prancer' }),
+    ).toBeDisabled();
+    expect(screen.getByTestId('answer-status-1')).toHaveTextContent('Correct');
   });
 });
 
