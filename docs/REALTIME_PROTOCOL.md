@@ -2,8 +2,9 @@
 
 The wire contract is implemented once, in [`packages/shared/src/protocol`](../packages/shared/src/protocol), as zod
 schemas + TypeScript event maps used by **both** the server and the web app. This document is the human-readable
-specification. The wire-protocol version is **2** (`PROTOCOL_VERSION`): Phase 3 changed the views and added the answer
-events, so a stale cached page from Phase 2 is refused with `PROTOCOL_MISMATCH` and asks for a reload. Items marked **(P4)**,
+specification. The wire-protocol version is **3** (`PROTOCOL_VERSION`): Phase 3 changed the views and added the answer
+events, and Phase 4 added `race` to the display view, so a stale cached page from an earlier phase is refused with
+`PROTOCOL_MISMATCH` and asks for a reload. Items marked **(P4)**,
 **(P5)**… are designed now but implemented in that phase.
 
 ## 1. Principles
@@ -105,6 +106,7 @@ with `PROTOCOL_MISMATCH` and the UI asks for a reload (a stale cached page after
 | `teams[].score` | ✔ the real total | ✔ the **published** score: the answers of a question that is not yet revealed are left out | — |
 | `teams[].cardCode`, `correctCount` | ✔ | — | — |
 | `boss{hp,maxHp}` | ✔ the real HP | ✔ the **published** HP (same rule as the scores) | — |
+| `race{legs, runningLeg, standings[10], awards[]}` | — | ✔ the **published** race (see below) | — |
 | `allowedCommands`, `nextStep`, `persistence`, `deviceEpoch`, `recentEvents` (audit rows: `id, version, at, type, actorRole, data`) | ✔ | — | — |
 | `acceptingAnswers` (true only while a question is open and the game is not paused) | — | — | ✔ |
 | `answeredTeamIds` — teams with an answer to the current question, in team-number order | — | inside `activeQuestion` | ✔ |
@@ -120,6 +122,23 @@ text), **never the key**. The two views differ in what comes with it:
 * **Display** — `answeredTeamIds` only says *who* has answered. `reveal` is `null` until the question status is `revealed`;
   then it is `{correct, results[10]}` with `results` entries `{teamId, option, outcome: correct|wrong|none, points}`.
   This is the **only** place the key and a team's verdict reach the projector, so the answers cannot leak early.
+
+**Race (display only).** The race is computed by the server (`race-manager.ts`) and published like the scores — never ahead of
+its screen:
+
+* `legs` — how many legs are published: 0 before the first race screen, 1 after `emoji_race` opens, 2 after `picture_race`,
+  3 from `boss_result` on. `runningLeg` — the leg the screen is running now (1-based), `null` when no race screen is up.
+* `standings` — one entry per team in team-number order: `{teamId, from, to, rank}`. `to` is where the team stands (0 … 100,
+  `RACE_UNITS_PER_CORRECT` = 4 per right answer of the published legs); `from` is where the run on the screen starts (the end
+  of the previous leg; equal to `to` when no race screen is up, so a scene that always animates `from → to` simply stands
+  still). `rank` is the competition ranking by **published points** (1, 1, 3 …); the podium uses it as it is.
+* `awards` — one `{activity, teamIds[], rightAnswers}` for every published leg in which somebody was right: the team(s) with
+  the most right answers in it. (The field is `rightAnswers`, never `correct`: the server tests grep the display's JSON for
+  that word to catch a leaked key, and the key is only allowed inside a revealed question.)
+
+The 3D scenes only **draw** this view and the boss `hp`: the arena's blow-by-blow strength meter and the baubles are played
+by the projector from the published reveal (`BattleDirector`), and always arrive at the published number; a projector that
+joins or reconnects mid-round shows the published state without replaying it.
 
 Every builder lists its fields explicitly instead of spreading the engine state, so a field added to the state later cannot
 reach a client by accident; `apps/server/test/views.test.ts` and the socket tests assert the visibility matrix on the wire.

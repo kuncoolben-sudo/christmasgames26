@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { INK, WHITE, contrastRatio, readableTextColor } from '../src/lib/color';
 import { CHIP_STATUS_TEXT, CHIP_STICKER } from '../src/features/display/team-status';
 import { LETTER_BADGE, TILE_FRAME } from '../src/features/display/question/tile-style';
+import { MEDAL_STYLE } from '../src/features/scene3d/race/medals';
 
 /**
  * The design system promises readable text from the back of a classroom. This test turns that promise into a check:
@@ -203,6 +204,41 @@ describe("the teacher's question panel", () => {
     ['holly-800', 'holly-100'], // the right option in the summary
     ['ink', 'snow'],
   ])('%s on %s', (foreground, background) => {
+    expect(ratio(foreground, background)).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+// ---- Phase 4: the race screen and the podium -------------------------------------------------------------------------
+
+describe('the race screen', () => {
+  it.each(Object.entries(MEDAL_STYLE))(
+    'medal %s: its number is readable on its colour',
+    (_place, classes) => {
+      const { text, background } = colorsOf(classes);
+      expect(ratio(text, background)).toBeGreaterThanOrEqual(4.5);
+    },
+  );
+
+  it.each(Object.entries(MEDAL_STYLE))(
+    'medal %s stands out from the white name plate',
+    (_place, classes) => {
+      const { background, border } = colorsOf(classes);
+      expect(border).not.toBeNull();
+      expect(ratio(border ?? 'ink', 'white')).toBeGreaterThanOrEqual(3);
+      expect(ratio(background, 'white')).toBeGreaterThanOrEqual(1.4);
+    },
+  );
+
+  it('the three medals are three different colours', () => {
+    const backgrounds = Object.values(MEDAL_STYLE).map((classes) => colorsOf(classes).background);
+    expect(new Set(backgrounds).size).toBe(3);
+  });
+
+  it.each([
+    ['ink', 'white'], // team name and score on the plate
+    ['ink', 'gold-400'], // the outcome line
+    ['white', 'cherry-700'], // the award line
+  ])('caption text %s on %s', (foreground, background) => {
     expect(ratio(foreground, background)).toBeGreaterThanOrEqual(4.5);
   });
 });

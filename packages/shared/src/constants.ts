@@ -6,8 +6,9 @@
 /**
  * Bumped when the wire format changes in a way old clients cannot understand.
  * 2 = Phase 3: the views carry the current question and who has answered; `scan:submit` and the answer commands exist.
+ * 3 = Phase 4: the display's view carries the race (`race`: every team's track position, rank and the activity awards).
  */
-export const PROTOCOL_VERSION = 2;
+export const PROTOCOL_VERSION = 3;
 
 /** Exactly 10 teams, exactly one QR card per team. */
 export const TEAM_COUNT = 10;
@@ -26,6 +27,17 @@ export const QUESTIONS_PER_ACTIVITY = {
 } as const satisfies Record<ActivityId, number>;
 
 export const TOTAL_QUESTIONS = 25;
+
+/**
+ * The race (docs/GDD.md §5). The track is 100 units long and every one of the 25 questions is worth an equal share of it,
+ * so a team that answers everything correctly reaches the Grinch's lair exactly. Progress is counted for each team
+ * separately, from its own correct answers.
+ */
+export const RACE_TRACK_LENGTH = 100;
+export const RACE_UNITS_PER_CORRECT = RACE_TRACK_LENGTH / TOTAL_QUESTIONS;
+/** The race is run in one leg per activity, in the order the activities are played. */
+export const RACE_LEGS = ACTIVITY_IDS;
+export const RACE_LEG_COUNT = RACE_LEGS.length;
 
 /** Where an answer came from: the teacher's scanner phone, or typed in by the teacher (the fallback). */
 export const ANSWER_SOURCES = ['scanner', 'teacher'] as const;

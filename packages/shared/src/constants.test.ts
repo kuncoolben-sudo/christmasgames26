@@ -8,6 +8,10 @@ import {
   POINTS_PER_CORRECT,
   PROTOCOL_VERSION,
   QUESTIONS_PER_ACTIVITY,
+  RACE_LEGS,
+  RACE_LEG_COUNT,
+  RACE_TRACK_LENGTH,
+  RACE_UNITS_PER_CORRECT,
   TEAM_COUNT,
   TOTAL_QUESTIONS,
 } from './constants';
@@ -27,8 +31,19 @@ describe('frozen project constants', () => {
     });
   });
 
-  it('is on wire protocol 2 (Phase 3: questions, answers and scan:submit)', () => {
-    expect(PROTOCOL_VERSION).toBe(2);
+  it('is on wire protocol 3 (Phase 4: the display view carries the race)', () => {
+    expect(PROTOCOL_VERSION).toBe(3);
+  });
+
+  it('lets a team that answers all 25 questions correctly finish the 100-unit race exactly', () => {
+    expect(RACE_TRACK_LENGTH).toBe(100);
+    expect(RACE_UNITS_PER_CORRECT).toBe(4);
+    expect(RACE_UNITS_PER_CORRECT * TOTAL_QUESTIONS).toBe(RACE_TRACK_LENGTH);
+  });
+
+  it('runs one race leg per activity, in the order they are played', () => {
+    expect(RACE_LEGS).toEqual(['emoji_challenge', 'picture_quiz', 'boss_battle']);
+    expect(RACE_LEG_COUNT).toBe(3);
   });
 
   it('keeps TOTAL_QUESTIONS consistent with the per-activity counts', () => {

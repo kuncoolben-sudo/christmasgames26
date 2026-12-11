@@ -189,7 +189,12 @@ key and no verdict before the reveal, the phone's view never has question text, 
 (paused, closed, duplicate, reopened, wrong letter, unknown card, a scanner trying teacher commands), scores and boss HP
 derived from answers and reversed by a reopen, a restored session being refused when its totals disagree, and — in the
 real-browser run under the production policy — a card read by the fake camera becoming an answer, the projector showing no
-verdict until the reveal, and the pictures loading under the CSP. See [RISKS_AND_TESTING.md](RISKS_AND_TESTING.md).
+verdict until the reveal, and the pictures loading under the CSP. **Phase 4 adds** no new input and no new permission: the 3D scenes only read the
+projector's public view. The race and the awards in that view are derived from the *published* answers (a leg is published
+when its race screen opens, never while a question is still unrevealed) and carry no key, no verdict and no per-team
+answer — tested on the wire, and in the real-browser run under the production policy, which also loads the scene code,
+the canvas and the fonts without any relaxation of the policy (no `unsafe-eval`, no extra origin). See
+[RISKS_AND_TESTING.md](RISKS_AND_TESTING.md).
 
 ## 10. Residual risks (accepted for now)
 

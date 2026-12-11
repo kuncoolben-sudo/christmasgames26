@@ -5,7 +5,10 @@ import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { ConnectionBadge } from '../../components/ConnectionBadge';
 import { Icon } from '../../components/Icon';
 import { Notice } from '../../components/Notice';
+import { cx } from '../../lib/cx';
 import type { RealtimeSnapshot } from '../../lib/realtime';
+import { useBattle } from '../scene3d/boss/use-battle';
+import { sceneForPhase } from '../scene3d/scene-manager';
 import { SceneHost } from '../scene3d/SceneHost';
 import { t } from '../../i18n';
 import { bannerFor } from './banner';
@@ -33,6 +36,22 @@ export function DisplayScreen({ state, onUnpair }: DisplayScreenProps) {
   const [confirmingUnpair, setConfirmingUnpair] = useState(false);
   const view = state.view;
   const live = state.status === 'connected';
+  const { director, shownHp } = useBattle(view);
+  // Set when the 3D scene had to give way to the static picture; then the screen shows the teams itself.
+  const [sceneFailed, setSceneFailed] = useState(false);
+  const sceneId = view ? sceneForPhase(view.flow.phase) : null;
+  const question = view?.activeQuestion ?? null;
+  // A boss question is shown beside the arena; any other question takes the place of the 3D scene.
+  const splitWithArena = question !== null && sceneId === 'boss';
+  const questionOnly = question !== null && !splitWithArena;
+  // On the race screen the team name plates are part of the picture (level with each lane), and on the podium the ranking
+  // list is, so the strip is not repeated — unless the picture could not be drawn: the names and scores must stay on
+  // the projector whatever happens to the 3D.
+  const platesOnScene =
+    view !== null &&
+    question === null &&
+    !sceneFailed &&
+    (sceneId === 'race' || sceneId === 'podium');
 
   return (
     <div className="surface-night relative flex h-dvh flex-col gap-[1vw] overflow-hidden bg-night-900 p-[1.4vw] text-white">
@@ -62,12 +81,18 @@ export function DisplayScreen({ state, onUnpair }: DisplayScreenProps) {
         </Notice>
       ) : null}
 
-      <main className="relative min-h-0 flex-1">
-        {view?.activeQuestion ? (
-          <QuestionStage question={view.activeQuestion} />
-        ) : view ? (
-          <SceneHost phase={view.flow.phase} paused={view.flow.paused} />
-        ) : (
+      <main
+        className={cx(
+          'relative min-h-0 flex-1',
+          splitWithArena && 'grid grid-cols-[minmax(0,54fr)_minmax(0,46fr)] gap-[1vw]',
+        )}
+      >
+        {/* The scene keeps its place in this list, so the arena is not rebuilt when the question appears beside it. */}
+        {question ? <QuestionStage question={question} /> : null}
+        {view && !questionOnly ? (
+          <SceneHost view={view} battle={director} onFailedChange={setSceneFailed} />
+        ) : null}
+        {view ? null : (
           <div
             role="status"
             className="grid size-full place-items-center rounded-clay border-3 border-night-700 bg-night-800"
@@ -82,8 +107,10 @@ export function DisplayScreen({ state, onUnpair }: DisplayScreenProps) {
 
       {view ? (
         <footer className="flex flex-col gap-[0.8vw]">
-          {BOSS_PHASES.includes(view.flow.phase) ? <BossMeter boss={view.boss} /> : null}
-          <TeamStrip teams={view.teams} question={view.activeQuestion} />
+          {BOSS_PHASES.includes(view.flow.phase) ? (
+            <BossMeter boss={view.boss} shownHp={shownHp ?? view.boss.hp} />
+          ) : null}
+          {platesOnScene ? null : <TeamStrip teams={view.teams} question={view.activeQuestion} />}
         </footer>
       ) : null}
 

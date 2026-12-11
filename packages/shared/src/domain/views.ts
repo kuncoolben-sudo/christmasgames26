@@ -1,5 +1,12 @@
 import { z } from 'zod';
-import { ACTIVITY_IDS, ANSWER_SOURCES, OPTION_KEYS, TEAM_COUNT } from '../constants';
+import {
+  ACTIVITY_IDS,
+  ANSWER_SOURCES,
+  OPTION_KEYS,
+  RACE_LEG_COUNT,
+  RACE_TRACK_LENGTH,
+  TEAM_COUNT,
+} from '../constants';
 import { publicQuestionSchema } from '../content/schemas';
 import {
   NEXT_STEP_KEYS,
@@ -123,6 +130,53 @@ export const displayQuestionSchema = z.object({
 });
 export type DisplayQuestionView = z.infer<typeof displayQuestionSchema>;
 
+/** A position on the race track, in track units (0 = the start line, `RACE_TRACK_LENGTH` = the Grinch's lair). */
+const trackPosition = z.number().int().min(0).max(RACE_TRACK_LENGTH);
+
+/** Display: one team's place in the race. */
+export const raceStandingSchema = z.object({
+  teamId: z.string().min(1),
+  /**
+   * Where this team's reindeer starts the run that is on the screen: the end of the previous leg. Equal to `to` when
+   * no race screen is up, so a scene that always animates `from → to` simply stands still.
+   */
+  from: trackPosition,
+  /** Where the team stands: the end of the last published leg. */
+  to: trackPosition,
+  /** 1 = best. Follows the PUBLISHED points; teams on the same points share a rank (1, 1, 3 …). */
+  rank: z.number().int().min(1).max(TEAM_COUNT),
+});
+export type RaceStandingView = z.infer<typeof raceStandingSchema>;
+
+/** Display: the team(s) that answered the most questions correctly in one activity. */
+export const awardSchema = z.object({
+  activity: z.enum(ACTIVITY_IDS),
+  /** Everybody on the best score shares the award; in team-number order. */
+  teamIds: z.array(z.string().min(1)).min(1).max(TEAM_COUNT),
+  /**
+   * How many questions the winners answered right. (Not called `correct`: the display's view must never contain that
+   * word outside a revealed question — the server tests grep for it to catch a leaked answer key.)
+   */
+  rightAnswers: z.number().int().min(1),
+});
+export type AwardView = z.infer<typeof awardSchema>;
+
+/**
+ * Display: the race. Each team's position depends only on that team's own correct answers, and a leg of the race is
+ * PUBLISHED only when its race screen opens (after the activity), never while the questions are still being answered.
+ */
+export const raceViewSchema = z.object({
+  /** How many legs have been published: 0 before the first race screen, 3 from the boss result on. */
+  legs: z.number().int().min(0).max(RACE_LEG_COUNT),
+  /** The leg being run on the screen right now (1-based), or `null` when no race screen is up. */
+  runningLeg: z.number().int().min(1).max(RACE_LEG_COUNT).nullable(),
+  /** One entry per team, in team-number order. */
+  standings: z.array(raceStandingSchema).length(TEAM_COUNT),
+  /** One award for every published leg in which somebody answered correctly, in the order the activities are played. */
+  awards: z.array(awardSchema).max(RACE_LEG_COUNT),
+});
+export type RaceView = z.infer<typeof raceViewSchema>;
+
 const baseView = {
   sessionId: z.string().min(1),
   title: z.string(),
@@ -137,6 +191,8 @@ export const displayViewSchema = z.object({
   teams: z.array(scoredTeamSchema).length(TEAM_COUNT),
   /** Published boss HP (same rule). */
   boss: bossViewSchema,
+  /** The race: positions and ranks of the legs published so far. */
+  race: raceViewSchema,
   activeQuestion: displayQuestionSchema.nullable(),
 });
 export type DisplayView = z.infer<typeof displayViewSchema>;

@@ -1,7 +1,7 @@
 # Game Design Document — Christmas Reindeer Race: *Santa's Gift Rescue*
 
 > Living document. Rules marked **[Confirmed]** come from the project brief and are frozen. Everything else is the
-> current design proposal and can be refined by the project owner. Version: Phase 3 (2026-12-11) — quiz, scoring and reveal built.
+> current design proposal and can be refined by the project owner. Version: Phase 4 (2026-12-11) — 3D race, boss battle and podium built.
 
 ## 1. Overview
 
@@ -97,9 +97,20 @@ takes exactly 110 presses of that button for 10 + 10 + 5 questions ([State machi
 | Race progress | calculated **separately for each team** from its own correct answers; updated after each activity |
 | Ranking | by total points; ties share a rank (see open question Q3) |
 
-Race presentation proposal (Phase 4): the track is 100 units. After each activity a team advances
-`(its correct answers in that activity) × (100 ÷ 25 total questions) = 4 units per correct answer`, animated lane by lane.
-A team's race position therefore depends only on that team. Final podium ranks by points.
+**Race presentation (built in Phase 4).** The track is **100 units** long (`RACE_TRACK_LENGTH`). After each of the three
+activities (the *legs*) a team advances `(its right answers in that leg) × 4` units (`RACE_UNITS_PER_CORRECT` =
+100 ÷ 25 questions), so a team with every answer right reaches the Grinch's lair exactly at the end. A team's position
+depends **only on that team**. The server (`race-manager.ts`) computes the positions; a leg is *published* — and therefore
+visible — only when its race screen opens (`emoji_race`, `picture_race`, `boss_result`), exactly like points. The reindeer
+run from where they stood to where they are now, lane by lane, and the leader is still galloping when the others have
+stopped.
+
+* **Rank** is the competition ranking by published points: teams on equal points share a rank (1, 2, 2, 4 …), and a team
+  with 0 points never holds a medal. The first three ranks carry a gold, silver and bronze medal on the plate **with the
+  number on it**, never colour alone.
+* **Awards** (one line each, shown under the race of that leg and again on the podium): **Emoji Master**, **Picture Pro**
+  and **Boss Buster** go to the team(s) with the most right answers in that activity (ties share; nobody gets one for 0).
+* **Final podium** ranks by total points; ties share a step (default of open question Q3).
 
 **Visibility rule (built in Phase 3):** points, race and boss changes become visible **at the reveal step**, never at scan
 time, so the projector cannot leak whether a team's card was right while others are still answering.
@@ -172,14 +183,29 @@ verified: [PHASE2_REPORT.md](PHASE2_REPORT.md).
 
 ## 7. Screens
 
-_What each screen shows when the game is complete. As of Phase 3 the lesson flow, the card reader and both quizzes with scoring and
-reveal are built; the 3D race, the boss battle scene, the cinematics and the final art are not (Phases 4–5). What is built, and
-how it was checked: [PHASE1](PHASE1_REPORT.md), [PHASE2](PHASE2_REPORT.md) and [PHASE3](PHASE3_REPORT.md) reports._
+_What each screen shows when the game is complete. As of Phase 4 the lesson flow, the card reader, both quizzes with
+scoring and reveal, the 3D race, the boss battle and the podium are built; the opening/ending cinematics, the sound and the
+final art are not (Phase 5). What is built, and how it was checked: [PHASE1](PHASE1_REPORT.md), [PHASE2](PHASE2_REPORT.md),
+[PHASE3](PHASE3_REPORT.md) and [PHASE4](PHASE4_REPORT.md) reports._
 
 ### Main game screen (`/display`, projector)
 Full-screen 3D scene + HUD. Shows the scene for the current phase, a
 ten-team scoreboard (colour, emoji badge, name, score), the boss HP bar during Activity 3, a
 **pause overlay**, a small connection indicator, and an **Enable sound** gate (browsers block autoplay).
+
+**The 3D scenes (Phase 4).** The Scene Manager picks the scene from the phase:
+
+| Scene | Phases | What it shows |
+| --- | --- | --- |
+| **Race** | lobby, the activity intros, the two race screens, `boss_result` | ten lanes on a snowy hillside, one reindeer per team (team colour on its scarf and saddle, emoji badge), the Grinch's lair with the stolen presents at the finish. **Name plates** sit level with each lane (team name, points, medal for the top three). A caption says who is in front and the award of the leg; after the battle it says *"The Grinch is defeated!"* or *"The Grinch is worn out!"*. The Grinch gloats during the race and is beaten or slumped afterwards. |
+| **Boss** | `boss_intro`, `boss_question` | a snowy arena before the Grinch's cave: the ten reindeer in an arc facing him. At the reveal each right team throws a bauble in its colour (*"Hit! −10"*), the strength meter steps down blow by blow, and at 0 the Grinch topples (stars) — the rest of the round still scores. The question stands beside the arena (54 / 46 split). |
+| **Podium** | `podium`, `finished` | gold / silver / bronze steps with the best three teams (ties share a step), everybody else cheering beside it, confetti, a decorated tree and the ranking of all ten teams with the three awards. If nobody scored it says so instead of crowning anyone. |
+| Placeholder | `intro`, `ending` | the Phase 1 stack-check scene, until the cinematics of Phase 5 |
+
+The scenes only **draw the published view**; they never compute scores or positions. With `prefers-reduced-motion` the
+reindeer are shown where they finished, the battle is not played (the meter and the Grinch simply show the published
+state) and the confetti and snow stay still. **If the 3D scene cannot be shown** (no WebGL on the school PC, a crash) the
+static winter picture appears and the ten-team strip comes back, so names and scores are never lost.
 
 **While a question is on (Phase 3)** the question screen replaces the 3D scene, because a classroom reads the question,
 not the scenery. Large type (≥ 48 px equivalent), four tiles A–D with a coloured letter badge each:
@@ -221,16 +247,23 @@ list. The activity feed records every accepted answer, every reopen and every an
 
 ## 8. Visual style — "Full 3D cartoon"
 
-* **Rendering:** toon (cel) shading with a 3-band ramp, inverted-hull outlines, saturated festive palette, soft rim
-  light, gentle bloom; snow-globe feel (rounded, chunky, low-poly silhouettes).
+* **Rendering:** toon (cel) shading with a 4-band ramp, inverted-hull outlines (every model is drawn a second time, a
+  little fatter and inside out), saturated festive palette, soft lights; snow-globe feel (rounded, chunky, low-poly
+  silhouettes). *Bloom is not built* (a post-processing pass costs more than a school GPU can spare); glints are plain
+  emissive shapes.
 * **Palette:** night blue `#0B1D3A` backdrop, Christmas red `#C8102E`, pine green `#165B33`, gold `#F2B705`, snow `#F8FAFC`.
 * **Motion:** GSAP-driven squash-and-stretch on UI, easing with overshoot; every animation respects
   `prefers-reduced-motion`.
 * **Typography:** Fredoka (Latin headings) + Mali (Thai + Latin) self-hosted; Thai text is rendered as HTML over the
   canvas, never as 3D geometry.
 * **Performance budget (P4/P5):** 30 fps on integrated graphics; ≤ 150k triangles per frame; ≤ 25 MB total assets.
-* **Phase 1 reality check:** the only 3D content in Phase 1 is a *procedural stack-verification scene* (see
-  ARCHITECTURE §9). It is not the game's art.
+  Phase 4 measures it on every build: the scene's probe publishes `data-triangles` / `data-draw-calls` / `data-fps`
+  on the canvas, the end-to-end run asserts them, and below ≈ 22 fps the picture lowers its own resolution step by step
+  (`?quality=high` turns that off). Measured: ≈ 80k triangles and ≈ 195 draw calls in the arena, ≈ 85k and ≈ 190 on the
+  podium (see [PHASE4](PHASE4_REPORT.md)).
+* **Phase 4 reality check:** every character and prop in the 3D scenes — the reindeer, the Grinch, the arena, the
+  podium, the tree, the presents — is **procedural stand-in art built from primitives** (ARCHITECTURE §9). The Grinch is
+  an *original* "Grinch-inspired" design, not a film model. The modelled, rigged and animated assets are Phase 5.
 
 ## 9. Audio design
 
@@ -263,13 +296,13 @@ list. The activity feed records every accepted answer, every reopen and every an
 | --- | --- | --- |
 | Q1 | **Boss maths:** 100 HP ÷ 10 per hit = 10 correct answers kill the boss, possibly within question 1 (max 50 hits). Should the boss have more HP, should damage scale, or should the rules stay as they are? | rules unchanged; all 5 questions always played; "defeated" is shown in `boss_result` |
 | Q2 | Should each question have an optional countdown timer? | no timer; teacher closes answering |
-| Q3 | Tie-break on the podium (shared rank, or fewest wrong, or speed)? | shared rank |
+| Q3 | Tie-break on the podium (shared rank, or fewest wrong, or speed)? | shared rank (built: ties share a rank, a medal and a step) |
 | Q4 | What if the boss still has HP after question 5? | story outcome identical (Santa forgives); cinematic variant text differs |
 | Q5 | Dashboard language: English, Thai, or bilingual? | English UI; Thai planned |
 | Q6 | Real question content and picture assets — who authors/approves? (The 40 sample pictures are generated emoji/SVG drawings, not final art.) | sample content and generated sample pictures |
 | Q7 | Pronunciation voice: American, British, or Thai-teacher recordings? | the browser's own English voice (interim, Phase 3); recordings in P5 |
 | Q8 | Repository visibility (answer keys) — private repo or DB-held questions? | public repo, sample content only |
-| Q9 | Character design for the villain given IP considerations | original "Grinch-inspired" design |
+| Q9 | Character design for the villain given IP considerations | original "Grinch-inspired" design (a procedural stand-in in Phase 4; modelled art in Phase 5) |
 | Q10 | **Card reader clean-up (OpenCV.js) and the security policy:** the optional rescue stage needs `'unsafe-eval'` in the Content-Security-Policy, which the production site does not allow. Options: keep it off (default), allow it for the reader's worker file only, or replace the two OpenCV filters with plain TypeScript. Real-phone tests will show whether it is needed at all. | off in production; the Scanner Lab (no policy) shows what it would add |
 
 ## 13. Accessibility and inclusion

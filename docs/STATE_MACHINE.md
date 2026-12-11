@@ -44,15 +44,24 @@ stateDiagram-v2
 
 | Phase | Display shows | Content owner |
 | --- | --- | --- |
-| `lobby` | title, team roster, device status | P1 |
-| `intro` | **opening cinematic** — the Grinch defeats Santa and steals the presents | P5 |
-| `emoji_intro` / `picture_intro` / `boss_intro` | activity title card + rules (boss: the Grinch appears, HP bar 100) | P1 text / P4–P5 art |
-| `*_question` | the current question (see cycle below) | P3 |
-| `emoji_race` / `picture_race` | 3D race track: each team advances by *its own* correct answers | P4 |
-| `boss_result` | boss HP outcome + final race leg | P4 |
-| `ending` | **ending cinematic** — Santa forgives the Grinch, Christmas is restored | P5 |
-| `podium` | final ranking and awards | P4 |
-| `finished` | "The End" / thanks screen | P1 |
+The **3D scene** the projector draws for each phase is chosen by the Scene Manager (`scene-manager.ts`); the table's third
+column names it.
+
+| Phase | Display shows | 3D scene | Built in |
+| --- | --- | --- | --- |
+| `lobby` | title, the ten reindeer at the start line with their name plates, device status | race | P1 text, P4 scene |
+| `intro` | **opening cinematic** — the Grinch defeats Santa and steals the presents | placeholder (stack check) | P5 |
+| `emoji_intro` / `picture_intro` | activity title card + rules; the reindeer stand where the last leg left them | race | P4 |
+| `boss_intro` | the Grinch appears in the arena, HP bar 100 | boss | P4 |
+| `*_question` | the current question (see cycle below); for the boss the arena stays beside it | none (emoji, picture) / boss | P3, P4 |
+| `emoji_race` / `picture_race` | 3D race: each team runs by *its own* correct answers of the leg; captions say who leads and who won the award | race | P4 |
+| `boss_result` | the outcome of the battle (*defeated* / *worn out*) and the final race leg | race | P4 |
+| `ending` | **ending cinematic** — Santa forgives the Grinch, Christmas is restored | placeholder (stack check) | P5 |
+| `podium` | the best three on the steps, the ranking of all ten, the awards | podium | P4 |
+| `finished` | "The End" / thanks screen — the podium stays | podium | P1 text, P4 scene |
+
+While a question is on screen the question stage takes the scene's place — except in the boss battle, where the arena stays
+beside it. The scene is a function of the **phase only**; everything it draws comes from the published view.
 
 > **Open design question (flagged for the owner, see [GDD §12](GDD.md)):** with 100 HP and 10 damage per correct team
 > answer, the boss dies after **10 correct answers in total** — possible within a single question when all 10 teams
@@ -168,7 +177,8 @@ re-checks both **per team** — the list only tells the dashboard what to offer.
 | Rule | Where applied | Status |
 | --- | --- | --- |
 | Correct = +10 pts, incorrect/no answer = 0 | on submit; **shown** at `revealed` (the projector's scores are the published totals) | **built (P3)** |
-| Boss: each **correct** team answer = −10 HP, shared by all teams, clamped at 0 | `boss_question` answers; the HP bar on the projector moves at the reveal | accounting **built (P3)**; the 3D battle is P4 |
-| Race progress is computed **per team** from that team's own correct answers | after each activity — the per-team `correctCount` is already kept | animation **P4** |
+| Boss: each **correct** team answer = −10 HP, shared by all teams, clamped at 0 | `boss_question` answers; the HP bar on the projector moves at the reveal | accounting **built (P3)**; the 3D battle **built (P4)**: the projector steps the meter down blow by blow, but the number it ends on is the server's |
+| Race progress is computed **per team** from that team's own correct answers (4 units each, track of 100) | `race-manager.ts`; a leg is *published* when its race screen opens (`emoji_race`, `picture_race`, `boss_result`) | **built (P4)**: positions and ranks in the display view, the run is animated on the projector |
+| Rank = competition ranking by published points; awards = most right answers per activity | the same view (`race.standings`, `race.awards`) | **built (P4)** |
 | Exactly one active answer per team per question | machine guard (`DUPLICATE_ANSWER`) + DB partial unique index on active answers | **built (P3)** |
 | Server validates every answer | the key never leaves the server before `revealed` (except to the teacher) | **built (P3)** |

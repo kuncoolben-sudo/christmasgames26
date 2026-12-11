@@ -1,7 +1,7 @@
 import type { DisplayView } from '@reindeer/shared';
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   bossContent,
   displayQuestion,
@@ -15,12 +15,29 @@ import {
 import type { RealtimeSnapshot } from '../../lib/realtime';
 import { DisplayScreen } from './DisplayScreen';
 
-// The real scene needs WebGL; this file is about the HUD around it.
-vi.mock('../scene3d/SceneHost', () => ({
-  SceneHost: ({ phase, paused }: { phase: string; paused: boolean }) => (
-    <div data-testid="scene" data-phase={phase} data-paused={String(paused)} />
-  ),
-}));
+// The real scene needs WebGL; this file is about the HUD around it. The stand-in reports whether it "failed".
+const scene = vi.hoisted(() => ({ failed: false }));
+vi.mock('../scene3d/SceneHost', async () => {
+  const { useEffect } = await import('react');
+  return {
+    SceneHost: ({
+      view,
+      onFailedChange,
+    }: {
+      view: { flow: { phase: string; paused: boolean } };
+      onFailedChange?: (failed: boolean) => void;
+    }) => {
+      useEffect(() => onFailedChange?.(scene.failed), [onFailedChange]);
+      return (
+        <div
+          data-testid="scene"
+          data-phase={view.flow.phase}
+          data-paused={String(view.flow.paused)}
+        />
+      );
+    },
+  };
+});
 
 function renderScreen(
   options: { view?: DisplayView | null; state?: Partial<RealtimeSnapshot<DisplayView>> } = {},
@@ -55,7 +72,10 @@ describe('DisplayScreen', () => {
 
   it('shows all ten teams with names and scores, ordered by team number', () => {
     renderScreen({
-      view: displayView({ teams: [...scoredTeams([30, 0, 10, 0, 0, 0, 0, 0, 0, 20])].reverse() }),
+      view: displayView({
+        flow: flow({ phase: 'intro' }),
+        teams: [...scoredTeams([30, 0, 10, 0, 0, 0, 0, 0, 0, 20])].reverse(),
+      }),
     });
     const chips = screen.getAllByTestId('team-chip');
     expect(chips).toHaveLength(10);
@@ -175,7 +195,10 @@ describe('DisplayScreen', () => {
   });
 
   it('keeps the last view and says so when the connection is lost', () => {
-    renderScreen({ state: { status: 'reconnecting' } });
+    renderScreen({
+      view: displayView({ flow: flow({ phase: 'intro' }) }),
+      state: { status: 'reconnecting' },
+    });
     expect(screen.getByText('Connection lost — trying to reconnect…')).toBeInTheDocument();
     expect(screen.getAllByTestId('team-chip')).toHaveLength(10);
   });
@@ -192,5 +215,127 @@ describe('DisplayScreen', () => {
   it('offers the sound button the browser needs before it will play anything', () => {
     renderScreen();
     expect(screen.getByRole('button', { name: 'Enable sound' })).toBeInTheDocument();
+  });
+});
+
+describe('DisplayScreen with the 3D race, battle and podium', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    scene.failed = false;
+  });
+
+  it.each(['lobby', 'emoji_race', 'boss_result', 'podium', 'finished'] as const)(
+    'brings the team strip back on %s when the 3D scene could not be shown, so names and scores are never lost',
+    (phase) => {
+      scene.failed = true;
+      renderScreen({
+        view: displayView({ flow: flow({ phase }), teams: scoredTeams([30, 20, 10]) }),
+      });
+      expect(screen.getAllByTestId('team-chip')).toHaveLength(10);
+      expect(screen.getAllByTestId('team-chip')[0]).toHaveTextContent('30');
+    },
+  );
+
+  it.each(['lobby', 'emoji_intro', 'emoji_race', 'picture_race', 'boss_result'] as const)(
+    'leaves the team names to the race scene on %s, so they are not shown twice',
+    (phase) => {
+      renderScreen({ view: displayView({ flow: flow({ phase }) }) });
+      expect(screen.getByTestId('scene')).toBeInTheDocument();
+      expect(screen.queryByTestId('team-chip')).not.toBeInTheDocument();
+    },
+  );
+
+  it.each(['podium', 'finished'] as const)(
+    'leaves the teams to the ranking list of the podium scene on %s',
+    (phase) => {
+      renderScreen({ view: displayView({ flow: flow({ phase }) }) });
+      expect(screen.getByTestId('scene')).toHaveAttribute('data-phase', phase);
+      expect(screen.queryByTestId('team-chip')).not.toBeInTheDocument();
+    },
+  );
+
+  it.each(['intro', 'ending'] as const)('still shows the team strip on %s', (phase) => {
+    renderScreen({ view: displayView({ flow: flow({ phase }) }) });
+    expect(screen.getAllByTestId('team-chip')).toHaveLength(10);
+  });
+
+  it('shows the team strip under a question on the race screens too: it carries who has answered', () => {
+    renderScreen({
+      view: displayView({
+        flow: questionFlow('open'),
+        activeQuestion: displayQuestion({ answeredTeamNos: [1] }),
+      }),
+    });
+    expect(screen.getAllByTestId('team-chip')).toHaveLength(10);
+  });
+
+  it('puts a boss question beside the arena, not in place of it', () => {
+    renderScreen({
+      view: displayView({
+        flow: questionFlow('open', { phase: 'boss_question' }),
+        activeQuestion: displayQuestion({ content: bossContent() }),
+      }),
+    });
+    expect(screen.getByTestId('question-stage')).toBeInTheDocument();
+    expect(screen.getByTestId('scene')).toBeInTheDocument();
+    expect(screen.getByRole('main')).toHaveClass('grid');
+  });
+
+  it('does not split the screen for the question of the other activities', () => {
+    renderScreen({
+      view: displayView({ flow: questionFlow('open'), activeQuestion: displayQuestion() }),
+    });
+    expect(screen.getByRole('main')).not.toHaveClass('grid');
+  });
+
+  it('lets the strength meter drop when the baubles land, not at the moment of the reveal', () => {
+    vi.useFakeTimers();
+    const open = displayView({
+      flow: questionFlow('open', { phase: 'boss_question' }),
+      boss: { hp: 100, maxHp: 100 },
+      activeQuestion: displayQuestion({ content: bossContent(), answeredTeamNos: [1, 2] }),
+    });
+    const { rerender } = render(
+      <DisplayScreen state={snapshot<DisplayView>({ view: open })} onUnpair={vi.fn()} />,
+    );
+    const meter = () => screen.getByRole('meter', { name: "Grinch's strength" });
+    expect(meter()).toHaveAttribute('aria-valuenow', '100');
+
+    // The server has already counted the two hits (80 left) …
+    const revealed = displayView({
+      flow: questionFlow('revealed', { phase: 'boss_question' }),
+      boss: { hp: 80, maxHp: 100 },
+      activeQuestion: displayQuestion({
+        content: bossContent(),
+        reveal: revealOf('B', { 1: 'correct', 2: 'correct' }),
+      }),
+    });
+    rerender(
+      <DisplayScreen state={snapshot<DisplayView>({ view: revealed })} onUnpair={vi.fn()} />,
+    );
+    // … but the screen keeps showing the strength before the blows until they land.
+    expect(meter()).toHaveAttribute('aria-valuenow', '100');
+    act(() => {
+      vi.advanceTimersByTime(10_000);
+    });
+    expect(meter()).toHaveAttribute('aria-valuenow', '80');
+    expect(screen.getByText('80 / 100')).toBeInTheDocument();
+  });
+
+  it('shows the published strength at once when the screen opens in the middle of a round', () => {
+    renderScreen({
+      view: displayView({
+        flow: questionFlow('revealed', { phase: 'boss_question' }),
+        boss: { hp: 60, maxHp: 100 },
+        activeQuestion: displayQuestion({
+          content: bossContent(),
+          reveal: revealOf('B', { 1: 'correct', 2: 'correct' }),
+        }),
+      }),
+    });
+    expect(screen.getByRole('meter', { name: "Grinch's strength" })).toHaveAttribute(
+      'aria-valuenow',
+      '60',
+    );
   });
 });
