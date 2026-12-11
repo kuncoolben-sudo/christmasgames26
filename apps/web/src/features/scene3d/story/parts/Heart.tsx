@@ -25,8 +25,8 @@ export function Heart({ track }: { track: (time: number) => HeartState }) {
     (time: number) => {
       const state = track(time);
       if (root.current) applyPlacement(root.current, state.placement);
-      if (near.current) (near.current.material as SpriteMaterial).opacity = 0.9 * state.glow;
-      if (far.current) (far.current.material as SpriteMaterial).opacity = 0.45 * state.glow;
+      if (near.current) (near.current.material as SpriteMaterial).opacity = 0.6 * state.glow;
+      if (far.current) (far.current.material as SpriteMaterial).opacity = 0.3 * state.glow;
     },
     [track],
   );
@@ -34,8 +34,8 @@ export function Heart({ track }: { track: (time: number) => HeartState }) {
 
   return (
     <group ref={root}>
-      <Glow ref={far} color="#ff5c8a" size={4.6} position={[0, 0, -0.2]} opacity={0} />
-      <Glow ref={near} color="#ffb3c7" size={2.7} position={[0, 0, -0.1]} opacity={0} />
+      <Glow ref={far} color="#ff5c8a" size={3.4} position={[0, 0, -0.2]} opacity={0} />
+      <Glow ref={near} color="#ffb3c7" size={2} position={[0, 0, -0.1]} opacity={0} />
       <mesh geometry={geometry} material={kit.toon('#ff3b6b')} />
       <mesh geometry={geometry} material={kit.outline(0.05)} />
     </group>

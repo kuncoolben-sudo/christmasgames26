@@ -5,6 +5,7 @@ import {
   BURST_LIFE,
   burstEndsAt,
   burstSpark,
+  glitterSpark,
   newSpark,
   puffSpark,
   RISE_SECONDS,
@@ -110,6 +111,54 @@ describe('a puff of snow', () => {
     expect(mid.light).toBeGreaterThan(0);
     expect(Math.hypot(mid.x, mid.z)).toBeGreaterThan(0.2);
     expect(mid.y).toBeGreaterThan(0);
+  });
+});
+
+describe('glitter round a heart', () => {
+  const centre = [4, 3, 2] as const;
+  const window = { from: 2, to: 8 };
+  const at = (index: number, time: number, spread = 2) =>
+    glitterSpark(centre, spread, index, time, window, newSpark());
+
+  it('is nothing before its window and after it', () => {
+    for (let i = 0; i < 40; i += 1) {
+      expect(at(i, 1.9).light).toBe(0);
+      expect(at(i, 8.1).light).toBe(0);
+    }
+  });
+
+  it('twinkles near the heart while it lasts, a little of it dark at any moment, none of it far away', () => {
+    const sparks = Array.from({ length: 60 }, (_, i) => at(i, 5));
+    expect(sparks.filter((s) => s.light > 0.05).length).toBeGreaterThan(15);
+    for (const s of sparks) {
+      expect(Math.hypot(s.x - centre[0], s.z - centre[2])).toBeLessThan(2 * 1.3);
+      expect(Math.abs(s.y - centre[1])).toBeLessThan(2 * 1.3);
+    }
+  });
+
+  it('fades in and out at the ends of its window instead of snapping', () => {
+    const lit = (time: number) =>
+      Array.from({ length: 60 }, (_, i) => at(i, time).light).reduce((a, b) => a + b, 0);
+    expect(lit(2.05)).toBeLessThan(lit(5));
+    expect(lit(7.95)).toBeLessThan(lit(5));
+  });
+
+  it('widens with the spread it is given, and is the same every time', () => {
+    const near = Math.max(...Array.from({ length: 60 }, (_, i) => Math.abs(at(i, 5, 1).x - 4)));
+    const wide = Math.max(...Array.from({ length: 60 }, (_, i) => Math.abs(at(i, 5, 3).x - 4)));
+    expect(wide).toBeGreaterThan(near * 2);
+    expect(at(7, 5.3)).toEqual(at(7, 5.3));
+  });
+
+  it('never makes a number that is not finite', () => {
+    for (const time of [-1, 0, 2, 2.2, 5, 7.9, 8, 99]) {
+      for (let i = 0; i < 60; i += 1) {
+        const s = at(i, time);
+        expect([s.x, s.y, s.z, s.light].every(Number.isFinite)).toBe(true);
+        expect(s.light).toBeGreaterThanOrEqual(0);
+        expect(s.light).toBeLessThanOrEqual(1);
+      }
+    }
   });
 });
 

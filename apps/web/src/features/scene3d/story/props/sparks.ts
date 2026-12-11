@@ -28,7 +28,7 @@ export interface Burst {
 }
 
 export const RISE_SECONDS = 0.65;
-export const SPARKS_PER_BURST = 44;
+export const SPARKS_PER_BURST = 64;
 export const BURST_LIFE = 1.9;
 /** The rocket plus the sparks of its burst. */
 export const BURST_POINTS = SPARKS_PER_BURST;
@@ -51,7 +51,7 @@ function throwsOf(seed: number): Float32Array {
       table[i * 4] = ring * Math.cos(angle);
       table[i * 4 + 1] = z;
       table[i * 4 + 2] = ring * Math.sin(angle);
-      table[i * 4 + 3] = 3.4 + random() * 3.2;
+      table[i * 4 + 3] = 7 + random() * 5.5;
     }
     directions.set(seed, table);
   }
@@ -133,5 +133,39 @@ export function puffSpark(
   out.z = origin[2] + Math.sin(angle) * speed * travelled * 0.7;
   out.y = origin[1] + 0.2 + random() * 1.4 * Math.sin(Math.min(1, age / 0.9) * Math.PI);
   out.light = (1 - age / 1.6) ** 1.2;
+  return out;
+}
+
+/**
+ * Glitter that drifts up and out of a point, for as long as `window` lasts: the twinkle round a swelling heart. Every spark
+ * lives a second or two, fading in and out, and starts over somewhere else round the point; `spread` is how far it may stray
+ * (the heart grows, so the glitter widens with it).
+ */
+export function glitterSpark(
+  centre: Vec3,
+  spread: number,
+  index: number,
+  time: number,
+  window: { from: number; to: number },
+  out: SparkState,
+): SparkState {
+  out.light = 0;
+  if (time < window.from || time > window.to) return out;
+  const random = seeded(6100 + index);
+  const life = 1.2 + random() * 1.1;
+  const cycle = (time - window.from + random() * life) / life;
+  const round = Math.floor(cycle);
+  const u = cycle - round;
+  // Each trip round the cycle starts somewhere else: the seed changes with the lap.
+  const lap = seeded(6100 + index * 31 + round * 7);
+  const angle = lap() * Math.PI * 2;
+  const radius = spread * (0.3 + 0.7 * lap()) * (0.55 + 0.6 * u);
+  out.x = centre[0] + Math.cos(angle) * radius;
+  out.y = centre[1] + (lap() - 0.4) * spread * 0.8 + u * spread * 0.45;
+  out.z = centre[2] + Math.sin(angle) * radius * 0.5;
+  const twinkle = 0.7 + 0.3 * Math.sin(time * 11 + index * 1.9);
+  // In and out at the ends of its window too, so the glitter does not start or stop with a snap.
+  const edge = Math.min(1, (time - window.from) / 0.4, (window.to - time) / 0.6);
+  out.light = Math.max(0, Math.min(1, u * 6) * (1 - u) * twinkle * edge);
   return out;
 }

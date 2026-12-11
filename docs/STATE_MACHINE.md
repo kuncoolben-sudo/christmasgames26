@@ -50,13 +50,13 @@ column names it.
 | Phase | Display shows | 3D scene | Built in |
 | --- | --- | --- | --- |
 | `lobby` | title, the ten reindeer at the start line with their name plates, device status | race | P1 text, P4 scene |
-| `intro` | **opening cinematic** — the Grinch defeats Santa and steals the presents | placeholder (stack check) | P5 |
+| `intro` | **opening film** (61 s) — the Grinch defeats Santa and steals the presents; the teacher can leave it with *Next step* | intro (film) | P5 |
 | `emoji_intro` / `picture_intro` | activity title card + rules; the reindeer stand where the last leg left them | race | P4 |
 | `boss_intro` | the Grinch appears in the arena, HP bar 100 | boss | P4 |
 | `*_question` | the current question (see cycle below); for the boss the arena stays beside it | none (emoji, picture) / boss | P3, P4 |
 | `emoji_race` / `picture_race` | 3D race: each team runs by *its own* correct answers of the leg; captions say who leads and who won the award | race | P4 |
 | `boss_result` | the outcome of the battle (*defeated* / *worn out*) and the final race leg | race | P4 |
-| `ending` | **ending cinematic** — Santa forgives the Grinch, Christmas is restored | placeholder (stack check) | P5 |
+| `ending` | **ending film** (67 s) — Santa forgives the Grinch, Christmas is restored (*beaten* or *worn out* wording from the boss HP) | ending (film) | P5 |
 | `podium` | the best three on the steps, the ranking of all ten, the awards | podium | P4 |
 | `finished` | "The End" / thanks screen — the podium stays | podium | P1 text, P4 scene |
 

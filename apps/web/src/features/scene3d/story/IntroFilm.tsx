@@ -1,7 +1,7 @@
 import type { PublicTeamView } from '@reindeer/shared';
 import { t } from '../../../i18n';
 import type { StoryDirector } from '../../cinematics/director';
-import { INTRO_SCRIPT } from '../../cinematics/scripts';
+import { INTRO_SCRIPT, type EndingVariant } from '../../cinematics/scripts';
 import { INTRO } from './choreography/intro';
 import { IntroStage } from './IntroStage';
 import { StoryStage } from './stage/StoryStage';
@@ -9,6 +9,8 @@ import { StoryStage } from './stage/StoryStage';
 export interface FilmProps {
   /** The ten teams, in team order: their reindeer are the ones in the film. */
   teams: readonly Pick<PublicTeamView, 'id' | 'color' | 'emoji'>[];
+  /** Which telling of the ending to draw (the opening ignores it). */
+  variant?: EndingVariant;
   /** The film's clock (`null` before it begins). */
   director: StoryDirector | null;
   paused: boolean;

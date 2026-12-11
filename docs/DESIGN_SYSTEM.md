@@ -148,11 +148,13 @@ Thai copy (not yet exercised): no letter-spacing, line-height ≥ 1.3, allow 30 
 
 ## 9. Known limitations
 
-* The 3D scenes are **procedural stand-in art** (reindeer, Grinch, arena, lair, podium, tree, presents — all built in code
-  from primitives) and the opening/ending still show the Phase 1 **stack-check scene**. Phase 5 replaces them with the
-  modelled, rigged assets and the cinematics (see `docs/ARCHITECTURE.md` §9). There is no bloom and no real shadow.
+* The 3D scenes are **procedural stand-in art** (reindeer, Santa, Grinch, sleigh, village, arena, lair, podium, tree,
+  presents — all built in code from primitives), including the two films of Phase 5. Nobody has modelled, rigged or
+  textured them (see `docs/ARCHITECTURE.md` §9). There is no bloom and no real shadow.
+* The films' caption plate (`StoryCaptions`) carries English and Thai at the bottom of the picture; every film caption has both
+  languages, and the sound the films make is always paired with the words.
 * No dark theme for the teacher tools (the classroom is bright; the projector already uses the dark surfaces).
 * The 40 pictures of the picture quiz are **generated samples** (emoji font + a few SVGs), not designed art
-  (`docs/ARCHITECTURE.md` §9); and pronunciation uses the browser's voice until recorded clips exist (Phase 5).
+  (`docs/ARCHITECTURE.md` §9); and pronunciation uses the browser's voice until somebody records the words.
 * The Teams table of the dashboard scrolls sideways on a phone-sized window (the question panel does not); a Phase 1 layout.
 * Only English copy exists; the Thai catalogue is structure-ready, not translated.

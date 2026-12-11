@@ -27,8 +27,8 @@ export function endingScript(variant: EndingVariant): CinematicScript<EndingShot
         id: 'beaten',
         summary:
           variant === 'beaten'
-            ? 'The Grinch lies in the snow, beaten; the reindeer stand around him'
-            : 'The Grinch sits in the snow, worn out; the reindeer stand around him',
+            ? 'The Grinch lies in the snow, beaten, with stars circling his head; the ten reindeer ring him'
+            : 'The Grinch stands hunched in the snow, worn out; the ten reindeer ring him',
         seconds: 8,
         still: 4,
         captions: [
@@ -53,9 +53,9 @@ export function endingScript(variant: EndingVariant): CinematicScript<EndingShot
       },
       {
         id: 'santa-walks',
-        summary: 'Santa walks across the snow towards the Grinch',
+        summary: 'Santa walks across the snow towards the Grinch, carrying a present',
         seconds: 8,
-        still: 4,
+        still: 6.2,
         captions: [
           {
             at: 0.3,
@@ -111,7 +111,8 @@ export function endingScript(variant: EndingVariant): CinematicScript<EndingShot
       },
       {
         id: 'giving-back',
-        summary: 'The Grinch carries the sack back and the presents fly home to the sleigh',
+        summary:
+          'The Grinch empties his sack: the presents fly back into the sleigh, and he says sorry',
         seconds: 9,
         still: 4.5,
         captions: [
@@ -123,7 +124,11 @@ export function endingScript(variant: EndingVariant): CinematicScript<EndingShot
             },
           },
         ],
-        sounds: [{ at: 0.8, action: { kind: 'cue', id: 'sfx-sack', rate: 1.1 } }],
+        // Four rounds of three presents: each cue's three thumps are three presents landing in the sleigh.
+        sounds: [1.2, 2.8, 4.4, 6].map((at) => ({
+          at,
+          action: { kind: 'cue' as const, id: 'sfx-sack' as const },
+        })),
       },
       {
         id: 'lights',
@@ -142,7 +147,10 @@ export function endingScript(variant: EndingVariant): CinematicScript<EndingShot
         ],
         sounds: [
           { at: 0, action: { kind: 'stop', id: 'amb-wind', fadeMs: 1500 } },
+          // The windows come on in three waves, left to right, each with a run of bells a little higher than the last.
           { at: 0.5, action: { kind: 'cue', id: 'sfx-lights' } },
+          { at: 1.5, action: { kind: 'cue', id: 'sfx-lights', rate: 1.06 } },
+          { at: 2.5, action: { kind: 'cue', id: 'sfx-lights', rate: 1.12 } },
           { at: 2, action: { kind: 'music', id: 'music-victory', fadeMs: 1500 } },
           { at: 3, action: { kind: 'cue', id: 'sfx-firework' } },
           { at: 4.6, action: { kind: 'cue', id: 'sfx-firework', rate: 1.12 } },
@@ -154,7 +162,7 @@ export function endingScript(variant: EndingVariant): CinematicScript<EndingShot
       {
         id: 'merry-christmas',
         summary:
-          'Santa, the Grinch and the ten reindeer together before the village tree, confetti falling',
+          'Santa, the Grinch and the ten reindeer in a row before the village tree, confetti falling',
         seconds: 12,
         still: 6,
         captions: [

@@ -46,9 +46,9 @@ After each activity teams advance by their correct answers. The ending: Santa fo
 | --- | --- | --- |
 | 1 | architecture, frontend + backend foundation, DB connection, teacher auth, realtime | **done — see `docs/PHASE1_REPORT.md`** |
 | 2 | QR card system and A/B/C/D orientation detection (real phones) | **built and tested; real-iPhone acceptance by the owner is pending — see `docs/PHASE2_REPORT.md`, `docs/CARDS.md` §8** |
-| 3 | both quiz systems and scoring | **built and tested — see `docs/PHASE3_REPORT.md`; the picture-quiz images are generated samples and the pronunciation is the browser's voice until Phase 5** |
+| 3 | both quiz systems and scoring | **built and tested — see `docs/PHASE3_REPORT.md`; the picture-quiz images are generated samples and the pronunciation is the browser's voice** |
 | 4 | 3D race and shared boss battle | **built and tested — see `docs/PHASE4_REPORT.md`; the models are procedural stand-ins and the frame rate is not yet measured on a real classroom PC** |
-| 5 | 3D assets, animation, sound, opening and ending cinematics | not started |
+| 5 | 3D assets, animation, sound, opening and ending cinematics | **built and tested — see `docs/PHASE5_REPORT.md`; the models are still code-built stand-ins, the sound is synthesized and has never been listened to, and the pronunciation is still the browser's voice** |
 | 6 | integration testing and cloud deployment | not started |
 
 Do not start the next phase until the previous one is tested and documented, and the owner has asked for it.
@@ -66,6 +66,8 @@ npm run db:migrate     # apply supabase/migrations to DATABASE_URL
 npm run cards:build    # regenerate print/cards (PDF) from content/teams.json (needs Chromium)
 npm run cards:verify   # read the real print PDFs back like a camera (needs poppler-utils)
 npm run images:samples # redraw the 40 sample picture-quiz images in apps/web/public (needs Chromium)
+npm run audio:build    # re-render the 30 sound cues into apps/web/public/audio (needs ffmpeg with libvorbis + libmp3lame)
+npm run audio:verify   # read the committed audio files back and check format, length, loudness and loop seams (needs ffmpeg)
 npm run build:lab -w @reindeer/web   # stand-alone Scanner Lab → apps/web/dist-lab
 ```
 

@@ -66,7 +66,7 @@ export function Aurora({ intensity }: { intensity: (time: number) => number }) {
         if (!mesh || !geometry) return;
         mesh.visible = level > 0.01;
         if (!mesh.visible) return;
-        (mesh.material as MeshBasicMaterial).opacity = 0.75 * level;
+        (mesh.material as MeshBasicMaterial).opacity = 0.55 * level;
         const position = geometry.getAttribute('position') as BufferAttribute;
         const color = geometry.getAttribute('color') as BufferAttribute;
         for (let row = 0; row < ROWS; row += 1) {

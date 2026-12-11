@@ -79,6 +79,8 @@ export default function StoryPreviewPage({ manager = audioManager }: StoryPrevie
 
   const Film = FILMS[script.id];
   const paused = snapshot.paused || !snapshot.started;
+  // A film that has played to its end offers to play again.
+  const offerPlay = paused || snapshot.finished;
   const picture = (
     <div
       data-testid="story-picture"
@@ -98,6 +100,7 @@ export default function StoryPreviewPage({ manager = audioManager }: StoryPrevie
           <Suspense fallback={<SceneFallback quiet />}>
             <Film
               teams={PREVIEW_TEAMS}
+              variant={film === 'ending-worn-out' ? 'worn-out' : 'beaten'}
               director={director}
               paused={paused}
               reducedMotion={stills}
@@ -133,14 +136,15 @@ export default function StoryPreviewPage({ manager = audioManager }: StoryPrevie
           <Button
             variant="primary"
             size="lg"
-            icon={paused ? 'play' : 'pause'}
+            icon={offerPlay ? 'play' : 'pause'}
             onClick={() => {
               if (!director) return;
+              // A finished film starts over; any other film switches between playing and paused.
               if (snapshot.finished) director.seek(0);
-              director.setPaused(!paused || snapshot.finished ? false : true);
+              director.setPaused(snapshot.finished ? false : !paused);
             }}
           >
-            {paused ? t('story.page.play') : t('story.page.pause')}
+            {offerPlay ? t('story.page.play') : t('story.page.pause')}
           </Button>
           <Button
             variant="secondary"

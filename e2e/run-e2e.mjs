@@ -151,6 +151,8 @@ const DOC_SHOTS = [
   '19-display-boss-battle',
   '20-display-boss-result',
   '21-display-podium',
+  '22-display-opening-film',
+  '23-display-ending-film',
 ];
 
 // ---- small helpers ------------------------------------------------------------------------------------------------
@@ -558,6 +560,25 @@ async function main() {
       { viewport: { width: PROJECTOR_SIZE.width, height: PROJECTOR_SIZE.height } },
       projectorBrowser,
     );
+    // How many draw calls the projector's 3D scene has made so far: a step can tell a scene that draws from one that rests.
+    await display.addInitScript(() => {
+      window.__drawCalls = 0;
+      for (const prototype of [WebGLRenderingContext.prototype, WebGL2RenderingContext.prototype]) {
+        for (const name of [
+          'drawElements',
+          'drawElementsInstanced',
+          'drawArrays',
+          'drawArraysInstanced',
+        ]) {
+          const original = Object.getOwnPropertyDescriptor(prototype, name)?.value;
+          if (typeof original !== 'function') continue;
+          prototype[name] = function (...args) {
+            window.__drawCalls += 1;
+            return original.apply(this, args);
+          };
+        }
+      }
+    });
     const phone = await open('scanner', {
       viewport: { width: 390, height: 844 },
       deviceScaleFactor: 2,
@@ -597,6 +618,79 @@ async function main() {
     let scannerLink = '';
     let scannerCode = '';
     const trace = [];
+
+    /** A decoded screenshot, summarised: how many different colours it has, and how much of it the commonest one fills. */
+    let analyser;
+    const pictureStats = async (png) => {
+      analyser ??= await (await browser.newContext()).newPage();
+      return analyser.evaluate(async (base64) => {
+        const image = new Image();
+        image.src = `data:image/png;base64,${base64}`;
+        await image.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = image.naturalWidth;
+        canvas.height = image.naturalHeight;
+        const context = canvas.getContext('2d');
+        context.drawImage(image, 0, 0);
+        const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+        const bins = new Map();
+        let sampled = 0;
+        for (let i = 0; i < data.length; i += 16) {
+          const bin = ((data[i] >> 4) << 8) | ((data[i + 1] >> 4) << 4) | (data[i + 2] >> 4);
+          bins.set(bin, (bins.get(bin) ?? 0) + 1);
+          sampled += 1;
+        }
+        return { colours: bins.size, topShare: Math.max(...bins.values()) / sampled };
+      }, png.toString('base64'));
+    };
+
+    /** The canvas on `page` draws: it is not blank and the scene's own probe reports figures inside the budget. */
+    const measureCanvas = async (page, what) => {
+      const canvas = page.locator('canvas[data-triangles]').first();
+      // The probe writes its figures once a measuring window (two seconds of frames) is over.
+      const figures = await eventually(
+        `the 3D probe to report (${what})`,
+        async () => {
+          if ((await canvas.count()) === 0) return null;
+          const read = async (name) => Number(await canvas.getAttribute(`data-${name}`));
+          const triangles = await read('triangles');
+          return triangles > 0
+            ? { triangles, drawCalls: await read('draw-calls'), fps: await read('fps') }
+            : null;
+        },
+        { timeoutMs: 30_000 },
+      );
+      assert(
+        figures.triangles >= 2000 && figures.triangles <= MAX_TRIANGLES,
+        `${what}: ${figures.triangles} triangles is not inside 2 000 … ${MAX_TRIANGLES}`,
+      );
+      assert(
+        figures.drawCalls >= 5 && figures.drawCalls <= MAX_DRAW_CALLS,
+        `${what}: ${figures.drawCalls} draw calls is not inside 5 … ${MAX_DRAW_CALLS}`,
+      );
+      const picture = await pictureStats(await canvas.screenshot());
+      assert(
+        picture.colours >= 40 && picture.topShare < 0.8,
+        `${what}: the canvas looks blank (${JSON.stringify(picture)})`,
+      );
+      log(
+        `      ${what}: ${figures.triangles} triangles, ${figures.drawCalls} draw calls, ${figures.fps} fps, ` +
+          `${picture.colours} colours`,
+      );
+      return figures;
+    };
+
+    /**
+     * The projector's 3D scene `sceneId` is up and draws (see `measureCanvas`). Without WebGL (a run that did not insist
+     * on it) there is nothing to measure.
+     */
+    const checkScene = async (sceneId, what) => {
+      if (sceneMode !== 'webgl') return null;
+      await display
+        .locator(`[data-scene="webgl"][data-scene-id="${sceneId}"]`)
+        .waitFor({ timeout: 30_000 });
+      return measureCanvas(display, what);
+    };
 
     log('\nRunning the scenario:');
 
@@ -729,6 +823,51 @@ async function main() {
       },
     );
 
+    // ---- sound, then the opening film ----------------------------------------------------------------------------------
+    //
+    // The sound control's wrapper says what the sound engine is doing (`data-sound`, `data-music`, `data-sound-errors`) and
+    // the captions region says where the film is (`data-shot`, `data-caption`). Both are what a person hears and reads, said
+    // in attributes, so the run can check the soundtrack and the films of the production build without a speaker or a person.
+
+    const soundHook = display.locator('[data-sound]');
+    const soundState = (name) => soundHook.getAttribute(`data-${name}`);
+    const captions = display.getByTestId('story-captions');
+    const filmShot = async () => (await captions.getAttribute('data-shot')) ?? '';
+    const captionText = async (lang) =>
+      (await captions.locator(`[lang="${lang}"]`).allInnerTexts()).join(' ');
+    /** The music the projector plays now is `music` (the soundtrack follows the game, so it changes with the phase). */
+    const hearsMusic = (music) =>
+      eventually(`the music "${music}"`, async () => (await soundState('music')) === music);
+    /** A film has the whole stage: no strip of ten teams under it, unless the 3D could not be drawn and the strip stays. */
+    const checkFilmStage = async (what) => {
+      const chips = await display.getByTestId('team-chip').count();
+      const plates = await display.getByTestId('race-plate').count();
+      if (sceneMode === 'webgl') {
+        assert(
+          chips === 0 && plates === 0,
+          `${what}: the film has the whole stage (${chips} team chips, ${plates} plates)`,
+        );
+      } else {
+        assert(chips === 10, `${what}: without 3D the strip of ten teams stays (${chips})`);
+      }
+    };
+
+    await step(
+      'projector: one click switches the sound on, and the lobby music starts',
+      async () => {
+        assert(
+          (await soundState('sound')) === 'off',
+          'the browser keeps the page silent until somebody clicks',
+        );
+        await display.getByRole('button', { name: 'Enable sound' }).click();
+        await eventually(
+          'the sound engine to switch on',
+          async () => (await soundState('sound')) === 'on',
+        );
+        await hearsMusic('music-lobby');
+      },
+    );
+
     await step('scanner phone: opens the QR link, pairs and waits in the lobby', async () => {
       await phone.goto(scannerLink);
       assert(
@@ -759,10 +898,27 @@ async function main() {
     };
 
     // A classroom projector is another computer. Here it shares a small machine with the phone, and its software-drawn
-    // 3D scene would take the processor from the camera pipeline, so it idles at a small size for the next two steps
-    // (the scene redraws itself at whatever size its window has, and it must survive the change — it does not matter
-    // that nobody could read it) and gets its full size back for the step that needs the projector again.
-    await display.setViewportSize({ width: 480, height: 270 });
+    // 3D scene would take the processor from the camera pipeline, so it idles in a tiny window for the next two steps
+    // and gets its full size back for the step that needs the projector again. The window is smaller than the screen
+    // can be read in: with the sound buttons on (an earlier step switched them on) the header alone is taller than it,
+    // so the 3D scene has no room at all. A scene with no room must not be drawn — it used to be, unseen and with nothing
+    // to hold it back, until the software graphics driver was minutes behind and the page froze when the window grew.
+    await display.setViewportSize({ width: 480, height: 120 });
+    /** How many draw calls the projector's 3D scene has made; the number only moves while the scene draws. */
+    const drawCallsOf = () => display.evaluate(() => window.__drawCalls ?? 0);
+    /** Whether the projector's scene is drawing: another look a moment later finds more draw calls than the first. */
+    const drawing = async () => {
+      const before = await drawCallsOf();
+      await sleep(700);
+      return (await drawCallsOf()) > before;
+    };
+    await step('projector: a window with no room for the 3D scene stops drawing it', async () => {
+      if (sceneMode !== 'webgl') return; // no WebGL here, nothing to stop
+      await eventually(
+        'the 3D scene to stop drawing in a window with no room for it',
+        async () => !(await drawing()),
+      );
+    });
 
     await step(
       'scanner phone: the camera reads a printed card turned to C and then to A, and the game knows the card',
@@ -851,8 +1007,16 @@ async function main() {
       },
     );
 
+    await step(
+      'projector: the window gets its size back, and the 3D scene draws again',
+      async () => {
+        await display.setViewportSize(PROJECTOR_SIZE);
+        if (sceneMode !== 'webgl') return;
+        await eventually('the 3D scene to draw again in a window with room for it', drawing);
+      },
+    );
+
     await step('teacher renames a team and the projector shows the new name at once', async () => {
-      await display.setViewportSize(PROJECTOR_SIZE);
       await teacher
         .getByRole('button', { name: /^Rename: / })
         .first()
@@ -868,6 +1032,38 @@ async function main() {
     });
 
     await step(
+      'projector: the opening film — its 3D picture, its words in two languages, its music',
+      async () => {
+        trace.push(await where());
+        assert((await nextLabel()).includes('Start the game'), 'the lobby leads into the story');
+        await advance(); // → the opening film
+        await display
+          .getByTestId('phase-headline')
+          .filter({ hasText: 'The Grinch stole Christmas!' })
+          .waitFor({ timeout: WAIT_MS });
+        // The film begins once its 3D picture is up (a slow runner needs a while to draw the first frame).
+        const first = await eventually(
+          'the opening film to begin',
+          async () => filmShot() || null,
+          {
+            timeoutMs: 45_000,
+          },
+        );
+        assert(first === 'village', `the opening begins in the village (it began with "${first}")`);
+        const words = await eventually('the first caption, in English and in Thai', async () => {
+          const english = await captionText('en');
+          const thai = await captionText('th');
+          return english.length > 3 && /[\u0E00-\u0E7F]/.test(thai) ? { english, thai } : null;
+        });
+        log(`      first caption: ${words.english} / ${words.thai}`);
+        await checkFilmStage('the opening');
+        await checkScene('intro', 'the opening film');
+        await hearsMusic('music-lobby');
+        await shot(display, '22-display-opening-film');
+      },
+    );
+
+    await step(
       'teacher steps through the story until answers open; the phone follows',
       async () => {
         trace.push(await where());
@@ -876,6 +1072,7 @@ async function main() {
         }
         assert((await nextLabel()).includes('Close answers'), 'the game reached an open question');
         await eventually('the phone to report "open"', async () => (await phoneState()) === 'open');
+        await hearsMusic('music-quiz');
         await display.waitForTimeout(1000); // the banner springs in with GSAP; capture the settled state
         await shot(display, '09-display-question-open');
         await shot(phone, '10-scanner-answers-open');
@@ -1294,74 +1491,6 @@ async function main() {
       }),
     };
 
-    /** A decoded screenshot, summarised: how many different colours it has, and how much of it the commonest one fills. */
-    let analyser;
-    const pictureStats = async (png) => {
-      analyser ??= await (await browser.newContext()).newPage();
-      return analyser.evaluate(async (base64) => {
-        const image = new Image();
-        image.src = `data:image/png;base64,${base64}`;
-        await image.decode();
-        const canvas = document.createElement('canvas');
-        canvas.width = image.naturalWidth;
-        canvas.height = image.naturalHeight;
-        const context = canvas.getContext('2d');
-        context.drawImage(image, 0, 0);
-        const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
-        const bins = new Map();
-        let sampled = 0;
-        for (let i = 0; i < data.length; i += 16) {
-          const bin = ((data[i] >> 4) << 8) | ((data[i + 1] >> 4) << 4) | (data[i + 2] >> 4);
-          bins.set(bin, (bins.get(bin) ?? 0) + 1);
-          sampled += 1;
-        }
-        return { colours: bins.size, topShare: Math.max(...bins.values()) / sampled };
-      }, png.toString('base64'));
-    };
-
-    /**
-     * The projector's 3D scene `sceneId` is up and draws: its canvas is not blank and the scene's own probe reports
-     * figures inside the budget. Without WebGL (a run that did not insist on it) there is nothing to measure.
-     */
-    const checkScene = async (sceneId, what) => {
-      if (sceneMode !== 'webgl') return null;
-      await display
-        .locator(`[data-scene="webgl"][data-scene-id="${sceneId}"]`)
-        .waitFor({ timeout: 30_000 });
-      const canvas = display.locator('canvas[data-triangles]').first();
-      // The probe writes its figures once a measuring window (two seconds of frames) is over.
-      const figures = await eventually(
-        `the 3D probe to report (${what})`,
-        async () => {
-          if ((await canvas.count()) === 0) return null;
-          const read = async (name) => Number(await canvas.getAttribute(`data-${name}`));
-          const triangles = await read('triangles');
-          return triangles > 0
-            ? { triangles, drawCalls: await read('draw-calls'), fps: await read('fps') }
-            : null;
-        },
-        { timeoutMs: 30_000 },
-      );
-      assert(
-        figures.triangles >= 2000 && figures.triangles <= MAX_TRIANGLES,
-        `${what}: ${figures.triangles} triangles is not inside 2 000 … ${MAX_TRIANGLES}`,
-      );
-      assert(
-        figures.drawCalls >= 5 && figures.drawCalls <= MAX_DRAW_CALLS,
-        `${what}: ${figures.drawCalls} draw calls is not inside 5 … ${MAX_DRAW_CALLS}`,
-      );
-      const picture = await pictureStats(await canvas.screenshot());
-      assert(
-        picture.colours >= 40 && picture.topShare < 0.8,
-        `${what}: the canvas looks blank (${JSON.stringify(picture)})`,
-      );
-      log(
-        `      ${what}: ${figures.triangles} triangles, ${figures.drawCalls} draw calls, ${figures.fps} fps, ` +
-          `${picture.colours} colours`,
-      );
-      return figures;
-    };
-
     /** The teacher types in one team's answer for the open question; the panel must then call it `verdict`. */
     const typeAnswer = async (teamNo, letter, verdict) => {
       await teacher
@@ -1437,6 +1566,7 @@ async function main() {
           .getByTestId('phase-headline')
           .filter({ hasText: 'The reindeer race!' })
           .waitFor({ timeout: WAIT_MS });
+        await hearsMusic('music-race');
         if (sceneMode === 'webgl') {
           // The scene is the race: its plates carry the names, scores and medals, its captions say who is in front.
           await saysOnPlate('Red Rockets', 'Red Rockets, 100 points, First place');
@@ -1516,6 +1646,7 @@ async function main() {
           .getByTestId('phase-headline')
           .filter({ hasText: 'Battle of Christmas' })
           .waitFor({ timeout: WAIT_MS });
+        await hearsMusic('music-boss');
         await checkScene('boss', 'the arena');
         await display.waitForTimeout(1200);
         await shot(display, '18-display-boss-intro');
@@ -1567,6 +1698,7 @@ async function main() {
           .getByTestId('phase-headline')
           .filter({ hasText: 'The battle is over' })
           .waitFor({ timeout: WAIT_MS });
+        await hearsMusic('music-race');
         if (sceneMode === 'webgl') {
           await display
             .getByTestId('race-outcome')
@@ -1594,14 +1726,48 @@ async function main() {
     );
 
     await step(
-      'projector: the podium — the best three on their steps, the ranking of all ten, the awards',
+      'projector: the ending film — the Grinch was beaten and Santa forgives him: picture, words, music',
       async () => {
         await advance(); // → the ending
+        await display
+          .getByTestId('phase-headline')
+          .filter({ hasText: 'Santa forgives the Grinch' })
+          .waitFor({ timeout: WAIT_MS });
+        const first = await eventually('the ending film to begin', async () => filmShot() || null, {
+          timeoutMs: 45_000,
+        });
+        assert(
+          first === 'beaten',
+          `the ending begins on the beaten Grinch (it began with "${first}")`,
+        );
+        // The battle ended with the Grinch on 0, so the film tells the telling in which he is beaten, not merely worn out.
+        const words = await eventually('the first caption, in English and in Thai', async () => {
+          const english = await captionText('en');
+          const thai = await captionText('th');
+          return english.length > 3 && /[\u0E00-\u0E7F]/.test(thai) ? { english, thai } : null;
+        });
+        assert(
+          words.english.includes('The Grinch is beaten!'),
+          `the ending tells that the Grinch was beaten (it says "${words.english}")`,
+        );
+        log(`      first caption: ${words.english} / ${words.thai}`);
+        await checkFilmStage('the ending');
+        await checkScene('ending', 'the ending film');
+        await hearsMusic('music-ending');
+        await shot(display, '23-display-ending-film');
+      },
+    );
+
+    await step(
+      'projector: the podium — the best three on their steps, the ranking of all ten, the awards',
+      async () => {
+        // The teacher does not have to wait for the film to end: the next step leaves it at once, and its sounds stop.
         await advance(); // → the podium
         await display
           .getByTestId('phase-headline')
           .filter({ hasText: 'The podium' })
           .waitFor({ timeout: WAIT_MS });
+        await hearsMusic('music-victory');
         if (sceneMode === 'webgl') {
           const rows = display.getByTestId('podium-row');
           await eventually('the ranking of all ten teams', async () => (await rows.count()) === 10);
@@ -1653,7 +1819,52 @@ async function main() {
           .filter({ hasText: 'Merry Christmas!' })
           .waitFor({ timeout: WAIT_MS });
         await checkScene('podium', 'the finished game');
+        assert(
+          (await soundState('sound-errors')) === '0',
+          'every sound file the game asked for (music, effects, ambience) loaded and decoded',
+        );
         await shot(teacher, '15-teacher-panel-finished');
+      },
+    );
+
+    await step(
+      'the story page: the heaviest picture of each film draws inside the 3D budget',
+      async () => {
+        // A film is a minute long, and the teacher may leave it at any moment, so a lesson's own run measures only its first
+        // seconds. The preview page (`/story`) opens a film on any shot: the heaviest ones (ten reindeer, the village, the
+        // fireworks) are measured here without waiting a minute for them.
+        if (sceneMode !== 'webgl') return;
+        const preview = await open(
+          'story',
+          { viewport: { width: 1280, height: 720 } },
+          projectorBrowser,
+        );
+        const heaviest = [
+          { film: 'intro', shot: 7, what: 'the last shot of the opening (the rally)' },
+          {
+            film: 'ending',
+            shot: 7,
+            what: 'the last shot of the ending (the village, the ten, the fireworks)',
+          },
+        ];
+        for (const { film, shot: number, what } of heaviest) {
+          await preview.goto(
+            `${WEB_ORIGIN}/story?film=${film}&shot=${number}&at=1&play=1&chrome=0`,
+          );
+          const picture = preview.getByTestId('story-picture');
+          await eventually(
+            `the story page to draw ${what}`,
+            async () => (await picture.getAttribute('data-ready')) === 'true',
+            { timeoutMs: 45_000 },
+          );
+          assert(
+            (await picture.getAttribute('data-failed')) === 'false',
+            `${what}: the 3D picture did not fail`,
+          );
+          await measureCanvas(preview, what);
+        }
+        await preview.context().close();
+        pages.delete('story');
       },
     );
 

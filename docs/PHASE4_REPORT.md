@@ -6,6 +6,9 @@
 > ([PHASE2_REPORT.md](PHASE2_REPORT.md), [CARDS.md §8](CARDS.md)).
 > Scope of the phase: the 3D race, the shared boss battle and the podium. **Phase 5 (final 3D assets, sound, opening and
 > ending cinematics) has not been started** and will not be until the owner asks for it ([CLAUDE.md](../CLAUDE.md)).
+>
+> **Later update:** Phase 5 has since been built ([PHASE5_REPORT.md](PHASE5_REPORT.md)). The opening and ending films replaced the
+> stack-check screen and the game now has sound; the text below describes the state at the end of Phase 4 and is kept as it was.
 
 ## 1. Summary
 

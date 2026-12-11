@@ -227,7 +227,8 @@ log carries the team number, question, letter, verdict and source — not the ca
 
 ### `/display`
 
-No state-changing events. **(P5)** may add `cinematic:finished` so the dashboard can show "cinematic done".
+No state-changing events. The films of Phase 5 run inside the projector's page (their clock is not on the server) and add no
+event; a `cinematic:finished` event so that the dashboard can show "film done" was considered and not built.
 
 ## 6. Reconnection, ordering and resync
 
