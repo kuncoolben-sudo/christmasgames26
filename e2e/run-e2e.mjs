@@ -116,7 +116,12 @@ const WEB_ORIGIN = `http://127.0.0.1:${WEB_PORT}`;
 /** What the browsers use as the API address: the proxy, which forwards to the real server. */
 const API_FOR_BROWSERS = `http://127.0.0.1:${PROXY_PORT}`;
 
-const WATCHDOG_MS = 10 * 60_000;
+/**
+ * The whole run gives up after this long. A laptop plays the lesson in about two minutes; the GitHub runner, which draws
+ * the 3D scenes in software on two cores, takes about six — and the CI job itself is cut off at 15 minutes, about 45 s
+ * of which are spent installing and building before this script starts.
+ */
+const WATCHDOG_MS = 12 * 60_000;
 const WAIT_MS = 15_000;
 /** The development teacher of the in-memory store (never exists in production). */
 const TEACHER = { username: 'teacher', password: 'reindeer' };

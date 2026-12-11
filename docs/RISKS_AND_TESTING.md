@@ -186,6 +186,14 @@ spends its time on the finished art (R34).
   * Realtime-dependent UI tests use the `FakeSocket` / `fakeIo` kit in `apps/web/test/`, which implements the small
     surface of `socket.io-client` the app really uses. The app's real client talks to the real server only in the e2e
     run (the server integration tests drive the server with the raw `socket.io-client`).
+  * **Give each device of the e2e its own browser when one of them is heavy.** In Phase 4 the projector began to draw
+    about 107,000 triangles in software, and on the two-core GitHub runner the phone's camera step, which shared that
+    Chromium and CPU, timed out (14 s instead of 4.5 s, then the 30 s limit) even though the whole run passed three times on
+    a laptop. A real projector is another computer, so the projector now has a browser of its own and its window is made
+    small while the camera is tried; the run prints each step's duration and the lobby scene's figures. The cause was
+    inferred from the timings and could not be reproduced locally (two cores, one core and a 4K window all passed), which is
+    why the evidence that it is fixed is the next run on GitHub (34/34, camera step 5.5 s). The watchdog is 12 minutes
+    against the job's 15; CI needs about six. If a step is slow on CI, read the printed durations before touching a timeout.
 * **Verified by hand, not yet automated:** booting the *built* server in production mode against a scratch PostgreSQL
   (refuses a missing database / short secret / wildcard origin, applies the migrations, reports `ready`, CORS allows
   only the configured origin, bootstrap teacher can sign in). It passed 13/13 checks in Phase 1; turning it into

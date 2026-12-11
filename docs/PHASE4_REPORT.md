@@ -30,7 +30,7 @@ What each screen does now:
 | Database | **no new migration** — the race is derived from the answers already stored; the engine snapshot is unchanged |
 | Code added | web +5,021 / server +156 / shared +70 / e2e +435 lines, **plus 3,217 lines of tests** (web 2,737 · server 410 · shared 70) — 105 files under `features/scene3d` alone, 32 of them tests |
 | Automated tests | **1,642 tests in 124 files** (Phase 3 had 1,347 in 88): shared 69 · cards 23 · vision 78 · server 440 · web 1,032 — §3.5 |
-| Browser run | `npm run e2e`: **34 steps** (28 in Phase 3), about two minutes, WebGL required, under the production security headers; it now plays a whole game and reads the 3D back. It passed twice in a row; six new screenshots in [`docs/screenshots/`](screenshots) |
+| Browser run | `npm run e2e`: **34 steps** (28 in Phase 3), WebGL required, under the production security headers; it now plays a whole game and reads the 3D back. On the development machine it takes about two minutes and passed three times in a row; on the GitHub runner it takes about six, and its first run there **failed** until the projector was given a browser of its own (§5, finding 12). Six new screenshots in [`docs/screenshots/`](screenshots) |
 | Dependencies | **no new dependency** (three and `@react-three/fiber` were already installed in Phase 1); `npm audit --omit=dev --audit-level=high`: **0 vulnerabilities** |
 
 **What was verified, and how.** The server rules as pure functions and through real Socket.IO clients; the scene layout,
@@ -107,8 +107,10 @@ still score, as the rules say (GDD Q1).
 
 ### 3.4 Real browser, real WebGL, production policy
 
-`npm run e2e` (WebGL required with `E2E_REQUIRE_WEBGL=1`, as in CI) drives three Chromium contexts — teacher, projector,
-phone with a fake camera — through the whole lesson and then checks, on the projector:
+`npm run e2e` (WebGL required with `E2E_REQUIRE_WEBGL=1`, as in CI) drives three devices — the teacher's laptop, the
+projector and the phone with a fake camera — through the whole lesson. The projector has a Chromium of its own (a real
+projector is another computer), the laptop and the phone share one, and the Scanner Lab runs in a fourth. It checks, on
+the projector:
 
 * **the lobby** — ten plates in lane order;
 * **after the Emoji Challenge** — Red Rockets 100 points, first place; Dasher second; medals "1, 2"; the headline "Red Rockets
@@ -220,6 +222,20 @@ The full table is [RISKS_AND_TESTING §4B](RISKS_AND_TESTING.md). Summary:
 11. **Decisions taken for the owner's open questions** ([GDD §12](GDD.md)): Q1 *the rules stay as they are and all five boss
     questions are always played*; Q3 *ties share a rank, a medal and a podium step*; Q9 *an original "Grinch-inspired" design*.
     Each can be changed; none of them is hidden.
+12. **The first run of the e2e on GitHub failed, and it was the test rig, not the game.** Everything passed locally, three
+    times, but on the GitHub runner the step "the camera reads a printed card turned to C and then to A" timed out after 30 s
+    (CI had needed 4.5 s for it in Phase 3, and now took 14.3 s; the projector's pairing step had doubled too, 4.9 s → 10.1 s).
+    **The cause is inferred, not proven:** the projector, which now draws about 107,000 triangles in *software* on a two-core
+    machine, shared one Chromium (one graphics process) and the CPU with the phone page, and the phone's camera, vision
+    worker and card reader were starved. No local attempt reproduced it (two cores, one core, a 4K projector window all
+    passed), so the fix removes the sharing rather than a bug found: **the projector now has a browser of its own** — which is
+    also how it is used in a classroom — and its window shrinks to 480 × 270 while the phone's camera and the Scanner Lab are
+    being tried. The run also prints how long each step took, and the lobby scene's triangles, draw calls and frame rate, so
+    the next slow step is visible instead of a bare timeout. The second run on GitHub passed all 34 steps in 374 s (the
+    camera step took 5.5 s), and the watchdog was raised from 10 to 12 minutes, because the job's own limit is 15. Two more
+    things came out of the CI log: the heavy 3D steps are 3–4× slower there than on a laptop (the lobby scene drew at 12 fps,
+    the battle at about 2), and nothing in the game depends on that speed — the server decides every result, so a slow
+    screen only animates more slowly. It is another reason to rehearse on the real classroom computer (§6).
 
 ## 6. Limitations and what was not verified
 

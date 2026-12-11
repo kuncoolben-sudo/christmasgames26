@@ -179,7 +179,7 @@ Unit/integration tests assert: password hash/verify and uniform login errors; JW
 code single-use/expiry/lockout; socket rejection for missing, expired, wrong-role, wrong-session and revoked tokens;
 a scanner cannot execute teacher commands; stale-version and double-advance protection; rate-limit behaviour; views
 contain no answer keys; RLS enabled on every table; the 10-team and one-answer constraints. A real-browser end-to-end run
-(three browsers) additionally proves: a wrong password is refused, pairing and revocation work, the app runs under the CSP above,
+(the teacher's laptop, the projector and the phone) additionally proves: a wrong password is refused, pairing and revocation work, the app runs under the CSP above,
 and there are no console errors. A production-mode boot of the built server was checked by hand: it refuses to start without
 `DATABASE_URL`, with a short `JWT_SECRET` or with a wildcard origin, has no development account, and allows CORS only for the
 configured origin. Phase 2 adds: `scan:check` validation and roster lookup (malformed, wrong version, unknown card,
