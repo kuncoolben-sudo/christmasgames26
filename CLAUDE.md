@@ -46,7 +46,7 @@ After each activity teams advance by their correct answers. The ending: Santa fo
 | --- | --- | --- |
 | 1 | architecture, frontend + backend foundation, DB connection, teacher auth, realtime | **done — see `docs/PHASE1_REPORT.md`** |
 | 2 | QR card system and A/B/C/D orientation detection (real phones) | **built and tested; real-iPhone acceptance by the owner is pending — see `docs/PHASE2_REPORT.md`, `docs/CARDS.md` §8** |
-| 3 | both quiz systems and scoring | not started |
+| 3 | both quiz systems and scoring | **built and tested — see `docs/PHASE3_REPORT.md`; the picture-quiz images are generated samples and the pronunciation is the browser's voice until Phase 5** |
 | 4 | 3D race and shared boss battle | not started |
 | 5 | 3D assets, animation, sound, opening and ending cinematics | not started |
 | 6 | integration testing and cloud deployment | not started |
@@ -65,6 +65,7 @@ npm run audit:prod     # npm audit, production dependencies, high and above
 npm run db:migrate     # apply supabase/migrations to DATABASE_URL
 npm run cards:build    # regenerate print/cards (PDF) from content/teams.json (needs Chromium)
 npm run cards:verify   # read the real print PDFs back like a camera (needs poppler-utils)
+npm run images:samples # redraw the 40 sample picture-quiz images in apps/web/public (needs Chromium)
 npm run build:lab -w @reindeer/web   # stand-alone Scanner Lab → apps/web/dist-lab
 ```
 

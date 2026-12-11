@@ -2,7 +2,9 @@
 
 The wire contract is implemented once, in [`packages/shared/src/protocol`](../packages/shared/src/protocol), as zod
 schemas + TypeScript event maps used by **both** the server and the web app. This document is the human-readable
-specification. Items marked **(P2)**, **(P3)**… are designed now but implemented in that phase.
+specification. The wire-protocol version is **2** (`PROTOCOL_VERSION`): Phase 3 changed the views and added the answer
+events, so a stale cached page from Phase 2 is refused with `PROTOCOL_MISMATCH` and asks for a reload. Items marked **(P4)**,
+**(P5)**… are designed now but implemented in that phase.
 
 ## 1. Principles
 
@@ -100,12 +102,27 @@ with `PROTOCOL_MISMATCH` and the UI asks for a reload (a stale cached page after
 | `role`, `sessionId`, `title`, `version` | ✔ | ✔ | ✔ |
 | `flow` — `phase`, `paused`, `status` (`active`\|`finished`\|`aborted`), `question{activity,index,total,status}\|null` | ✔ | ✔ | ✔ |
 | `teams` — always exactly 10: `id, teamNo, name, color, emoji` | ✔ | ✔ | ✔ |
-| `teams[].score` | ✔ | ✔ (the published score; P3 decides when scores are published) | — |
+| `teams[].score` | ✔ the real total | ✔ the **published** score: the answers of a question that is not yet revealed are left out | — |
 | `teams[].cardCode`, `correctCount` | ✔ | — | — |
-| `boss{hp,maxHp}` | ✔ | ✔ | — |
+| `boss{hp,maxHp}` | ✔ the real HP | ✔ the **published** HP (same rule as the scores) | — |
 | `allowedCommands`, `nextStep`, `persistence`, `deviceEpoch`, `recentEvents` (audit rows: `id, version, at, type, actorRole, data`) | ✔ | — | — |
 | `acceptingAnswers` (true only while a question is open and the game is not paused) | — | — | ✔ |
-| question prompt/options **(P3)** | ✔ + key | ✔ prompt/options, key only after reveal | — |
+| `answeredTeamIds` — teams with an answer to the current question, in team-number order | — | inside `activeQuestion` | ✔ |
+| `reopenedTeamIds` — teams the teacher let answer again | — | — | ✔ |
+| `activeQuestion` — the question the game is on, `null` outside a question | ✔ `{content, correct, answers[10]}` | ✔ `{content, answeredTeamIds, reveal}` | — (the phone never receives question text) |
+
+`content` is the question as the audience sees it: the prompt, the four options (text, or the picture key and its Thai alt
+text), **never the key**. The two views differ in what comes with it:
+
+* **Teacher** — `correct` (the key) from the moment the question is shown, and `answers`: one entry per team in team-number
+  order, `{teamId, option, correct, source, reopened}` (`option`, `correct` and `source` are `null` while the team has not
+  answered; `source` is `scanner` or `teacher`).
+* **Display** — `answeredTeamIds` only says *who* has answered. `reveal` is `null` until the question status is `revealed`;
+  then it is `{correct, results[10]}` with `results` entries `{teamId, option, outcome: correct|wrong|none, points}`.
+  This is the **only** place the key and a team's verdict reach the projector, so the answers cannot leak early.
+
+Every builder lists its fields explicitly instead of spreading the engine state, so a field added to the state later cannot
+reach a client by accident; `apps/server/test/views.test.ts` and the socket tests assert the visibility matrix on the wire.
 
 ## 5. Client → server events
 
@@ -131,21 +148,23 @@ with `PROTOCOL_MISMATCH` and the UI asks for a reload (a stale cached page after
 | `resume` | `expectedVersion?` | active and paused | unfreezes |
 | `rename_team` | `teamId`, `name` (trimmed, 1–24 chars, no control characters, no `<` `>`), `expectedVersion?` | session active | renames a team |
 | `end_session` | `expectedVersion` (required) | session active | status → `aborted`; read-only afterwards |
-| `reopen_answer` **(P3)** | `teamId` | current question open/closed/revealed | voids the team's answer so it can answer again |
-| `manual_answer` **(P3)** | `teamId`, `option` | question open | teacher fallback when a card cannot be scanned |
+| `reopen_answer` | `teamId`, `expectedVersion?` | not paused; question open/closed/revealed; the team has an active answer to it | voids that answer (points and boss damage go with it) and lets the team answer once more — even when the question is closed or revealed |
+| `manual_answer` | `teamId`, `option`, `expectedVersion?` | the same rules as a scanned answer: not paused, question `open` (or the team was reopened), the team has not answered | the teacher's fallback when a card cannot be scanned; recorded with source `teacher` |
 
 `expectedVersion` makes flow commands **idempotent against double-clicks and two teacher devices**: if the server is no
-longer at that version the command fails with `STALE_STATE` instead of skipping a step.
+longer at that version the command fails with `STALE_STATE` instead of skipping a step. The two answer commands do not need
+it — their own rules already make a repeat harmless (a second `manual_answer` is a `DUPLICATE_ANSWER`; a second
+`reopen_answer` finds no answer left to take back) — and the dashboard does not send it.
 
 ### `/scanner`
 
 | Event | Payload → ack |
 | --- | --- |
 | `scan:check` | `{payload}` — the text the phone decoded from a card (at most 32 characters) → `{ok:true, team:{teamNo,name,emoji,color}}` or `{ok:false, error}` |
-| `scan:submit` **(P3)** | `{cardCode, option, confidence, angleDeg, frameId, capturedAt}` → `{ok:true, status:"accepted"\|"duplicate"…}` |
+| `scan:submit` | `{payload, option, meta?}` — the card text, the letter the phone read (`A`–`D`) and optionally `meta {confidence, angleDeg, frameId, capturedAt}` → `{ok:true, team, option}` or `{ok:false, error, team?, recordedOption?}` |
 
 The scanner namespace also carries the common events (state, presence, ping); its whitelist is exactly
-`state:request`, `client:ping` and `scan:check`.
+`state:request`, `client:ping`, `scan:check` and `scan:submit`.
 
 **`scan:check` (Phase 2) is a dry run: "whose card is this?"** The server parses the card text (`RR1-T07-Q`: format,
 card code, check character), looks the card code up in the **live session's roster** and answers with the team as the
@@ -163,8 +182,29 @@ phase and while the game is paused, because it never touches the game.
 The phone asks **once** per card, when the card first holds a steady reading (and again only after the answer was
 "could not ask"), never once per camera frame. Card text is **never written to the server logs**.
 
-Phase 3 adds `scan:submit`: the same card text plus the letter the phone read; the server then also decides whether it
-counts (right moment, known team, not a duplicate).
+**`scan:submit` (Phase 3) is the answer.** The phone says "this card shows letter X" — the same card text as
+`scan:check`, plus the letter. It never sends a team id: the server maps the card text to a team of the live session
+(`UNKNOWN_CARD` / `INVALID_PAYLOAD` as for `scan:check`), then applies the answer rules of the
+[state machine](STATE_MACHINE.md#answers-phase-3) in this order, and the first failure is the reply:
+
+| Reply | When |
+| --- | --- |
+| `{ok:true, team, option}` | the answer was accepted — the letter is the one the server stored |
+| `SESSION_CLOSED` | the session is finished or aborted |
+| `GAME_PAUSED` | the game is paused |
+| `QUESTION_NOT_OPEN` | no question is on the screen, it has not been opened yet, or answers are closed (and the team was not reopened) |
+| `DUPLICATE_ANSWER` | the team already answered; the reply carries `recordedOption`, the letter the server already holds — **the first answer counts**, and a later, different letter changes nothing |
+| `INVALID_PAYLOAD` / `UNKNOWN_CARD` | the card text is not a card of this game (answered before any of the above, because the team is not known yet) |
+
+A refusal that happens *after* the card was recognised still carries `team`, so the phone can say "Team 7: already
+answered (A)" instead of a bare error. `meta` is stored with the answer (`answers.scan_meta`) so a disputed answer can be
+looked at afterwards; it **never** influences scoring, and the server stamps its own time. The server judges the letter
+against its own key — the phone cannot say whether an answer is right.
+
+**Ordering guarantee.** When an answer is accepted the server updates every client first (`state:sync` to the teacher,
+projector and phone, synchronously) and only then calls the acknowledgement. The phone therefore already holds the new
+`answeredTeamIds` when the ack arrives. Card text is **never logged**: only the outcome is (`answer_accepted` in the audit
+log carries the team number, question, letter, verdict and source — not the card).
 
 ### `/display`
 
@@ -209,7 +249,10 @@ No state-changing events. **(P5)** may add `cinematic:finished` so the dashboard
 | `FORBIDDEN` | authenticated but not allowed (credential of the wrong kind for this namespace, or an event that is not allowed on it) |
 | `INVALID_PAYLOAD` | failed schema validation |
 | `NOT_FOUND` | session unknown **or not owned by the caller** (deliberately indistinguishable) |
-| `UNKNOWN_CARD` | **(Phase 2, `scan:check`)** a well-formed card that belongs to no team of this game |
+| `UNKNOWN_CARD` | **(`scan:check`, `scan:submit`)** a well-formed card that belongs to no team of this game |
+| `UNKNOWN_TEAM` | **(Phase 3)** the team id of `reopen_answer` / `manual_answer` is not one of this game's ten (a scanned card never gets here: an unknown card is `UNKNOWN_CARD`) |
+| `DUPLICATE_ANSWER` | **(Phase 3)** this team already has an answer to this question; the first one counts |
+| `QUESTION_NOT_OPEN` | **(Phase 3)** answers are not being taken: nothing is on the screen, the question has not been opened, or answers are closed (a reopened team is the only exception) |
 | `STALE_STATE` | `expectedVersion` does not match the current version |
 | `INVALID_TRANSITION` | command is not allowed in the current phase/status |
 | `GAME_PAUSED` | the game is paused |
@@ -222,5 +265,5 @@ No state-changing events. **(P5)** may add `cinematic:finished` so the dashboard
 The web client adds a few codes of its own that never travel over the wire: `NETWORK` (no response), `TIMEOUT` (no answer
 within the timeout, 10 s), `BAD_RESPONSE` (answer failed schema validation) and `PROTOCOL_MISMATCH`.
 
-Phase 3 adds the answer-path errors (`DUPLICATE_ANSWER`, `QUESTION_NOT_OPEN`, `UNKNOWN_TEAM`) together with the answer
-pipeline.
+The three answer-path errors map to HTTP-style statuses in `HTTP_STATUS_BY_CODE` (`UNKNOWN_TEAM` 404, `DUPLICATE_ANSWER`
+and `QUESTION_NOT_OPEN` 409) although they only ever travel in socket acknowledgements today.

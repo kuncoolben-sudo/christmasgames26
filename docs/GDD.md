@@ -1,7 +1,7 @@
 # Game Design Document — Christmas Reindeer Race: *Santa's Gift Rescue*
 
 > Living document. Rules marked **[Confirmed]** come from the project brief and are frozen. Everything else is the
-> current design proposal and can be refined by the project owner. Version: Phase 1 baseline (2026-12-10).
+> current design proposal and can be refined by the project owner. Version: Phase 3 (2026-12-11) — quiz, scoring and reveal built.
 
 ## 1. Overview
 
@@ -49,8 +49,8 @@ Default team roster (editable per session; stored in `content/teams.json`): 1 Ru
 | 6 | `podium` → `finished` | ranking, awards, thanks | 1.5 |
 
 The teacher drives everything with the dashboard's single **Next step** button (labels such as *Start the game*,
-*Open answers*, *Close answers*, *Reveal the answer*, *Next question*, *Show the race*), plus *Pause*, *Reopen answer*
-(P3) and *End session*. There are no hidden timers: the teacher controls pace. The full walk from the lobby to the end
+*Open answers*, *Close answers*, *Reveal the answer*, *Next question*, *Show the race*), plus *Pause*, *Reopen answer*,
+*Enter answer* (the manual fallback, §6) and *End session*. There are no hidden timers: the teacher controls pace. The full walk from the lobby to the end
 takes exactly 110 presses of that button for 10 + 10 + 5 questions ([State machine](STATE_MACHINE.md)).
 
 ## 4. The three activities
@@ -58,16 +58,24 @@ takes exactly 110 presses of that button for 10 + 10 + 5 questions ([State machi
 ### Activity 1 — Christmas Emoji Challenge (10 questions)
 
 * **Prompt:** one to three emoji (e.g. 🎄) shown large. **Choices:** four **English vocabulary words** (A–D).
-* **Audio pronunciation:** each choice word has a recorded clip. The display plays the four words in order when the
-  question is presented and can replay a word on demand (Howler.js). The clips are Phase 5 assets.
+* **Audio pronunciation:** the display says the four words in order when the question appears (once the teacher has
+  pressed *Enable sound*), every choice has a speaker button to hear that one word again, and *Hear the words* repeats all four.
+  **Interim (Phase 3):** the voice is the browser's own speech synthesis, English, at a slow rate — it works without
+  files but sounds different on every computer, and a computer with no English voice is silent (the screen then says
+  so). **Recorded clips (Howler.js) replace it in Phase 5** behind the same `AudioManager.pronounce` call; this is a
+  documented limitation ([ARCHITECTURE §9](ARCHITECTURE.md)).
 * Optional Thai hint text under the emoji for support.
 * Level: CEFR pre-A1/A1 Christmas vocabulary (tree, gift, bell, star, stocking, snowman, reindeer, candle, cookie, sleigh…).
 
 ### Activity 2 — Santa's Picture Quiz (10 questions, Thai)
 
 * **Prompt:** a Thai-language question. **Choices:** four **pictures** (A–D), each with Thai alt text.
-* Images are authored assets (≤ 60 KB WebP, 512×512). Until Phase 5/content delivery the sample file references image
-  keys only; see the limitation in ARCHITECTURE §9.
+* Images are authored assets (≤ 60 KB WebP, 512×512). The four pictures are shown **side by side** at the largest size the
+  projector allows, each with its letter badge (A cherry · B ice · C gold · D holly) so a team can name its choice
+  without reading small type. **The 40 sample pictures are generated** from the Noto Color Emoji font plus a few
+  hand-drawn SVGs by `npm run images:samples` (about 260 KB in total) — they let the whole quiz be played and tested, but
+  they are **not final artwork**; the teacher's own pictures replace them, same file names, same size limit
+  ([ARCHITECTURE §9](ARCHITECTURE.md)).
 
 ### Activity 3 — Battle of Christmas (5 questions, boss)
 
@@ -82,7 +90,7 @@ takes exactly 110 presses of that button for 10 + 10 + 5 questions ([State machi
 | Correct answer | **+10 points** to that team |
 | Incorrect / no answer | **0** |
 | Answers per team per question | **exactly one** (duplicates are rejected by the server) |
-| Reopen | the teacher can reopen a team's answer so it can answer again |
+| Reopen | the teacher can reopen a team's answer so it can answer again: the old answer is voided (its points and boss damage go with it) and that team may answer **once more**, even after answers closed |
 | Who judges | the **server** validates every answer against its own copy of the key |
 | Boss HP | starts at **100**, shared, minimum 0 |
 | Boss damage | **10 per correct team answer** during the boss battle |
@@ -93,10 +101,24 @@ Race presentation proposal (Phase 4): the track is 100 units. After each activit
 `(its correct answers in that activity) × (100 ÷ 25 total questions) = 4 units per correct answer`, animated lane by lane.
 A team's race position therefore depends only on that team. Final podium ranks by points.
 
-Visibility rule: points, race and boss changes become visible **at the reveal step**, never at scan time, so the
-projector cannot leak whether a team's card was right while others are still answering.
+**Visibility rule (built in Phase 3):** points, race and boss changes become visible **at the reveal step**, never at scan
+time, so the projector cannot leak whether a team's card was right while others are still answering.
 
-## 6. QR card system (built in Phase 2 — real-iPhone acceptance pending)
+| Who | Before the reveal | From the reveal on |
+| --- | --- | --- |
+| **Projector** | the question **without its key**; a tick ("Answered") on each team that has answered — never right or wrong; scores and boss HP exactly as they were before this question | the right answer, each team's own result (✔ +10 / ✘ / no answer), the new scores and the boss HP |
+| **Teacher dashboard** | the question, the **key**, and every team's letter, verdict and source (scanned, or entered by the teacher) | the same |
+| **Scanner phone** | which teams have answered and which were reopened — no question text, no key | the same |
+
+The server enforces this: the projector's view simply does not contain the key or the current question's answers until the
+status is `revealed` (tests assert it on the wire, and the end-to-end run checks the real screen).
+
+Answering window: the scanner's answers are accepted while the question is **open** (and the game is not paused). The
+teacher closes the window, then reveals. A team that already answered hears "already answered" at any time — also after
+the window closed. A **reopened** team is the only exception to the window: it may answer once even when answers are
+closed or the question is already revealed (the new answer is then revealed at once).
+
+## 6. QR card system and answering (cards: Phase 2 — real-iPhone acceptance pending; answers: Phase 3)
 
 As built. Printing, assembling, using and testing the cards: [CARDS.md](CARDS.md). Measurements and what was and was not
 verified: [PHASE2_REPORT.md](PHASE2_REPORT.md).
@@ -132,28 +154,53 @@ verified: [PHASE2_REPORT.md](PHASE2_REPORT.md).
   one per team, with the letter that team's card shows right now. A tick on a tile means the game server recognised the
   card. Before the lesson a **card check** shows which of the ten cards are in good order (§6 of CARDS.md). Hints in
   plain words ("A card is too far away. Come closer.") replace guesswork.
-* **Not yet (Phase 3):** sending a steady reading as an answer (`scan:submit`) — one answer per team per question,
-  duplicates shown as "already answered", the manual fallback. In Phase 2 the phone reads and checks, and **never changes
-  the game**.
+* **Sending the answer (built in Phase 3):** while answers are open, a card that **becomes steady** on a letter is sent
+  to the server (`scan:submit`) by itself — no tap needed — and its tile says *Sent C*. **The first answer counts**: turning
+  the card afterwards changes nothing (the tile says *Answered*). A card that was already held steady *before* answers
+  opened is not sent by itself (it might be a leftover from the previous question): the teacher taps its tile once, which
+  also works for every other case the automatic send does not cover. A team the server refused (unknown card, duplicate,
+  answers closed) is shown as *Not accepted*, a send that did not reach the server as *Not sent* (tap it to try again).
+  After the teacher reopens a team its tile says *Answer again*.
+* **Manual fallback (built in Phase 3):** the dashboard's question panel lists the ten teams with their letter, verdict
+  and source, and a button **Enter answer** that records a letter for a team by hand (a card that will not scan, a dead
+  phone battery). It follows exactly the same rules as a scanned answer — one per team, the server judges it, the
+  answer's source is recorded as `teacher` (the phone's is `scanner`) — so it can never be used to answer twice.
 * **No mock orientation detector is shipped as the final implementation [project rule].** The reader is real. Its tests use
   synthetic camera frames and the real print files, and a Chromium run with a fake camera playing the printed card; what
   they cannot prove is a particular phone's lens, so the **acceptance is a real iPhone with the Scanner Lab**
-  ([CARDS.md §8](CARDS.md)). A *manual answer* entry for the teacher (Phase 3) is a legitimate fallback, not a substitute.
+  ([CARDS.md §8](CARDS.md)). The *manual answer* entry for the teacher (built in Phase 3) is a legitimate fallback, not a substitute.
 
 ## 7. Screens
 
-_What each screen shows when the game is complete. Phase 1 ships the shells and the lesson flow; what is and is not built yet
-is in [PHASE1_REPORT §2.2](PHASE1_REPORT.md)._
+_What each screen shows when the game is complete. As of Phase 3 the lesson flow, the card reader and both quizzes with scoring and
+reveal are built; the 3D race, the boss battle scene, the cinematics and the final art are not (Phases 4–5). What is built, and
+how it was checked: [PHASE1](PHASE1_REPORT.md), [PHASE2](PHASE2_REPORT.md) and [PHASE3](PHASE3_REPORT.md) reports._
 
 ### Main game screen (`/display`, projector)
-Full-screen 3D scene + HUD. Shows the scene for the current phase, the question (large type, ≥ 48 px equivalent), a
-ten-team scoreboard (colour, emoji badge, name, score), "who has answered" ticks during `open`, the boss HP bar during Activity 3, a
+Full-screen 3D scene + HUD. Shows the scene for the current phase, a
+ten-team scoreboard (colour, emoji badge, name, score), the boss HP bar during Activity 3, a
 **pause overlay**, a small connection indicator, and an **Enable sound** gate (browsers block autoplay).
+
+**While a question is on (Phase 3)** the question screen replaces the 3D scene, because a classroom reads the question,
+not the scenery. Large type (≥ 48 px equivalent), four tiles A–D with a coloured letter badge each:
+
+| Activity | Layout |
+| --- | --- |
+| Emoji Challenge | the emoji prompt (and the Thai hint) above four word tiles in a 2 × 2 grid; a speaker button on every word and a *Hear the words* button |
+| Picture Quiz | the Thai question above **four pictures side by side**, each with its letter badge |
+| Battle of Christmas | the question text (English + Thai) above four answer tiles; the boss HP stays visible in the HUD |
+
+A progress line under the tiles says *"N of 10 teams have answered"* while answers are open. The ten team chips show only
+**Answered** until the reveal; at the reveal the tiles of the wrong answers fade, the right one gets a tick and the word
+"Correct", the footer reads *"The answer is B · 1 of 10 teams got it right"* and each chip shows that team's result and
+its points. Every status is a **word or icon plus colour**, never colour alone.
 
 ### Mobile QR scanner (`/scanner`, teacher's phone)
 Pairs by one-time code/QR, shows connection state and latency, the current question status, and the **camera**: the live
 picture with an outline and letter badge on every card, ten team tiles, hints, the card check and a "technical details"
-panel (Phase 2). Designed for one-handed use; keeps the screen awake while the camera runs.
+panel (Phase 2). **Phase 3:** while answers are open each tile also says what happened to that team's answer — *Sending…*, *Sent C*,
+*Already C* (the first answer stays), *Answered*, *Answer again* (reopened), *Tap to send*, *Not accepted* / *Not sent* — and a line counts *"N of 10 teams have
+answered"*. Designed for one-handed use; keeps the screen awake while the camera runs.
 
 ### Scanner Lab (`/lab`, any phone, no game needed)
 A stand-alone page for trying the printed cards on a real phone: the same camera and card reader, plus a **distance test**
@@ -164,7 +211,13 @@ how big the squares looked, and gives a pass/fail verdict). Needs no teacher log
 Login → sessions list → **control panel**: device pairing (codes + QR), connection/persistence status, a phase stepper,
 the **Next step** button (the server says what the next step is; the web app words it), Pause/Resume, End session, team
 roster with rename, recent-events feed.
-Later phases add: current question + answer key, per-team answered ticks, *Reopen answer*, *Manual answer*.
+
+**Question panel (Phase 3)**, shown whenever a question is on: the question and its four options with the **answer key**
+(only the teacher sees it before the reveal), then one row per team — team, the letter it answered, a verdict
+(*Correct* / *Wrong* / *No answer yet* — a word and an icon, not just a colour; a reopened team reads *May answer again*), how the answer arrived (*scanned* or
+*entered by the teacher*) — with the buttons **Reopen** (asks for confirmation) and **Enter answer** (choose a letter). The buttons are
+off while the game is paused or the dashboard is offline, and a rejected command shows the server's reason next to the
+list. The activity feed records every accepted answer, every reopen and every answer the teacher entered.
 
 ## 8. Visual style — "Full 3D cartoon"
 
@@ -213,8 +266,8 @@ Later phases add: current question + answer key, per-team answered ticks, *Reope
 | Q3 | Tie-break on the podium (shared rank, or fewest wrong, or speed)? | shared rank |
 | Q4 | What if the boss still has HP after question 5? | story outcome identical (Santa forgives); cinematic variant text differs |
 | Q5 | Dashboard language: English, Thai, or bilingual? | English UI; Thai planned |
-| Q6 | Real question content and picture assets — who authors/approves? | sample content |
-| Q7 | Pronunciation voice: American, British, or Thai-teacher recordings? | undecided (P5) |
+| Q6 | Real question content and picture assets — who authors/approves? (The 40 sample pictures are generated emoji/SVG drawings, not final art.) | sample content and generated sample pictures |
+| Q7 | Pronunciation voice: American, British, or Thai-teacher recordings? | the browser's own English voice (interim, Phase 3); recordings in P5 |
 | Q8 | Repository visibility (answer keys) — private repo or DB-held questions? | public repo, sample content only |
 | Q9 | Character design for the villain given IP considerations | original "Grinch-inspired" design |
 | Q10 | **Card reader clean-up (OpenCV.js) and the security policy:** the optional rescue stage needs `'unsafe-eval'` in the Content-Security-Policy, which the production site does not allow. Options: keep it off (default), allow it for the reader's worker file only, or replace the two OpenCV filters with plain TypeScript. Real-phone tests will show whether it is needed at all. | off in production; the Scanner Lab (no policy) shows what it would add |

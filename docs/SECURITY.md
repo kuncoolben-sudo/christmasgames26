@@ -9,9 +9,9 @@ hygiene because the application is cloud-hosted.
 
 | Role | Authenticates with | May | May **not** |
 | --- | --- | --- | --- |
-| **Teacher** | username + password → teacher JWT (12 h) | create/list own sessions, pair/revoke devices, send teacher commands for sessions **they own**, see full state (including answer keys in P3) | touch another teacher's session |
-| **Display** | single-use pairing code → device JWT (12 h, bound to one session) | receive the *public* view of one session | send any state-changing event; see answer keys before reveal |
-| **Scanner** | single-use pairing code → device JWT (12 h, bound to one session) | receive the scanner view; submit scans (P2/P3) for its session | send teacher commands; see scores/keys |
+| **Teacher** | username + password → teacher JWT (12 h) | create/list own sessions, pair/revoke devices, send teacher commands for sessions **they own**, see full state (including the answer key of the question on screen and every team's answer) | touch another teacher's session |
+| **Display** | single-use pairing code → device JWT (12 h, bound to one session) | receive the *public* view of one session | send any state-changing event; see the answer key or any team's right/wrong **before the reveal** |
+| **Scanner** | single-use pairing code → device JWT (12 h, bound to one session) | receive the scanner view; check a card (`scan:check`) and submit an answer (`scan:submit`) for its session | send teacher commands; see scores, the question text or the key; say whether an answer is right (the server decides) |
 | **Anonymous** | — | `GET /api/health`, `/api/ready`, `POST /api/auth/login`, `POST /api/pair/redeem` (all rate-limited) | anything else |
 
 ## 2. Teacher authentication
@@ -63,8 +63,8 @@ Device tokens live in `localStorage` (so a refreshed projector tab stays paired)
 
 | # | Threat | Mitigation | Phase |
 | --- | --- | --- | --- |
-| T1 | Student reads answer keys from network traffic | keys absent from every view until `revealed`; keys never in `session_questions.payload` | P1 (structure) / P3 |
-| T2 | Student forges a scan for another team | scanner role needs a valid device token; card codes are checked against the session's teams; one answer per team; teacher can reopen | P3 |
+| T1 | Student reads answer keys from network traffic | the key is in the **teacher's** view only; the projector's view carries it from `revealed` on and the phone's view never (builders list their fields explicitly, so nothing leaks by spreading); never in `session_questions.payload`; asserted on the wire by the socket tests and on the real screen by the end-to-end run (the projector shows no right/wrong until the reveal, and not after closing either) | P1 (structure) / **P3 (built)** |
+| T2 | Student forges a scan for another team | scanner role needs a valid device token; the phone sends card text, never a team id — the **server** maps it to a team of the live roster; one answer per team (the first counts); the teacher can reopen | **P3 (built)** |
 | T3 | Student photographs/holds up another team's card | classroom process + 10 unique cards; scanning is by the teacher only; cards can be rotated by the teacher between lessons | process |
 | T4 | Brute-forcing pairing codes / passwords | single-use short-lived codes, IP rate limits, scrypt, uniform error | P1 |
 | T5 | Token theft (XSS/shoulder-surf) | no `dangerouslySetInnerHTML`; React escaping; **strict CSP with no inline script/style and no JavaScript `eval`** (§6), verified end-to-end; device tokens revocable; teacher token 12 h, kept in `sessionStorage` | P1 |
@@ -77,11 +77,16 @@ Device tokens live in `localStorage` (so a refreshed projector tab stays paired)
 | T12 | Data API exposure of Supabase tables | RLS on all tables, no policies, privileges revoked from `anon`/`authenticated`; no Supabase keys in the web bundle | P1 |
 | T13 | Dependency compromise | lockfile committed, `npm ci` in CI, `npm audit --omit=dev --audit-level=high` job (currently 0 findings; an `overrides` entry pins a patched `ws`), minimal dependency set | P1 |
 | T14 | Server restart or crash loses the lesson | write-behind snapshots + audit log, graceful shutdown flush, rehydration | P1 |
-| T15 | Replay of an old scan | one active answer per team/question (DB partial unique index); scans are only accepted while a question is `open` | P3 |
-| T16 | A student prints or photographs a card of another team and shows it to the phone | cards carry only a team number, emoji and name (no quiz content, no secret); who may answer is decided by the server (one answer per team per question); the teacher stands at the phone and sees whose card it is on screen | P2 / P3 |
+| T15 | Replay of an old scan, or the same card held up twice | one active answer per team/question (machine guard `DUPLICATE_ANSWER` + the DB partial unique index); answers are only accepted while a question is `open` (a reopened team excepted); the reply to a duplicate carries the letter already recorded and changes nothing | **P3 (built)** |
+| T16 | A student prints or photographs a card of another team and shows it to the phone | cards carry only a team number, emoji and name (no quiz content, no secret); who may answer is decided by the server (one answer per team per question); the teacher stands at the phone and sees whose card it is on screen | P2 / **P3 (built)** |
 | T17 | A forged or damaged card text (garbage, another game's QR, a card of a future format) reaches the server | `scan:check` validates length (≤ 32), format, version and check character with zod before use, then resolves the code against the **live roster** — the phone never holds the table of codes; unknown cards answer `UNKNOWN_CARD`; the text is never logged | P2 |
 | T18 | The classroom camera feed leaks | frames are analysed **on the phone**, in a worker, and are never sent anywhere or stored; the only thing sent is the decoded card text (9 characters) in `scan:check`; the screen says so; `Permissions-Policy` allows the camera for this origin only | P2 |
 | T19 | A third-party script or an injected string runs in the page through the card reader's dependencies (zxing-wasm, jsQR, OpenCV.js) | all three are bundled and served from our own origin (no CDN); the policy allows WebAssembly compilation (`'wasm-unsafe-eval'`) but **not** JavaScript `eval` — the OpenCV clean-up, which needs `eval`, therefore stays off in production (§6); `npm audit` covers the three packages | P2 |
+| T20 | A hostile or compromised scanner phone answers for **all ten teams** (card texts are short and guessable: `RR1-T01-…` to `T10`) | accepted residual risk: the scanner is the teacher's own device and holds a device token that only a one-time code can obtain (5 min window), is revocable, and shows up in the dashboard's device count; every answer is audited with its `source`, and the teacher can reopen any team — see §10 | **P3** |
+| T21 | A modified client tries to answer outside the window, with an invalid letter, or floods answers | zod validates `scan:submit` (`A`–`D` only, `meta` bounded and strict, text ≤ 32 characters) before any handler runs; the machine refuses answers when paused, not open or duplicated; scanner bucket 40 burst / 20 s⁻¹; 25 violations disconnect the socket | **P3 (built)** |
+| T22 | The teacher's *Enter answer* is used to answer twice, or to put a letter in for a team after the window | it is the same code path as a scanned answer: one per team, only while `open` or for a reopened team; the answer is stored with source `teacher` and written to the audit log, so a typed-in answer is always distinguishable | **P3 (built)** |
+| T23 | Stored scores or boss HP edited by hand, or a bug that writes them inconsistently | scores and boss HP are **derived** from the active answers (never kept as a second counter); loading a session recomputes them and **refuses** one whose stored totals, answers or reopened list disagree (`SnapshotError`), instead of quietly picking one | **P3 (built)** |
+| T24 | A picture file or a question text carries script | pictures are static WebP files served from our own origin and shown with `<img>` (`img-src 'self'`); question text is data rendered by React (escaped); no `dangerouslySetInnerHTML`; the sample-picture test checks every file is a real 512×512 WebP of ≤ 60 KB | **P3 (built)** |
 
 ## 6. Transport, browser hardening and abuse limits
 
@@ -147,8 +152,12 @@ Device tokens live in `localStorage` (so a refreshed projector tab stays paired)
   public, and students could look them up. For real lessons choose one of:
   1. make the repository **private** (simplest; recommended), or
   2. keep only sample content in the repo and load the real question bank into the database (the `session_questions`
-     snapshot mechanism already supports this) — a content-import script is planned for Phase 3.
-  The files shipped in Phase 1 are *sample* content for pipeline validation only.
+     snapshot mechanism already supports this). **A content-import script was planned for Phase 3 and is not built yet**:
+     today the server reads `content/questions/*.json` when a session is created, so real questions still mean a private
+     repository (or a deployment that mounts its own `content/` folder). It stays an owner decision (GDD Q8).
+  The files shipped so far are *sample* content for pipeline validation only. The same goes for the 40 sample pictures in
+  `apps/web/public/images/picture-quiz/` — they are generated drawings and carry no secret, but the *answers* to the picture
+  quiz are in the JSON file.
 * Rotate `JWT_SECRET` to invalidate all tokens at once (everyone logs in/re-pairs).
 
 ## 8. Privacy (students are minors)
@@ -175,13 +184,22 @@ and there are no console errors. A production-mode boot of the built server was 
 `DATABASE_URL`, with a short `JWT_SECRET` or with a wildcard origin, has no development account, and allows CORS only for the
 configured origin. Phase 2 adds: `scan:check` validation and roster lookup (malformed, wrong version, unknown card,
 oversized, wrong role), the scanner whitelist, and the production-policy run with a camera playing a real printed card
-through the worker and WebAssembly reader. See [RISKS_AND_TESTING.md](RISKS_AND_TESTING.md).
+through the worker and WebAssembly reader. **Phase 3 adds:** the visibility matrix on the wire (the projector's view has no
+key and no verdict before the reveal, the phone's view never has question text, the teacher's has the key), every answer rule
+(paused, closed, duplicate, reopened, wrong letter, unknown card, a scanner trying teacher commands), scores and boss HP
+derived from answers and reversed by a reopen, a restored session being refused when its totals disagree, and — in the
+real-browser run under the production policy — a card read by the fake camera becoming an answer, the projector showing no
+verdict until the reveal, and the pictures loading under the CSP. See [RISKS_AND_TESTING.md](RISKS_AND_TESTING.md).
 
 ## 10. Residual risks (accepted for now)
 
 * Stateless teacher JWTs cannot be revoked individually (12 h lifetime; rotate `JWT_SECRET` in an emergency).
 * The card reader's optional OpenCV clean-up is off in production because it needs `'unsafe-eval'` (§6); a rescue stage for
   marginal pictures is therefore not available there until the owner decides (GDD Q10).
+* **Anyone holding the scanner token can answer for any team (T20).** The card text is not a secret (it is printed in large
+  type on the card). This is inherent in "one phone scans ten cards"; the controls are the short pairing window, revocation, the
+  device count on the dashboard, the audit log and *Reopen*. If a class needs stronger guarantees, the next step would be a
+  per-session secret in each card's text, which would mean reprinting the cards.
 * In-memory rate-limit and pairing stores reset on restart and are per-instance (acceptable for one instance).
 * The CSP allows `connect-src https: wss:` (any HTTPS host) until the API origin is fixed in Phase 6; script injection is still blocked
   by `script-src 'self'`.

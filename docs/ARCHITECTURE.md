@@ -68,6 +68,7 @@ christmasgames26/
 ├─ docs/                         # GDD + technical documentation (maintained with the code)
 │  ├─ PHASE1_REPORT.md           #   what was built, the evidence, the limitations
 │  ├─ CARDS.md · PHASE2_REPORT.md #   the answer cards (print, assemble, use, test) · Phase 2 evidence
+│  ├─ PHASE3_REPORT.md           #   the quizzes, answers and scoring: what was built, the evidence, the limitations
 │  ├─ DESIGN_SYSTEM.md           #   "Christmas clay" tokens, components, motion, accessibility
 │  └─ screenshots/               #   real screenshots taken by the e2e run
 │
@@ -83,6 +84,9 @@ christmasgames26/
 │
 ├─ print/                        # the ten team cards as print-ready PDFs (4 × A4 each) + previews (generated, committed)
 │
+├─ scripts/
+│  └─ make-sample-images.mjs     # `npm run images:samples` — draws the 40 sample picture-quiz images (emoji font + SVG)
+│
 ├─ packages/
 │  └─ shared/                    # @reindeer/shared — the contract between client and server
 │     └─ src/
@@ -90,7 +94,7 @@ christmasgames26/
 │        ├─ errors.ts            # ErrorCode + Ack<T> result types
 │        ├─ domain/              # Phase, QuestionStatus, Team, session views (what clients receive)
 │        ├─ content/             # zod schemas for teams + questions files
-│        └─ protocol/            # socket event maps, teacher commands, REST payload schemas, `scan:check`
+│        └─ protocol/            # socket event maps, teacher commands, REST payload schemas, `scan:check` / `scan:submit`
 │                                # (domain/cards.ts: card payload, A/B/C/D ↔ angle, ±25° tolerance)
 │  ├─ cards/                     # @reindeer/cards — card artwork: layout (all millimetres), SVG renderer, QR, PDF build
 │  └─ vision/                    # @reindeer/vision — finds the cards in a camera picture and reads the letter
@@ -113,13 +117,18 @@ christmasgames26/
 │  │     │                       #   repositories/ (postgres + in-memory implementations)
 │  │     ├─ content/             # content loader + validation (files → typed objects)
 │  │     ├─ game/                # ── domain modules ──
-│  │     │   ├─ machine.ts       #    pure state machine (transitions + guards)
-│  │     │   ├─ engine.ts        #    GameEngine: one live session, dispatch(command)
+│  │     │   ├─ machine.ts       #    pure state machine (transitions + guards; routes the answer commands)
+│  │     │   ├─ transition.ts · state.ts # result/rejection helpers · the engine state (teams, answers, boss, reopened)
+│  │     │   ├─ answer-manager.ts #   the answer rules: submit, duplicate, window, reopen (pure)
+│  │     │   ├─ score-manager.ts #    scores, correct counts, boss HP and the *published* totals — all derived from answers
+│  │     │   ├─ card-resolver.ts #    card text → team of the live roster (scan:check and scan:submit)
+│  │     │   ├─ engine.ts        #    GameEngine: one live session, dispatch(command), submitAnswer()
 │  │     │   ├─ session-manager.ts  # Game Session Manager (registry, rehydrate, persistence wiring)
+│  │     │   ├─ snapshot.ts      #    engine state ↔ stored rows; refuses an inconsistent session
 │  │     │   ├─ team-manager.ts  #    Team Manager
-│  │     │   ├─ question-manager.ts # Question Manager (server-only answer keys)
+│  │     │   ├─ question-manager.ts # Question Manager (server-only answer keys, `isCorrect`)
 │  │     │   ├─ views.ts         #    role-specific projections (no secret leakage)
-│  │     │   └─ persistence-queue.ts # coalescing write-behind queue with retry
+│  │     │   └─ persistence-queue.ts # coalescing write-behind queue with retry (snapshot + answer writes + events)
 │  │     ├─ realtime/            # Socket.IO: namespaces, handshake auth, packet gate, rate limit, presence
 │  │     └─ routes/              # REST: health/ready, auth, sessions, pairing (+ per-route rate limits)
 │  │
@@ -138,12 +147,17 @@ christmasgames26/
 │        └─ features/
 │           ├─ landing/          # role chooser, 404
 │           ├─ teacher/          # login, sessions list, control panel + panel/    (Teacher Dashboard)
+│           │                    #   panel/: devices, roster, event feed, and the question panel
+│           │                    #   (QuestionPanel · QuestionSummary · AnswerRow · EnterAnswerDialog)
 │           ├─ pairing/          # one-time code gate shared by display and scanner
 │           ├─ display/          # HUD: phase banner, TeamStrip (10 chips), BossMeter,
 │           │                    #   pause overlay, sound control                  (Main Game Screen)
+│           │                    #   question/: the question on the projector — QuestionStage → Emoji/Picture/Boss
+│           │                    #   stage, OptionGrid + tiles, voice buttons, the reveal footer
 │           ├─ scanner/          # status shell + the camera:                       (Mobile QR Scanner)
 │           │                  #   camera/ (getUserMedia, wake lock) · pipeline/ (frame grabber, scan loop) ·
-│           │                  #   vision/ (worker + client, OpenCV loader) · overlay, team tiles, card check, hints
+│           │                  #   vision/ (worker + client, OpenCV loader) · overlay, team tiles, card check, hints ·
+│           │                  #   use-answer-submission (a steady card → scan:submit) · answer-state · tile-status
 │           ├─ lab/              # Scanner Lab: distance test for trying the printed cards on a phone (/lab)
 │           ├─ audio/            # AudioManager (Howler.js)
 │           └─ scene3d/          # SceneManager (React Three Fiber) + WebGL fallback
@@ -157,21 +171,23 @@ christmasgames26/
 
 | Required module | Location | Delivered in |
 | --- | --- | --- |
-| Main Game Screen | `apps/web/src/features/display` | shell P1 · 3D race/boss P4 · cinematics P5 |
+| Main Game Screen | `apps/web/src/features/display` | shell P1 · question screens, answered ticks and reveal **P3** · 3D race/boss P4 · cinematics P5 |
 | Mobile QR Scanner | `apps/web/src/features/scanner` (+ `packages/vision`, `packages/cards`, `features/lab`) | pairing/status shell **P1** · camera, card reader, card check, Scanner Lab **P2** (real-iPhone acceptance pending) · sending answers **P3** |
-| Teacher Dashboard | `apps/web/src/features/teacher` | **P1** (flow control); answer tools P3 |
+| Teacher Dashboard | `apps/web/src/features/teacher` | flow control **P1** · question panel (key, answers, reopen, manual answer) **P3** |
 | Game Session Manager | `apps/server/src/game/session-manager.ts` (+ `engine.ts`, `machine.ts`) | **P1** |
 | Team Manager | `apps/server/src/game/team-manager.ts` | **P1** |
 | Question Manager | `apps/server/src/game/question-manager.ts` (+ `content/`) | content loading/validation/projections **P1** · answer checking **P3** |
-| Score Manager | `apps/server/src/game/score-manager.ts` | **P3** |
-| Race Manager | `apps/server/src/game/race-manager.ts` | **P4** |
-| Boss Manager | `apps/server/src/game/boss-manager.ts` | **P4** |
-| Audio Manager | `apps/web/src/features/audio` | engine + autoplay unlock + synthesized test jingle **P1** · assets **P5** |
+| Answer rules | `apps/server/src/game/answer-manager.ts` | **P3** — submit, duplicate, window, reopen; split out of the Game Session Manager so it can be tested on its own |
+| Score Manager | `apps/server/src/game/score-manager.ts` | scores, correct counts, boss HP accounting and the *published* totals **P3** |
+| Race Manager | `apps/server/src/game/race-manager.ts` | **P4** (the per-team `correctCount` it needs is already kept) |
+| Boss Manager | `apps/server/src/game/boss-manager.ts` | **P4** (the HP accounting is already in the Score Manager; the battle is P4) |
+| Audio Manager | `apps/web/src/features/audio` | engine + autoplay unlock + synthesized test jingle **P1** · interim pronunciation with the browser's voice **P3** · recorded clips **P5** |
 | 3D Scene Manager | `apps/web/src/features/scene3d` | scene registry + stack-verification scene **P1** · real scenes **P4/P5** |
 
-Score/Race/Boss managers are **not** created in Phase 1: their logic depends on answer processing (Phase 3) and the
-race/boss presentation (Phase 4). Phase 1 only reserves the state they will own (`teams[].score`, `boss.hp`) so that the
-persisted snapshot format does not change later.
+The Score Manager exists since Phase 3 because it only needs the answers. The Race and Boss managers are still **not
+created**: they are about *presenting* progress (the track, the battle), which is Phase 4. Everything they will need is
+already kept — each team's `score` and `correctCount`, the shared `boss.hp` — and derived from the same list of answers, so
+Phase 4 adds screens and animation without changing the rules or the stored data.
 
 ## 4. Layering rules
 
@@ -242,11 +258,48 @@ Design rules that came out of the measurements ([PHASE2_REPORT.md](PHASE2_REPORT
   camera; the privacy statement is shown before it).
 * The **server** decides which team a card belongs to; the phone only reports what it saw.
 
-### 5.2b A reading becomes an answer (designed now, built in Phase 3)
+### 5.2b A reading becomes an answer (built in Phase 3)
 
-`scan:submit` → server resolves the card code to a team → checks phase/question/team guards → rejects duplicates →
-compares with the **server-held** key → updates score (and boss HP in the boss battle) → acknowledges the scanner and
-broadcasts a *spoiler-free* view (the display learns "team 3 answered", not whether it was right, until reveal).
+```mermaid
+sequenceDiagram
+  autonumber
+  participant P as Scanner phone
+  participant G as /scanner namespace
+  participant E as GameEngine
+  participant Q as PersistenceQueue
+  participant DB as Postgres
+  participant V as Teacher · projector · phone
+  P->>P: card holds steady on a letter while answers are open
+  P->>G: scan:submit {payload "RR1-T07-Q", option "C", meta}
+  G->>G: whitelist · rate limit · zod · card text → team of the live roster
+  G->>E: submitAnswer(team, option, meta)
+  E->>E: machine: paused? · window open? · duplicate? · judge against the SERVER-held key
+  E->>E: store the answer; scores and boss HP are derived from it
+  E-->>V: state:sync — one view per role (the projector learns "answered", not "right")
+  E->>Q: snapshot + answer insert + audit event (one transaction)
+  Q->>DB: UPDATE game_sessions · INSERT answers · INSERT game_events
+  G-->>P: ack {ok:true, team, option} — or {ok:false, error, team?, recordedOption?}
+```
+
+The same pipeline serves the teacher's *Enter answer*: `manual_answer` reaches the machine through the teacher namespace and
+differs only in the answer's `source` (`teacher`).
+
+Design rules behind it ([STATE_MACHINE §2](STATE_MACHINE.md), [REALTIME_PROTOCOL §5](REALTIME_PROTOCOL.md)):
+
+* **The phone reports, the server decides.** The phone sends the card text and a letter. It never sends a team id, and it
+  never learns whether the letter was right — a modified phone cannot answer for a card it has not read, and cannot score.
+* **One list of answers is the single source of truth.** Scores, correct counts and the boss's HP are *derived* from the active
+  answers (`score-manager.ts`). Reopening an answer reverses its points and boss damage simply by removing it, and a stored
+  session whose totals disagree with its answers is refused when it is loaded (`snapshot.ts`).
+* **The projector sees the published state.** Its scoreboard and boss HP leave out the current question's answers until the
+  reveal, and its view of the question has no key until then (`views.ts`); the phone's view has no question at all.
+* **Order of effects:** the state broadcast goes out *before* the acknowledgement, so by the time the phone hears "accepted"
+  its own `answeredTeamIds` already contains the team.
+* **Database writes are idempotent facts** (insert an answer id once, void it once): a retried batch cannot double-count.
+
+On the phone, a card that *becomes* steady while answers are open is sent automatically (`use-answer-submission.ts`); a card
+that was already steady when the window opened is not (it may be left over from the last question) and waits for a tap on its
+tile. The first answer counts — the tile then reads *Answered*, whatever the card does next.
 
 ### 5.3 Reconnection
 
@@ -315,13 +368,29 @@ deliberately **not** part of `check`; see [Risks & testing](RISKS_AND_TESTING.md
 * **3D**: the display renders a *procedural stack-verification scene* (toon-shaded primitives: snow, gift box). It exists
   only to prove React Three Fiber, the toon pipeline and the WebGL fallback. **It is not the game's art.** Real modelled
   assets, rigs and cinematics are Phase 5; the race/boss scenes are Phase 4.
-* **Audio**: no game audio exists yet. The AudioManager ships a synthesized four-note test jingle so classroom speakers
-  can be checked; recorded pronunciation clips arrive in Phase 5.
+* **Audio**: no recorded audio exists yet. The AudioManager ships a synthesized four-note test jingle so classroom speakers
+  can be checked. **Pronunciation (Activity 1) is interim**: since Phase 3 the display reads the four English words aloud with
+  the browser's own speech synthesis (`AudioManager.pronounce`, Web Speech). It needs no files, but the voice differs from
+  computer to computer, a computer with no English voice stays silent (the screen then says so), and it follows the
+  *Enable sound* gate like everything else. Recorded clips arrive in Phase 5 behind the same call.
+* **Picture quiz images**: the 40 pictures in `apps/web/public/images/picture-quiz/` (512 × 512 WebP, ≈ 260 KB in total) are
+  **generated sample art**: emoji drawn from the Noto Color Emoji font (SIL Open Font License) plus a few hand-drawn SVGs
+  (wreath, candy cane, beanie, stocking, glass of water, four colour swatches), produced by `npm run images:samples`
+  (`scripts/make-sample-images.mjs`, which checks that every picture the content file names has a drawing and the other way
+  round). They let the whole Thai quiz be played and tested; they are **not the final artwork**, and a few Thai answers
+  (for example the colour swatches) are only as good as a flat drawing can be. The teacher's own pictures replace them under the
+  same file names (≤ 60 KB, 512 × 512; `apps/web/test/sample-pictures.test.ts` enforces it).
+* **Questions on the projector replace the 3D scene** while a question is on screen. The 3D stage is the Phase 1
+  stack-verification scene anyway; the race and the boss battle that will share the screen with the quiz are Phase 4.
+* **Boss battle (Phase 3 part)**: the shared boss HP is *accounted* (−10 per correct answer, clamped at 0, reversed by a
+  reopen) and shown as a bar, but there is no boss, no fight and no "defeated" moment on screen yet — Phase 4. The open
+  design question that 10 correct answers kill the boss ([GDD Q1](GDD.md)) is unchanged.
 * **Scanner (Phase 2)**: the camera, the card reader, the team tiles and the card check are real code — there is **no mock
   orientation detector** anywhere (project rule). What is *not* done: (1) **a real iPhone has not been tried** — the
   reader is verified on synthetic frames, on the real print files and on a Chromium fake camera playing the printed card
-  (the owner's acceptance is [CARDS.md §8](CARDS.md)); (2) the phone only reads and checks (`scan:check`) — turning a steady
-  reading into an answer (`scan:submit`) is Phase 3; (3) the phone's own roll is not compensated (hold it upright);
+  (the owner's acceptance is [CARDS.md §8](CARDS.md)); (2) **since Phase 3 a steady reading becomes an answer**
+  (`scan:submit`), but that path, too, has only run against the fake camera, never a real phone; (3) the phone's own roll is not
+  compensated (hold it upright);
   (4) the optional OpenCV clean-up is off in production because it needs `'unsafe-eval'` ([Security §6](SECURITY.md),
   GDD Q10); (5) the Scanner Lab's GitHub Pages workflow has not run on GitHub yet.
 * **Questions**: the files in `content/questions/` are *sample content* with the correct structure and counts so the
