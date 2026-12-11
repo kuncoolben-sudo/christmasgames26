@@ -1,4 +1,11 @@
-import type { ActivityId, OptionKey, Phase, SessionStatus } from '@reindeer/shared';
+import type {
+  ActivityId,
+  AnswerSource,
+  OptionKey,
+  Phase,
+  ScanMeta,
+  SessionStatus,
+} from '@reindeer/shared';
 
 /**
  * Persistence ports used by the game layer. Two implementations exist:
@@ -69,10 +76,48 @@ export interface QuestionRecord {
   correctOption: OptionKey;
 }
 
+/**
+ * One answer as stored in `answers`. The question is named by (activity, position) — the same pair the
+ * `session_questions` row has — so the game layer never needs the database's row ids of questions.
+ */
+export interface AnswerRecord {
+  id: string;
+  /** `session_teams.id` (the same uuid the engine uses for the team). */
+  teamId: string;
+  activity: ActivityId;
+  /** 1-based, like `session_questions.position`. */
+  position: number;
+  option: OptionKey;
+  isCorrect: boolean;
+  pointsAwarded: number;
+  bossDamage: number;
+  source: AnswerSource;
+  scanMeta: ScanMeta | null;
+  submittedAt: string;
+}
+
+/**
+ * A change to the `answers` table, in the order it happened. Applied in the same transaction as the snapshot and
+ * idempotent (a retried batch changes nothing the second time): an insert of a known id and a void of an
+ * already-voided answer are both no-ops.
+ */
+export type AnswerWrite =
+  | { kind: 'insert'; answer: AnswerRecord }
+  | {
+      kind: 'void';
+      answerId: string;
+      voidedAt: string;
+      /** The teacher who reopened it (`null` when the actor is not a teacher account). */
+      voidedBy: string | null;
+      reason: string;
+    };
+
 export interface StoredSession {
   session: SessionRecord;
   teams: TeamRecord[];
   questions: QuestionRecord[];
+  /** The ACTIVE (not voided) answers, oldest first. A new session has none. */
+  answers: AnswerRecord[];
 }
 
 export type ActorRole = 'teacher' | 'scanner' | 'display' | 'system';
@@ -110,6 +155,8 @@ export interface PersistInput {
   /** Omitted when only audit events changed. */
   snapshot?: SessionSnapshot | undefined;
   events: AuditEventRecord[];
+  /** Answer rows to add or void, in order. Absent when none changed. */
+  answerWrites?: AnswerWrite[] | undefined;
 }
 
 export interface SessionRepository {
@@ -118,8 +165,9 @@ export interface SessionRepository {
   load(sessionId: string): Promise<StoredSession | null>;
   listByTeacher(teacherId: string): Promise<SessionRecord[]>;
   /**
-   * Writes the snapshot and appends the events in ONE transaction. A snapshot older than what is stored
-   * (lower `version`) is skipped and reported as `stale`; events are appended regardless.
+   * Writes the snapshot, the answer changes and the events in ONE transaction. A snapshot older than what is stored
+   * (lower `version`) is skipped and reported as `stale`; answer changes and events are applied regardless (they are
+   * facts that happened, not state that a newer snapshot supersedes).
    */
   persist(input: PersistInput): Promise<'written' | 'stale'>;
   recentEvents(sessionId: string, limit: number): Promise<StoredAuditEvent[]>;

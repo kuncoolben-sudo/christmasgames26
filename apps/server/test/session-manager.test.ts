@@ -77,6 +77,97 @@ describe('SessionManager', () => {
     );
   });
 
+  it('restores answers, scores, the boss and a reopened team from the answers table after a "restart"', async () => {
+    const store = createMemoryStore();
+    const teacher = await seedTeacher(store);
+    const first = await managerOver(store);
+    const { id } = await first.manager.create(teacher.id, 'Answers restart');
+    const engine = (await first.manager.get(id))!;
+    const asTeacher = { role: 'teacher', id: teacher.id } as const;
+    const phone = { role: 'scanner', id: 'phone-1' } as const;
+    for (let i = 0; i < 4; i += 1) {
+      engine.dispatch({ type: 'advance', expectedVersion: engine.state.version }, asTeacher);
+    }
+    const [t1, t2, t3] = engine.state.teams;
+    // question 1 is keyed "B": team 1 right, team 2 wrong, team 3 right but then reopened by the teacher
+    // (each answer arrives at its own moment, as it does in a classroom: the table lists answers by time)
+    for (const [team, option] of [
+      [t1, 'B'],
+      [t2, 'A'],
+      [t3, 'B'],
+    ] as const) {
+      first.clock.advance(1_000);
+      expect(engine.submitAnswer({ teamId: team!.id, option, meta: null }, phone).ok).toBe(true);
+    }
+    expect(engine.dispatch({ type: 'reopen_answer', teamId: t3!.id }, asTeacher).ok).toBe(true);
+    expect(await first.manager.flush()).toBe(true);
+    const before = engine.state;
+
+    // the table holds the two active answers; the voided one is history
+    const stored = await store.sessions.load(id);
+    expect(stored!.answers.map((a) => a.teamId)).toEqual([t1!.id, t2!.id]);
+
+    const second = await managerOver(store, first.clock);
+    const restored = (await second.manager.get(id))!;
+    expect(restored.state).toEqual(before);
+    expect(restored.state.answers.map((a) => a.teamId)).toEqual([t1!.id, t2!.id]);
+    expect(restored.state.reopened).toEqual([t3!.id]);
+    expect(restored.state.teams[0]).toMatchObject({ score: 10, correctCount: 1 });
+    expect(restored.state.teams[2]).toMatchObject({ score: 0, correctCount: 0 });
+
+    // the one-answer rule and the reopen both survived the restart
+    expect(restored.submitAnswer({ teamId: t1!.id, option: 'C', meta: null }, phone)).toMatchObject(
+      {
+        ok: false,
+        error: { code: 'DUPLICATE_ANSWER' },
+      },
+    );
+    expect(restored.submitAnswer({ teamId: t3!.id, option: 'B', meta: null }, phone).ok).toBe(true);
+    expect(await second.manager.flush()).toBe(true);
+    expect((await store.sessions.load(id))!.answers).toHaveLength(3);
+  });
+
+  it('refuses to load a session whose answers do not add up to its stored scores', async () => {
+    const store = createMemoryStore();
+    const teacher = await seedTeacher(store);
+    const first = await managerOver(store);
+    const { id } = await first.manager.create(teacher.id, 'Tampered');
+    const engine = (await first.manager.get(id))!;
+    for (let i = 0; i < 4; i += 1) {
+      engine.dispatch(
+        { type: 'advance', expectedVersion: engine.state.version },
+        { role: 'teacher', id: teacher.id },
+      );
+    }
+    await first.manager.flush();
+    const stored = (await store.sessions.load(id))!;
+    // an extra row appears in the table that the stored scores know nothing about
+    await store.sessions.persist({
+      sessionId: id,
+      events: [],
+      answerWrites: [
+        {
+          kind: 'insert',
+          answer: {
+            id: '00000000-0000-4000-8000-000000000001',
+            teamId: stored.teams[0]!.id,
+            activity: 'emoji_challenge',
+            position: 1,
+            option: 'B',
+            isCorrect: true,
+            pointsAwarded: 10,
+            bossDamage: 0,
+            source: 'scanner',
+            scanMeta: null,
+            submittedAt: '2026-12-10T09:00:00.000Z',
+          },
+        },
+      ],
+    });
+    const second = await managerOver(store);
+    await expect(second.manager.get(id)).rejects.toMatchObject({ code: 'INTERNAL' });
+  });
+
   it('shares one load between concurrent callers', async () => {
     const store = createMemoryStore();
     const teacher = await seedTeacher(store);

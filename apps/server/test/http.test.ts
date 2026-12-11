@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import {
   apiErrorBodySchema,
   loginResponseSchema,
+  PROTOCOL_VERSION,
   sessionSummarySchema,
   type ErrorCode,
 } from '@reindeer/shared';
@@ -49,7 +50,11 @@ describe('health', () => {
     const { app } = await world();
     const res = await request(app).get('/api/health');
     expect(res.status).toBe(200);
-    expect(res.body).toMatchObject({ status: 'ok', protocol: 1, version: expect.any(String) });
+    expect(res.body).toMatchObject({
+      status: 'ok',
+      protocol: PROTOCOL_VERSION,
+      version: expect.any(String),
+    });
     expect(res.body.uptimeSec).toBeGreaterThanOrEqual(0);
   });
 

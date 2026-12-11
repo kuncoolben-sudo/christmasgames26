@@ -6,6 +6,7 @@ import {
   OPTION_KEYS,
   PAIRING_CODE_ALPHABET,
   POINTS_PER_CORRECT,
+  PROTOCOL_VERSION,
   QUESTIONS_PER_ACTIVITY,
   TEAM_COUNT,
   TOTAL_QUESTIONS,
@@ -24,6 +25,10 @@ describe('frozen project constants', () => {
       picture_quiz: 10,
       boss_battle: 5,
     });
+  });
+
+  it('is on wire protocol 2 (Phase 3: questions, answers and scan:submit)', () => {
+    expect(PROTOCOL_VERSION).toBe(2);
   });
 
   it('keeps TOTAL_QUESTIONS consistent with the per-activity counts', () => {

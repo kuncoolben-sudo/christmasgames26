@@ -2,18 +2,27 @@ import type {
   AuditEventView,
   DisplayView,
   FlowView,
+  Question,
   ScannerView,
   TeacherView,
 } from '@reindeer/shared';
 import { allowedCommands, nextStep } from './machine';
 import type { RecentEvent } from './engine';
 import type { PersistenceHealth } from './persistence-queue';
+import { QuestionManager } from './question-manager';
+import { answersToCurrent, outcomeOf, publishedTotals } from './score-manager';
 import type { EngineState } from './state';
 
 /**
  * Role-specific projections of the engine state — the only shapes that are ever sent to a client.
  * Each builder lists the fields it exposes explicitly (never spreads the state), so a field added to
  * `EngineState` later cannot leak by accident. See docs/REALTIME_PROTOCOL.md §4 for the visibility matrix.
+ *
+ * What a question reveals, and to whom:
+ *  - teacher: the question, its answer key and what every team answered (the teacher's private panel);
+ *  - display: the question WITHOUT the key and a tick per team that has answered; the key, each team's result and
+ *    the score changes only from the reveal on — and the scores and boss HP it shows are the published ones;
+ *  - scanner: no question content, only who has answered.
  */
 
 function flowView(state: EngineState): FlowView {
@@ -43,9 +52,70 @@ export function toEventView(event: RecentEvent): AuditEventView {
   };
 }
 
+/** The teacher's panel for the question the game is on: content, key and every team's answer. */
+function teacherQuestion(
+  state: EngineState,
+  question: Question | undefined,
+): TeacherView['activeQuestion'] {
+  if (!state.question || !question) return null;
+  const answers = new Map(answersToCurrent(state).map((a) => [a.teamId, a]));
+  return {
+    content: QuestionManager.toPublic(question),
+    correct: question.correct,
+    answers: [...state.teams]
+      .sort((a, b) => a.teamNo - b.teamNo)
+      .map((team) => {
+        const answer = answers.get(team.id);
+        return {
+          teamId: team.id,
+          option: answer?.option ?? null,
+          correct: answer ? answer.isCorrect : null,
+          source: answer?.source ?? null,
+          reopened: state.reopened.includes(team.id),
+        };
+      }),
+  };
+}
+
+/** Teams that have an answer on the current question, in team-number order (so the list never depends on timing). */
+function teamsWithAnswers(state: EngineState): string[] {
+  const answered = new Set(answersToCurrent(state).map((a) => a.teamId));
+  return [...state.teams]
+    .sort((a, b) => a.teamNo - b.teamNo)
+    .filter((team) => answered.has(team.id))
+    .map((team) => team.id);
+}
+
+/** The projector's question: the key and the results are included only once the question is revealed. */
+function displayQuestion(
+  state: EngineState,
+  question: Question | undefined,
+): DisplayView['activeQuestion'] {
+  if (!state.question || !question) return null;
+  const answers = new Map(answersToCurrent(state).map((a) => [a.teamId, a]));
+  const revealed = state.question.status === 'revealed';
+  return {
+    content: QuestionManager.toPublic(question),
+    answeredTeamIds: teamsWithAnswers(state),
+    reveal: revealed
+      ? {
+          correct: question.correct,
+          results: [...state.teams]
+            .sort((a, b) => a.teamNo - b.teamNo)
+            .map((team) => ({ teamId: team.id, ...outcomeOf(answers.get(team.id)) })),
+        }
+      : null,
+  };
+}
+
 export function buildTeacherView(
   state: EngineState,
-  extras: { persistence: PersistenceHealth; recentEvents: readonly RecentEvent[] },
+  extras: {
+    persistence: PersistenceHealth;
+    recentEvents: readonly RecentEvent[];
+    /** The question the game is on (see `GameEngine.currentQuestion`). */
+    question?: Question | undefined;
+  },
 ): TeacherView {
   return {
     role: 'teacher',
@@ -69,17 +139,20 @@ export function buildTeacherView(
     persistence: extras.persistence,
     deviceEpoch: state.deviceEpoch,
     recentEvents: extras.recentEvents.map(toEventView),
+    activeQuestion: teacherQuestion(state, extras.question),
   };
 }
 
-export function buildDisplayView(state: EngineState): DisplayView {
+export function buildDisplayView(state: EngineState, question?: Question | undefined): DisplayView {
+  // The projector shows PUBLISHED totals: the answers of a question that has not been revealed are not in them.
+  const published = publishedTotals(state);
   return {
     role: 'display',
     sessionId: state.sessionId,
     title: state.title,
     version: state.version,
     flow: flowView(state),
-    teams: state.teams.map((t) => ({
+    teams: published.teams.map((t) => ({
       id: t.id,
       teamNo: t.teamNo,
       name: t.name,
@@ -87,7 +160,8 @@ export function buildDisplayView(state: EngineState): DisplayView {
       emoji: t.emoji,
       score: t.score,
     })),
-    boss: { hp: state.boss.hp, maxHp: state.boss.maxHp },
+    boss: { hp: published.bossHp, maxHp: state.boss.maxHp },
+    activeQuestion: displayQuestion(state, question),
   };
 }
 
@@ -105,8 +179,10 @@ export function buildScannerView(state: EngineState): ScannerView {
       color: t.color,
       emoji: t.emoji,
     })),
-    // Scans are accepted only while a question is open and the game is not paused (server re-checks in Phase 3).
+    // The phone shows this; the server decides again for every answer it receives.
     acceptingAnswers:
       state.status === 'active' && !state.paused && state.question?.status === 'open',
+    answeredTeamIds: teamsWithAnswers(state),
+    reopenedTeamIds: [...state.reopened],
   };
 }

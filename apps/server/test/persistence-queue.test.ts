@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { AuditEventRecord, PersistInput, SessionSnapshot } from '../src/db/repositories/types';
+import type {
+  AnswerRecord,
+  AnswerWrite,
+  AuditEventRecord,
+  PersistInput,
+  SessionSnapshot,
+} from '../src/db/repositories/types';
 import { PersistenceQueue, type PersistenceHealth } from '../src/game/persistence-queue';
 import { createSilentLogger } from '../src/logging/logger';
 
@@ -25,6 +31,35 @@ const event = (type: string, version = 1): AuditEventRecord => ({
   data: {},
   at: '2026-12-10T09:00:00.000Z',
 });
+
+const answer = (id: string, teamId = 'team-1'): AnswerRecord => ({
+  id,
+  teamId,
+  activity: 'emoji_challenge',
+  position: 1,
+  option: 'B',
+  isCorrect: true,
+  pointsAwarded: 10,
+  bossDamage: 0,
+  source: 'scanner',
+  scanMeta: null,
+  submittedAt: '2026-12-10T09:00:00.000Z',
+});
+const insert = (id: string, teamId?: string): AnswerWrite => ({
+  kind: 'insert',
+  answer: answer(id, teamId),
+});
+const voidWrite = (answerId: string): AnswerWrite => ({
+  kind: 'void',
+  answerId,
+  voidedAt: '2026-12-10T09:01:00.000Z',
+  voidedBy: null,
+  reason: 'reopened by the teacher',
+});
+const writeIds = (input: PersistInput | undefined): string[] =>
+  (input?.answerWrites ?? []).map((w) =>
+    w.kind === 'insert' ? `+${w.answer.id}` : `-${w.answerId}`,
+  );
 
 interface Harness {
   queue: PersistenceQueue;
@@ -93,6 +128,92 @@ describe('PersistenceQueue', () => {
     expect(h.writes[0]!.events.map((e) => e.type)).toEqual(['a', 'b', 'c']);
     expect(h.queue.health()).toBe('ok');
     expect(h.queue.pendingSessions).toBe(0);
+  });
+
+  it('keeps every answer write, in the order they happened, when changes are coalesced', async () => {
+    const h = harness();
+    h.queue.enqueue('s1', {
+      snapshot: snapshot(1),
+      events: [event('answer_accepted', 1)],
+      answerWrites: [insert('a1')],
+    });
+    h.queue.enqueue('s1', {
+      snapshot: snapshot(2),
+      events: [event('answer_reopened', 2)],
+      answerWrites: [voidWrite('a1')],
+    });
+    h.queue.enqueue('s1', {
+      snapshot: snapshot(3),
+      events: [event('answer_accepted', 3)],
+      answerWrites: [insert('a2'), insert('a3', 'team-2')],
+    });
+    await vi.advanceTimersByTimeAsync(1);
+    expect(h.writes).toHaveLength(1);
+    // one transaction: the newest snapshot, all three events, and the writes — insert, void, then the new answers
+    expect(h.writes[0]!.snapshot?.version).toBe(3);
+    expect(writeIds(h.writes[0])).toEqual(['+a1', '-a1', '+a2', '+a3']);
+  });
+
+  it('an answer-only change (no new snapshot) is still written', async () => {
+    const h = harness();
+    h.queue.enqueue('s1', { events: [], answerWrites: [insert('a1')] });
+    await vi.advanceTimersByTimeAsync(1);
+    expect(h.writes[0]!.snapshot).toBeUndefined();
+    expect(writeIds(h.writes[0])).toEqual(['+a1']);
+  });
+
+  it('a change without answers sends no answer writes at all', async () => {
+    const h = harness();
+    h.queue.enqueue('s1', { snapshot: snapshot(1), events: [event('paused', 1)] });
+    await vi.advanceTimersByTimeAsync(1);
+    expect(writeIds(h.writes[0])).toEqual([]);
+  });
+
+  it('answers made while the database is down are written, once and in order, when it recovers', async () => {
+    const h = harness();
+    h.failNext(2);
+    h.queue.enqueue('s1', {
+      snapshot: snapshot(1),
+      events: [event('answer_accepted', 1)],
+      answerWrites: [insert('a1')],
+    });
+    await vi.advanceTimersByTimeAsync(10); // attempt 1 fails
+    expect(h.queue.health()).toBe('degraded');
+
+    h.queue.enqueue('s1', {
+      snapshot: snapshot(2),
+      events: [event('answer_reopened', 2)],
+      answerWrites: [voidWrite('a1')],
+    });
+    h.queue.enqueue('s1', {
+      snapshot: snapshot(3),
+      events: [event('answer_accepted', 3)],
+      answerWrites: [insert('a2')],
+    });
+    await vi.advanceTimersByTimeAsync(1_000); // attempt 2 fails, attempt 3 succeeds
+    expect(h.writes).toHaveLength(1);
+    expect(writeIds(h.writes[0])).toEqual(['+a1', '-a1', '+a2']);
+    expect(h.writes[0]!.events.map((e) => e.type)).toEqual([
+      'answer_accepted',
+      'answer_reopened',
+      'answer_accepted',
+    ]);
+    expect(h.queue.health()).toBe('ok');
+    expect(h.queue.pendingSessions).toBe(0);
+  });
+
+  it('a stale snapshot outcome still counts the answer writes as done (they were applied)', async () => {
+    const h = harness();
+    h.setOutcome('stale');
+    h.queue.enqueue('s1', {
+      snapshot: snapshot(1),
+      events: [],
+      answerWrites: [insert('a1')],
+    });
+    await vi.advanceTimersByTimeAsync(1);
+    expect(h.writes).toHaveLength(1);
+    expect(h.queue.pendingSessions).toBe(0);
+    expect(h.queue.health()).toBe('ok');
   });
 
   it('keeps the higher-version snapshot even if an older one arrives later', async () => {

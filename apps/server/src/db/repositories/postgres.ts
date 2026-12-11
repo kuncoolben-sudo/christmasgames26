@@ -1,7 +1,16 @@
-import type { ActivityId, OptionKey, Phase, SessionStatus } from '@reindeer/shared';
+import type {
+  ActivityId,
+  AnswerSource,
+  OptionKey,
+  Phase,
+  ScanMeta,
+  SessionStatus,
+} from '@reindeer/shared';
 import type { Db, Queryable } from '../db';
 import type {
   ActorRole,
+  AnswerRecord,
+  AnswerWrite,
   AuditEventRecord,
   EventData,
   NewTeacher,
@@ -115,6 +124,34 @@ interface QuestionRow {
   correct_option: OptionKey;
 }
 
+interface AnswerRow {
+  id: string;
+  team_id: string;
+  activity: ActivityId;
+  position: number;
+  selected_option: OptionKey;
+  is_correct: boolean;
+  points_awarded: number;
+  boss_damage: number;
+  source: AnswerSource;
+  scan_meta: ScanMeta | null;
+  submitted_at: Timestamp;
+}
+
+const answerFromRow = (r: AnswerRow): AnswerRecord => ({
+  id: r.id,
+  teamId: r.team_id,
+  activity: r.activity,
+  position: r.position,
+  option: r.selected_option,
+  isCorrect: r.is_correct,
+  pointsAwarded: r.points_awarded,
+  bossDamage: r.boss_damage,
+  source: r.source,
+  scanMeta: r.scan_meta,
+  submittedAt: iso(r.submitted_at),
+});
+
 interface EventRow {
   id: string | number;
   version: number;
@@ -159,10 +196,75 @@ async function insertEvents(
   }
 }
 
+/**
+ * Applies the answer changes of one persisted batch. Every statement is idempotent, because a batch whose commit
+ * was acknowledged too late is sent again:
+ *  - an insert names the question by (activity, position) and is skipped when the answer id exists already;
+ *  - a void only touches an answer that is still active.
+ * A change that cannot be applied at all (the question or the answer does not exist) is a bug upstream and fails
+ * the whole transaction loudly instead of being swallowed.
+ */
+async function applyAnswerWrites(
+  tx: Queryable,
+  sessionId: string,
+  writes: readonly AnswerWrite[],
+): Promise<void> {
+  for (const write of writes) {
+    if (write.kind === 'insert') {
+      const a = write.answer;
+      const inserted = await tx.query(
+        `insert into answers
+           (id, session_id, question_id, team_id, selected_option, is_correct, points_awarded,
+            boss_damage, source, scan_meta, submitted_at)
+         select $1, $2, q.id, $3, $4, $5, $6, $7, $8, $9::jsonb, $10
+           from session_questions q
+          where q.session_id = $2 and q.activity = $11 and q.position = $12
+         on conflict (id) do nothing`,
+        [
+          a.id,
+          sessionId,
+          a.teamId,
+          a.option,
+          a.isCorrect,
+          a.pointsAwarded,
+          a.bossDamage,
+          a.source,
+          a.scanMeta === null ? null : JSON.stringify(a.scanMeta),
+          a.submittedAt,
+          a.activity,
+          a.position,
+        ],
+      );
+      if (inserted.rowCount === 0) {
+        // Either the answer is already stored (a retried batch — fine) or the question does not exist (a bug).
+        const known = await tx.query('select 1 from answers where id = $1', [a.id]);
+        if (known.rowCount === 0) {
+          throw new Error(
+            `answer ${a.id}: no question ${a.activity} #${a.position} in this session`,
+          );
+        }
+      }
+    } else {
+      const voided = await tx.query(
+        `update answers set voided_at = $3, voided_by = $4, void_reason = $5
+          where id = $1 and session_id = $2 and voided_at is null`,
+        [write.answerId, sessionId, write.voidedAt, write.voidedBy, write.reason],
+      );
+      if (voided.rowCount === 0) {
+        const known = await tx.query('select 1 from answers where id = $1 and session_id = $2', [
+          write.answerId,
+          sessionId,
+        ]);
+        if (known.rowCount === 0) throw new Error(`cannot void unknown answer ${write.answerId}`);
+      }
+    }
+  }
+}
+
 class PostgresSessionRepository implements SessionRepository {
   constructor(private readonly db: Db) {}
 
-  async create({ session, teams, questions }: StoredSession): Promise<void> {
+  async create({ session, teams, questions, answers }: StoredSession): Promise<void> {
     await this.db.transaction(async (tx) => {
       await tx.query(
         `insert into game_sessions
@@ -220,6 +322,12 @@ class PostgresSessionRepository implements SessionRepository {
           ],
         );
       }
+      // A brand-new session has no answers; importing one that has (a restore from a backup) goes the same way.
+      await applyAnswerWrites(
+        tx,
+        session.id,
+        answers.map((answer) => ({ kind: 'insert' as const, answer })),
+      );
     });
   }
 
@@ -239,8 +347,18 @@ class PostgresSessionRepository implements SessionRepository {
          from session_questions where session_id = $1 order by ${ACTIVITY_ORDER}, position`,
       [sessionId],
     );
+    const answers = await this.db.query<AnswerRow>(
+      `select a.id, a.team_id, q.activity, q.position, a.selected_option, a.is_correct,
+              a.points_awarded, a.boss_damage, a.source, a.scan_meta, a.submitted_at
+         from answers a
+         join session_questions q on q.session_id = a.session_id and q.id = a.question_id
+        where a.session_id = $1 and a.voided_at is null
+        order by a.submitted_at, a.id`,
+      [sessionId],
+    );
     return {
       session: sessionFromRow(row),
+      answers: answers.rows.map(answerFromRow),
       teams: teams.rows.map((t): TeamRecord => ({
         id: t.id,
         teamNo: t.team_no,
@@ -270,7 +388,12 @@ class PostgresSessionRepository implements SessionRepository {
     return rows.map(sessionFromRow);
   }
 
-  async persist({ sessionId, snapshot, events }: PersistInput): Promise<'written' | 'stale'> {
+  async persist({
+    sessionId,
+    snapshot,
+    events,
+    answerWrites,
+  }: PersistInput): Promise<'written' | 'stale'> {
     return this.db.transaction(async (tx) => {
       let outcome: 'written' | 'stale' = 'written';
       if (snapshot) {
@@ -308,6 +431,7 @@ class PostgresSessionRepository implements SessionRepository {
           }
         }
       }
+      await applyAnswerWrites(tx, sessionId, answerWrites ?? []);
       await insertEvents(tx, sessionId, events);
       return outcome;
     });

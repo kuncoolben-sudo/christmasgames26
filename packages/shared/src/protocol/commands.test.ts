@@ -42,6 +42,38 @@ describe('teacherCommandSchema', () => {
   });
 });
 
+describe('teacherCommandSchema — answer commands', () => {
+  it('accepts reopen_answer and manual_answer with or without expectedVersion', () => {
+    expect(teacherCommandSchema.parse({ type: 'reopen_answer', teamId: 'team-3' })).toEqual({
+      type: 'reopen_answer',
+      teamId: 'team-3',
+    });
+    expect(
+      teacherCommandSchema.parse({
+        type: 'manual_answer',
+        teamId: 'team-3',
+        option: 'D',
+        expectedVersion: 12,
+      }),
+    ).toEqual({ type: 'manual_answer', teamId: 'team-3', option: 'D', expectedVersion: 12 });
+  });
+
+  it('refuses a missing team, a letter outside A–D and extra fields', () => {
+    for (const bad of [
+      { type: 'reopen_answer' },
+      { type: 'reopen_answer', teamId: '' },
+      { type: 'reopen_answer', teamId: 'x'.repeat(65) },
+      { type: 'manual_answer', teamId: 't' },
+      { type: 'manual_answer', teamId: 't', option: 'E' },
+      { type: 'manual_answer', teamId: 't', option: 'a' },
+      { type: 'manual_answer', teamId: 't', option: 'A', points: 10 },
+      { type: 'reopen_answer', teamId: 't', option: 'A' },
+    ]) {
+      expect(teacherCommandSchema.safeParse(bad).success).toBe(false);
+    }
+  });
+});
+
 describe('teamNameSchema', () => {
   it('trims and accepts ordinary, Thai and emoji names', () => {
     expect(teamNameSchema.parse('  Rudolph  ')).toBe('Rudolph');

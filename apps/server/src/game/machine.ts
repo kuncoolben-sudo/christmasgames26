@@ -1,16 +1,21 @@
 import {
   ACTIVITY_BY_QUESTION_PHASE,
   isQuestionPhase,
-  type ActivityId,
-  type ApiError,
-  type ErrorCode,
+  type AnswerSource,
   type NextStepKey,
+  type OptionKey,
   type Phase,
+  type ScanMeta,
   type TeacherCommand,
   type TeacherCommandType,
 } from '@reindeer/shared';
-import type { Actor, AuditEventInput, EngineState, QuestionCursor } from './state';
+import { reopenAnswer, submitAnswer } from './answer-manager';
+import { answersToCurrent } from './score-manager';
+import type { AuditEventInput, EngineState, QuestionCursor } from './state';
 import { renameTeam } from './team-manager';
+import { reject, touch, type MachineContext, type MachineResult } from './transition';
+
+export type { AnswerChange, MachineContext, MachineResult, QuestionCounts } from './transition';
 
 /**
  * The game state machine — a pure function, no I/O (docs/STATE_MACHINE.md).
@@ -18,16 +23,19 @@ import { renameTeam } from './team-manager';
  * A rejected command never changes anything; an accepted command that changes state bumps `version` by exactly 1.
  */
 
-export type QuestionCounts = Readonly<Record<ActivityId, number>>;
-
-export interface MachineContext {
-  questionCounts: QuestionCounts;
-  now: Date;
-  actor: Actor;
+/**
+ * What a scanner phone's accepted reading turns into: not a teacher command (it cannot be sent over the teacher
+ * socket — `teacherCommandSchema` has no such type), but the same answer rules as the teacher's manual answer.
+ */
+export interface SubmitAnswerCommand {
+  type: 'submit_answer';
+  teamId: string;
+  option: OptionKey;
+  source: AnswerSource;
+  meta: ScanMeta | null;
 }
 
-export type MachineResult =
-  { ok: true; state: EngineState; events: AuditEventInput[] } | { ok: false; error: ApiError };
+export type MachineCommand = TeacherCommand | SubmitAnswerCommand;
 
 type FlowNode =
   { kind: 'simple'; next: Phase } | { kind: 'questions'; next: Phase } | { kind: 'terminal' };
@@ -50,20 +58,6 @@ export const FLOW: Readonly<Record<Phase, FlowNode>> = {
   finished: { kind: 'terminal' },
 };
 
-const reject = (code: ErrorCode, message: string): MachineResult => ({
-  ok: false,
-  error: { code, message },
-});
-
-function touch(state: EngineState, ctx: MachineContext, patch: Partial<EngineState>): EngineState {
-  return {
-    ...state,
-    ...patch,
-    version: state.version + 1,
-    updatedAt: ctx.now.toISOString(),
-  };
-}
-
 function enterPhase(
   state: EngineState,
   phase: Phase,
@@ -73,7 +67,7 @@ function enterPhase(
     { type: 'phase_changed', data: { from: state.phase, to: phase } },
   ];
   const at = ctx.now.toISOString();
-  const patch: Partial<EngineState> = { phase, question: null };
+  const patch: Partial<EngineState> = { phase, question: null, reopened: [] };
 
   if (isQuestionPhase(phase)) {
     const activity = ACTIVITY_BY_QUESTION_PHASE[phase];
@@ -128,7 +122,7 @@ function advance(state: EngineState, ctx: MachineContext): MachineResult {
       const next: QuestionCursor = { ...cursor, index: cursor.index + 1, status: 'presenting' };
       return {
         ok: true,
-        state: touch(state, ctx, { question: next }),
+        state: touch(state, ctx, { question: next, reopened: [] }),
         events: [
           {
             type: 'question_status_changed',
@@ -145,15 +139,16 @@ function advance(state: EngineState, ctx: MachineContext): MachineResult {
 
 export function reduce(
   state: EngineState,
-  command: TeacherCommand,
+  command: MachineCommand,
   ctx: MachineContext,
 ): MachineResult {
   if (state.status !== 'active') return reject('SESSION_CLOSED', 'This session has ended');
 
-  if (command.expectedVersion !== undefined && command.expectedVersion !== state.version) {
+  const expectedVersion = 'expectedVersion' in command ? command.expectedVersion : undefined;
+  if (expectedVersion !== undefined && expectedVersion !== state.version) {
     return reject(
       'STALE_STATE',
-      `The game moved on (expected version ${command.expectedVersion}, now ${state.version})`,
+      `The game moved on (expected version ${expectedVersion}, now ${state.version})`,
     );
   }
 
@@ -198,6 +193,19 @@ export function reduce(
       };
     }
 
+    case 'reopen_answer':
+      return reopenAnswer(state, { teamId: command.teamId }, ctx);
+
+    case 'manual_answer':
+      return submitAnswer(
+        state,
+        { teamId: command.teamId, option: command.option, source: 'teacher', meta: null },
+        ctx,
+      );
+
+    case 'submit_answer':
+      return submitAnswer(state, command, ctx);
+
     case 'end_session':
       return {
         ok: true,
@@ -217,7 +225,20 @@ export function allowedCommands(state: EngineState): TeacherCommandType[] {
   if (state.paused) return ['resume', 'rename_team', 'end_session'];
   const commands: TeacherCommandType[] = ['advance'];
   if (state.phase !== 'lobby') commands.push('pause');
-  commands.push('rename_team', 'end_session');
+  commands.push('rename_team');
+  const cursor = state.question;
+  // Reopening needs an answer to take back; a manual answer needs a question that is taking answers (or a team
+  // that was reopened). The server re-checks both per team — this only tells the dashboard what to offer.
+  if (cursor && cursor.status !== 'presenting' && answersToCurrent(state).length > 0) {
+    commands.push('reopen_answer');
+  }
+  if (
+    cursor &&
+    (cursor.status === 'open' || (cursor.status !== 'presenting' && state.reopened.length > 0))
+  ) {
+    commands.push('manual_answer');
+  }
+  commands.push('end_session');
   return commands;
 }
 

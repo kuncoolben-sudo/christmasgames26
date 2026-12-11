@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type {
+  AnswerRecord,
+  AnswerWrite,
   AuditEventRecord,
   NewTeacher,
   PersistInput,
@@ -66,9 +68,16 @@ class MemoryTeacherRepository implements TeacherRepository {
   }
 }
 
+interface MemoryAnswer {
+  record: AnswerRecord;
+  voided: { at: string; by: string | null; reason: string } | null;
+}
+
 class MemorySessionRepository implements SessionRepository {
   private readonly sessions = new Map<string, StoredSession>();
   private readonly events = new Map<string, StoredAuditEvent[]>();
+  /** Every answer ever written (voided ones included, like the table); `load` returns the active ones. */
+  private readonly answers = new Map<string, MemoryAnswer[]>();
   private nextEventId = 1;
 
   create(session: StoredSession): Promise<void> {
@@ -77,13 +86,29 @@ class MemorySessionRepository implements SessionRepository {
     }
     if (this.sessions.has(session.session.id))
       return Promise.reject(new Error('duplicate session id'));
-    this.sessions.set(session.session.id, structuredClone(session));
+    const rows: MemoryAnswer[] = [];
+    try {
+      applyAnswerWrites(
+        rows,
+        session.answers.map((answer) => ({ kind: 'insert' as const, answer })),
+        session,
+      );
+    } catch (error) {
+      return Promise.reject(error instanceof Error ? error : new Error(String(error)));
+    }
+    this.sessions.set(session.session.id, structuredClone({ ...session, answers: [] }));
+    this.answers.set(session.session.id, rows);
     return Promise.resolve();
   }
 
   load(sessionId: string): Promise<StoredSession | null> {
     const found = this.sessions.get(sessionId);
-    return Promise.resolve(found ? structuredClone(found) : null);
+    if (!found) return Promise.resolve(null);
+    const active = (this.answers.get(sessionId) ?? [])
+      .filter((row) => row.voided === null)
+      .map((row) => row.record)
+      .sort((a, b) => a.submittedAt.localeCompare(b.submittedAt) || a.id.localeCompare(b.id));
+    return Promise.resolve(structuredClone({ ...found, answers: active }));
   }
 
   listByTeacher(teacherId: string): Promise<SessionRecord[]> {
@@ -94,9 +119,22 @@ class MemorySessionRepository implements SessionRepository {
     return Promise.resolve(structuredClone(rows));
   }
 
-  persist({ sessionId, snapshot, events }: PersistInput): Promise<'written' | 'stale'> {
+  persist({
+    sessionId,
+    snapshot,
+    events,
+    answerWrites,
+  }: PersistInput): Promise<'written' | 'stale'> {
     const stored = this.sessions.get(sessionId);
     if (!stored) return Promise.reject(new Error(`unknown session ${sessionId}`));
+    // Like a transaction: if an answer write is refused nothing of this batch is applied.
+    const rows = structuredClone(this.answers.get(sessionId) ?? []);
+    try {
+      applyAnswerWrites(rows, answerWrites ?? [], stored);
+    } catch (error) {
+      return Promise.reject(error instanceof Error ? error : new Error(String(error)));
+    }
+    this.answers.set(sessionId, rows);
     let outcome: 'written' | 'stale' = 'written';
     if (snapshot) {
       if (snapshot.version < stored.session.version) {
@@ -131,6 +169,46 @@ class MemorySessionRepository implements SessionRepository {
   recentEvents(sessionId: string, limit: number): Promise<StoredAuditEvent[]> {
     const log = this.events.get(sessionId) ?? [];
     return Promise.resolve(structuredClone(log.slice(-limit)));
+  }
+}
+
+/**
+ * The same rules the tables enforce: an answer belongs to a team and a question of ITS session (the foreign keys),
+ * there is one ACTIVE answer per team and question (a second is refused), an insert of a known id and a void of an
+ * already-voided answer are no-ops (so a retried batch is harmless), and a void of an answer that was never written
+ * is an error.
+ */
+function applyAnswerWrites(
+  rows: MemoryAnswer[],
+  writes: readonly AnswerWrite[],
+  session: Pick<StoredSession, 'teams' | 'questions'>,
+): void {
+  for (const write of writes) {
+    if (write.kind === 'insert') {
+      const a = write.answer;
+      if (rows.some((row) => row.record.id === a.id)) continue;
+      if (!session.teams.some((team) => team.id === a.teamId)) {
+        throw new Error(`answer ${a.id}: team ${a.teamId} is not in this session`);
+      }
+      if (!session.questions.some((q) => q.activity === a.activity && q.position === a.position)) {
+        throw new Error(`answer ${a.id}: no question ${a.activity} #${a.position} in this session`);
+      }
+      const clash = rows.some(
+        (row) =>
+          row.voided === null &&
+          row.record.teamId === a.teamId &&
+          row.record.activity === a.activity &&
+          row.record.position === a.position,
+      );
+      if (clash) {
+        throw new Error('answers_one_active_per_team_question violated');
+      }
+      rows.push({ record: structuredClone(a), voided: null });
+    } else {
+      const row = rows.find((candidate) => candidate.record.id === write.answerId);
+      if (!row) throw new Error(`cannot void unknown answer ${write.answerId}`);
+      row.voided ??= { at: write.voidedAt, by: write.voidedBy, reason: write.reason };
+    }
   }
 }
 

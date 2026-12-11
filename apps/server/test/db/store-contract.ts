@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
+import type { ActivityId, OptionKey } from '@reindeer/shared';
 import type {
+  AnswerRecord,
+  AnswerWrite,
   AuditEventRecord,
   SessionSnapshot,
   Store,
@@ -67,6 +70,42 @@ const event = (
   version,
   data,
   at: `2026-12-10T09:00:0${version % 10}.000Z`,
+});
+
+/** `n` seconds after 09:00:00 — distinct, ordered timestamps (the table keeps milliseconds). */
+const at = (n: number): string => new Date(Date.UTC(2026, 11, 10, 9, 0, n)).toISOString();
+
+function answerRecord(
+  stored: StoredSession,
+  teamNo: number,
+  activity: ActivityId,
+  position: number,
+  option: OptionKey,
+  patch: Partial<AnswerRecord> = {},
+): AnswerRecord {
+  return {
+    id: randomUUID(),
+    teamId: stored.teams.find((t) => t.teamNo === teamNo)!.id,
+    activity,
+    position,
+    option,
+    isCorrect: true,
+    pointsAwarded: 10,
+    bossDamage: 0,
+    source: 'scanner',
+    scanMeta: null,
+    submittedAt: at(teamNo),
+    ...patch,
+  };
+}
+
+const insertOf = (answer: AnswerRecord): AnswerWrite => ({ kind: 'insert', answer });
+const voidOf = (answerId: string, voidedBy: string | null, voidedAt = at(30)): AnswerWrite => ({
+  kind: 'void',
+  answerId,
+  voidedAt,
+  voidedBy,
+  reason: 'reopened by the teacher',
 });
 
 function snapshotAt(state: EngineState, patch: Partial<SessionSnapshot>): SessionSnapshot {
@@ -320,6 +359,207 @@ export function describeStoreContract(
         ).rejects.toThrow();
         await store.sessions.create(stored);
         expect(await store.sessions.recentEvents(state.sessionId, 5)).toEqual([]);
+      }));
+
+    it('answers: a new session has none; persist stores them with the snapshot and load returns them oldest first', () =>
+      withStore(async (store) => {
+        const { stored, state } = await fixture(store);
+        await store.sessions.create(stored);
+        expect((await store.sessions.load(state.sessionId))!.answers).toEqual([]);
+
+        const right = answerRecord(stored, 1, 'emoji_challenge', 1, 'B', {
+          scanMeta: { confidence: 0.93, angleDeg: 92, frameId: 41, capturedAt: 1_000 },
+        });
+        const wrong = answerRecord(stored, 2, 'emoji_challenge', 1, 'A', {
+          isCorrect: false,
+          pointsAwarded: 0,
+        });
+        const handWritten = answerRecord(stored, 3, 'emoji_challenge', 1, 'B', {
+          source: 'teacher',
+        });
+        const laterQuestion = answerRecord(stored, 1, 'emoji_challenge', 2, 'D');
+        const boss = answerRecord(stored, 4, 'boss_battle', 2, 'C', { bossDamage: 10 });
+        const all = [right, wrong, handWritten, laterQuestion, boss];
+        // distinct, increasing submission times, written in that order
+        all.forEach((a, i) => (a.submittedAt = at(i + 1)));
+
+        const outcome = await store.sessions.persist({
+          sessionId: state.sessionId,
+          snapshot: toSessionSnapshot({ ...state, version: 5 }),
+          events: [event(5, 'answer_accepted')],
+          answerWrites: all.map(insertOf),
+        });
+        expect(outcome).toBe('written');
+
+        const loaded = (await store.sessions.load(state.sessionId))!;
+        expect(loaded.session.version).toBe(5);
+        expect(loaded.answers).toEqual(all);
+        expect(loaded.answers[0]!.scanMeta).toEqual({
+          confidence: 0.93,
+          angleDeg: 92,
+          frameId: 41,
+          capturedAt: 1_000,
+        });
+        expect(loaded.answers[4]).toMatchObject({ activity: 'boss_battle', bossDamage: 10 });
+        // a different session sees none of them
+        const other = await fixture(store, 'other');
+        await store.sessions.create(other.stored);
+        expect((await store.sessions.load(other.state.sessionId))!.answers).toEqual([]);
+      }));
+
+    it('answers: a void takes the answer out of the active list and frees the team to answer again', () =>
+      withStore(async (store) => {
+        const { stored, state, teacherId } = await fixture(store);
+        await store.sessions.create(stored);
+        const first = answerRecord(stored, 1, 'emoji_challenge', 1, 'A', {
+          isCorrect: false,
+          pointsAwarded: 0,
+        });
+        const neighbour = answerRecord(stored, 2, 'emoji_challenge', 1, 'B');
+        await store.sessions.persist({
+          sessionId: state.sessionId,
+          events: [],
+          answerWrites: [insertOf(first), insertOf(neighbour)],
+        });
+
+        await store.sessions.persist({
+          sessionId: state.sessionId,
+          events: [event(6, 'answer_reopened')],
+          answerWrites: [voidOf(first.id, teacherId)],
+        });
+        expect((await store.sessions.load(state.sessionId))!.answers).toEqual([neighbour]);
+
+        const second = answerRecord(stored, 1, 'emoji_challenge', 1, 'B', { submittedAt: at(40) });
+        await store.sessions.persist({
+          sessionId: state.sessionId,
+          events: [],
+          answerWrites: [insertOf(second)],
+        });
+        expect((await store.sessions.load(state.sessionId))!.answers).toEqual([neighbour, second]);
+
+        // the actor of a void need not be a teacher account (e.g. a system repair)
+        await store.sessions.persist({
+          sessionId: state.sessionId,
+          events: [],
+          answerWrites: [voidOf(second.id, null, at(50))],
+        });
+        expect((await store.sessions.load(state.sessionId))!.answers).toEqual([neighbour]);
+      }));
+
+    it('answers: replaying a batch changes nothing (the write-behind queue retries after a failure)', () =>
+      withStore(async (store) => {
+        const { stored, state, teacherId } = await fixture(store);
+        await store.sessions.create(stored);
+        const a = answerRecord(stored, 1, 'emoji_challenge', 1, 'A');
+        const b = answerRecord(stored, 2, 'emoji_challenge', 1, 'B');
+        const batch = [insertOf(a), insertOf(b), voidOf(a.id, teacherId)];
+        for (let i = 0; i < 3; i += 1) {
+          await store.sessions.persist({
+            sessionId: state.sessionId,
+            events: [],
+            answerWrites: batch,
+          });
+        }
+        expect((await store.sessions.load(state.sessionId))!.answers).toEqual([b]);
+      }));
+
+    it('answers: one active answer per team and question — a second one is refused and the batch is rolled back', () =>
+      withStore(async (store) => {
+        const { stored, state } = await fixture(store);
+        await store.sessions.create(stored);
+        const first = answerRecord(stored, 1, 'emoji_challenge', 1, 'A');
+        await store.sessions.persist({
+          sessionId: state.sessionId,
+          events: [],
+          answerWrites: [insertOf(first)],
+        });
+
+        const elsewhere = answerRecord(stored, 5, 'emoji_challenge', 1, 'C');
+        const clash = answerRecord(stored, 1, 'emoji_challenge', 1, 'B'); // same team, same question
+        await expect(
+          store.sessions.persist({
+            sessionId: state.sessionId,
+            snapshot: toSessionSnapshot({ ...state, version: 9 }),
+            events: [event(9, 'must_not_be_stored')],
+            answerWrites: [insertOf(elsewhere), insertOf(clash)],
+          }),
+        ).rejects.toThrow();
+
+        // all or nothing: not the neighbour, not the snapshot, not the event
+        const loaded = (await store.sessions.load(state.sessionId))!;
+        expect(loaded.answers).toEqual([first]);
+        expect(loaded.session.version).toBe(0);
+        expect(await store.sessions.recentEvents(state.sessionId, 5)).toEqual([]);
+      }));
+
+    it('answers: a question or a team that is not in the session, and a void of an unknown answer, are errors', () =>
+      withStore(async (store) => {
+        const { stored, state, teacherId } = await fixture(store);
+        await store.sessions.create(stored);
+        const good = answerRecord(stored, 1, 'emoji_challenge', 1, 'A');
+        const noSuchQuestion = answerRecord(stored, 2, 'emoji_challenge', 11, 'A');
+        const noSuchBossQuestion = answerRecord(stored, 2, 'boss_battle', 6, 'A');
+        const noSuchTeam = answerRecord(stored, 3, 'emoji_challenge', 1, 'A', {
+          teamId: randomUUID(),
+        });
+        for (const bad of [noSuchQuestion, noSuchBossQuestion, noSuchTeam]) {
+          await expect(
+            store.sessions.persist({
+              sessionId: state.sessionId,
+              events: [],
+              answerWrites: [insertOf(good), insertOf(bad)],
+            }),
+          ).rejects.toThrow();
+        }
+        await expect(
+          store.sessions.persist({
+            sessionId: state.sessionId,
+            events: [],
+            answerWrites: [insertOf(good), voidOf(randomUUID(), teacherId)],
+          }),
+        ).rejects.toThrow();
+        expect((await store.sessions.load(state.sessionId))!.answers).toEqual([]);
+      }));
+
+    it('answers: a stale snapshot is skipped, but the answers written with it still count', () =>
+      withStore(async (store) => {
+        const { stored, state } = await fixture(store);
+        await store.sessions.create(stored);
+        expect(
+          await store.sessions.persist({
+            sessionId: state.sessionId,
+            snapshot: toSessionSnapshot({ ...state, version: 8 }),
+            events: [],
+          }),
+        ).toBe('written');
+        const late = answerRecord(stored, 1, 'emoji_challenge', 1, 'B');
+        expect(
+          await store.sessions.persist({
+            sessionId: state.sessionId,
+            snapshot: toSessionSnapshot({ ...state, version: 7 }),
+            events: [event(7, 'late')],
+            answerWrites: [insertOf(late)],
+          }),
+        ).toBe('stale');
+        const loaded = (await store.sessions.load(state.sessionId))!;
+        expect(loaded.session.version).toBe(8);
+        expect(loaded.answers).toEqual([late]);
+      }));
+
+    it('answers: a stored session may be created with answers already in it', () =>
+      withStore(async (store) => {
+        const base = await fixture(store);
+        const a = answerRecord(base.stored, 1, 'emoji_challenge', 1, 'B');
+        const b = answerRecord(base.stored, 2, 'emoji_challenge', 1, 'C');
+        await store.sessions.create({ ...base.stored, answers: [a, b] });
+        expect((await store.sessions.load(base.state.sessionId))!.answers).toEqual([a, b]);
+
+        const broken = await fixture(store, 'broken');
+        const orphan = answerRecord(broken.stored, 1, 'emoji_challenge', 99, 'A');
+        await expect(
+          store.sessions.create({ ...broken.stored, answers: [orphan] }),
+        ).rejects.toThrow();
+        expect(await store.sessions.load(broken.state.sessionId)).toBeNull(); // nothing left behind
       }));
 
     it('recentEvents: returns the newest N in chronological order, scoped to the session', () =>

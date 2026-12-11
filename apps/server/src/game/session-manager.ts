@@ -102,7 +102,7 @@ export class SessionManager {
 
     await store.sessions.create(toStoredSession(state, questions.toRecords(ids)));
 
-    const engine = this.register(new GameEngine({ state, questions, clock, logger }));
+    const engine = this.register(new GameEngine({ state, questions, clock, ids, logger }));
     engine.audit(
       'session_created',
       { contentVersion: content.version, contentStatus: content.status },
@@ -171,7 +171,7 @@ export class SessionManager {
   }
 
   private async load(sessionId: string): Promise<GameEngine | null> {
-    const { store, clock, logger } = this.deps;
+    const { store, clock, ids, logger } = this.deps;
     const stored = await store.sessions.load(sessionId);
     if (!stored) return null;
     try {
@@ -179,7 +179,7 @@ export class SessionManager {
       const state = stateFromStored(stored, questions.counts());
       const recentEvents = await store.sessions.recentEvents(sessionId, RECENT_EVENT_LIMIT);
       logger.info({ sessionId, version: state.version, phase: state.phase }, 'session restored');
-      return this.register(new GameEngine({ state, questions, clock, logger, recentEvents }));
+      return this.register(new GameEngine({ state, questions, clock, ids, logger, recentEvents }));
     } catch (error) {
       logger.error({ err: error, sessionId }, 'stored session is invalid and was not loaded');
       throw new AppError('INTERNAL', 'The session could not be restored', { cause: error });
@@ -191,6 +191,7 @@ export class SessionManager {
       this.deps.queue.enqueue(engine.sessionId, {
         snapshot: change.stateChanged ? toSessionSnapshot(change.state) : undefined,
         events: change.events,
+        answerWrites: change.answerWrites,
       });
       for (const listener of [...this.listeners]) {
         try {

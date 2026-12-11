@@ -7,15 +7,17 @@ import {
   SOCKET_TUNING,
   fail,
   scanCheckRequestSchema,
+  scanSubmitRequestSchema,
   teacherCommandSchema,
   type Ack,
   type Presence,
   type RevokedReason,
   type Role,
+  type ScanSubmitResult,
   type StateSyncPayload,
 } from '@reindeer/shared';
 import type { ServerContext } from '../context';
-import { resolveCard } from '../game/card-resolver';
+import { findCardTeam, resolveCard, toScannedTeam } from '../game/card-resolver';
 import type { EngineChange, GameEngine } from '../game/engine';
 import { buildDisplayView, buildScannerView, buildTeacherView } from '../game/views';
 import { authenticateHandshake, toConnectError } from './handshake';
@@ -140,6 +142,7 @@ export function createRealtime(httpServer: HttpServer, ctx: ServerContext): Real
     const view = buildTeacherView(engine.state, {
       persistence: queue.health(),
       recentEvents: engine.recentEvents(),
+      question: engine.currentQuestion(),
     });
     emitSync(target, envelope(engine.state.version, view));
   };
@@ -150,7 +153,10 @@ export function createRealtime(httpServer: HttpServer, ctx: ServerContext): Real
         sendTeacherState(target, engine);
         return;
       case 'display':
-        emitSync(target, envelope(engine.state.version, buildDisplayView(engine.state)));
+        emitSync(
+          target,
+          envelope(engine.state.version, buildDisplayView(engine.state, engine.currentQuestion())),
+        );
         return;
       case 'scanner':
         emitSync(target, envelope(engine.state.version, buildScannerView(engine.state)));
@@ -308,6 +314,49 @@ export function createRealtime(httpServer: HttpServer, ctx: ServerContext): Real
           } catch (error) {
             logger.error({ err: error, sessionId }, 'scan:check failed');
             reply(ack, fail('INTERNAL', 'The card could not be checked'));
+          }
+        })();
+      });
+
+      // Phase 3: the answer. The phone says "this card shows letter X"; WHO the card belongs to, whether the
+      // question takes answers, whether the team already answered and whether the letter is right are all decided
+      // here. Only the outcome is logged, never the card text.
+      socket.on('scan:submit', (first: unknown, second: unknown) => {
+        const { payload, ack } = payloadAndAck(first, second);
+        const parsed = scanSubmitRequestSchema.safeParse(payload);
+        if (!parsed.success) {
+          reply(ack, fail('INVALID_PAYLOAD', 'That answer is not valid'));
+          return;
+        }
+        void (async () => {
+          try {
+            const engine = sessions.peek(sessionId) ?? (await sessions.get(sessionId));
+            if (!engine) {
+              reply(ack, fail('NOT_FOUND', 'Session not found'));
+              return;
+            }
+            const card = findCardTeam(engine.state.teams, parsed.data.payload);
+            if (!card.ok) {
+              reply(ack, card satisfies ScanSubmitResult);
+              return;
+            }
+            const team = toScannedTeam(card.team);
+            const outcome = engine.submitAnswer(
+              { teamId: card.team.id, option: parsed.data.option, meta: parsed.data.meta ?? null },
+              { role: 'scanner', id: actorId },
+            );
+            const result: ScanSubmitResult = outcome.ok
+              ? { ok: true, team, option: outcome.answer.option }
+              : {
+                  ok: false,
+                  error: outcome.error,
+                  team,
+                  ...(outcome.existing ? { recordedOption: outcome.existing.option } : {}),
+                };
+            reply(ack, result);
+          } catch (error) {
+            logger.error({ err: error, sessionId }, 'scan:submit failed');
+            reply(ack, fail('INTERNAL', 'The answer could not be processed'));
           }
         })();
       });

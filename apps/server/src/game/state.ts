@@ -1,8 +1,11 @@
 import {
   BOSS_MAX_HP,
   type ActivityId,
+  type AnswerSource,
+  type OptionKey,
   type Phase,
   type QuestionStatus,
+  type ScanMeta,
   type SessionStatus,
 } from '@reindeer/shared';
 import type { ActorRole, EventData } from '../db/repositories/types';
@@ -33,6 +36,31 @@ export interface BossState {
   maxHp: number;
 }
 
+/**
+ * One team's answer to one question. Only ACTIVE answers live here: a reopened (voided) answer is removed from the
+ * state and survives only in the database (`answers.voided_at`) and the audit log.
+ *
+ * Everything the game derives from answers — team scores, correct counts, boss HP, what the display may show — is
+ * computed from this list (`score-manager.ts`), never kept as a second, drifting counter.
+ */
+export interface AnswerState {
+  id: string;
+  teamId: string;
+  activity: ActivityId;
+  /** 0-based, like `QuestionCursor.index`. */
+  index: number;
+  option: OptionKey;
+  /** Judged by the server against its own key at the moment the answer was accepted. */
+  isCorrect: boolean;
+  points: number;
+  /** Damage this answer deals to the shared boss (only correct `boss_battle` answers deal any). */
+  bossDamage: number;
+  source: AnswerSource;
+  submittedAt: string;
+  /** What the phone's reader knew (scanner answers only). */
+  meta: ScanMeta | null;
+}
+
 export interface EngineState {
   sessionId: string;
   teacherId: string;
@@ -46,6 +74,13 @@ export interface EngineState {
   question: QuestionCursor | null;
   boss: BossState;
   teams: TeamState[];
+  /** Active answers of the whole session, oldest first (at most 25 questions × 10 teams). */
+  answers: AnswerState[];
+  /**
+   * Teams whose answer to the CURRENT question the teacher reopened: each may submit once more, even after the
+   * question closed. Cleared whenever the question changes.
+   */
+  reopened: string[];
   deviceEpoch: number;
   createdAt: string;
   updatedAt: string;
@@ -77,6 +112,8 @@ export function createInitialState(input: NewSessionInput): EngineState {
     question: null,
     boss: { hp: BOSS_MAX_HP, maxHp: BOSS_MAX_HP },
     teams: input.teams,
+    answers: [],
+    reopened: [],
     deviceEpoch: 0,
     createdAt: at,
     updatedAt: at,

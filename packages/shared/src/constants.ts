@@ -3,8 +3,11 @@
  * decision from the project owner (see docs/GDD.md §5 and CLAUDE.md).
  */
 
-/** Bumped when the wire format changes in a way old clients cannot understand. */
-export const PROTOCOL_VERSION = 1;
+/**
+ * Bumped when the wire format changes in a way old clients cannot understand.
+ * 2 = Phase 3: the views carry the current question and who has answered; `scan:submit` and the answer commands exist.
+ */
+export const PROTOCOL_VERSION = 2;
 
 /** Exactly 10 teams, exactly one QR card per team. */
 export const TEAM_COUNT = 10;
@@ -23,6 +26,10 @@ export const QUESTIONS_PER_ACTIVITY = {
 } as const satisfies Record<ActivityId, number>;
 
 export const TOTAL_QUESTIONS = 25;
+
+/** Where an answer came from: the teacher's scanner phone, or typed in by the teacher (the fallback). */
+export const ANSWER_SOURCES = ['scanner', 'teacher'] as const;
+export type AnswerSource = (typeof ANSWER_SOURCES)[number];
 
 export const POINTS_PER_CORRECT = 10;
 export const BOSS_MAX_HP = 100;

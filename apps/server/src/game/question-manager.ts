@@ -3,6 +3,7 @@ import {
   QUESTIONS_PER_ACTIVITY,
   questionSchema,
   type ActivityId,
+  type OptionKey,
   type PublicQuestion,
   type Question,
 } from '@reindeer/shared';
@@ -13,7 +14,8 @@ import type { IdGenerator } from '../util/clock';
  * Question Manager — holds the session's question set (server-side only).
  *
  * The answer key (`correct`) exists only inside this class and in the `correct_option` database column.
- * Everything that leaves the server goes through `toPublic`, which removes it. Answer checking is added in Phase 3.
+ * Everything that leaves the server before the reveal goes through `toPublic`, which removes it, and the server
+ * judges every answer here (`isCorrect`) — the sender only ever says which letter it saw.
  */
 export class QuestionManager {
   private readonly byActivity: Record<ActivityId, Question[]>;
@@ -48,10 +50,59 @@ export class QuestionManager {
     return this.byActivity[activity][index];
   }
 
-  /** The only way a question may leave the server before its reveal: without the answer key. */
+  /** Is `option` the right answer to question `index` of `activity`? `false` for a question that does not exist. */
+  isCorrect(activity: ActivityId, index: number, option: OptionKey): boolean {
+    return this.get(activity, index)?.correct === option;
+  }
+
+  /**
+   * The only way a question may leave the server before its reveal: without the answer key.
+   *
+   * Built field by field instead of "everything except the key", so a field added to the content schema later
+   * (an explanation, a hint…) stays on the server until it is added here on purpose.
+   */
   static toPublic(question: Question): PublicQuestion {
-    const { correct: _key, ...rest } = question;
-    return rest as PublicQuestion;
+    switch (question.activity) {
+      case 'emoji_challenge':
+        return {
+          id: question.id,
+          activity: question.activity,
+          prompt: {
+            emoji: question.prompt.emoji,
+            ...(question.prompt.hintTh === undefined ? {} : { hintTh: question.prompt.hintTh }),
+          },
+          options: question.options.map((o) => ({
+            key: o.key,
+            text: o.text,
+            ...(o.audio === undefined ? {} : { audio: o.audio }),
+          })),
+        };
+      case 'picture_quiz':
+        return {
+          id: question.id,
+          activity: question.activity,
+          prompt: { textTh: question.prompt.textTh },
+          options: question.options.map((o) => ({
+            key: o.key,
+            image: o.image,
+            altTh: o.altTh,
+          })),
+        };
+      case 'boss_battle':
+        return {
+          id: question.id,
+          activity: question.activity,
+          prompt: {
+            text: question.prompt.text,
+            ...(question.prompt.textTh === undefined ? {} : { textTh: question.prompt.textTh }),
+          },
+          options: question.options.map((o) => ({
+            key: o.key,
+            text: o.text,
+            ...(o.textTh === undefined ? {} : { textTh: o.textTh }),
+          })),
+        };
+    }
   }
 
   /** Rows for the per-session snapshot (`session_questions`): public payload + key in a separate field. */
