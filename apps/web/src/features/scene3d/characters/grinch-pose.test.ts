@@ -62,3 +62,29 @@ describe('the Grinch pose', () => {
     }
   });
 });
+
+describe('the Grinch pose, for the story', () => {
+  it('shows the scowling face unless told otherwise', () => {
+    expect(grinchPose().mood).toBe('scheming');
+    expect(grinchPose({ mood: 'smile' }).mood).toBe('smile');
+  });
+
+  it('leans forward on request, but not once he is lying down', () => {
+    expect(grinchTransform(grinchPose({ lean: 0.3 })).bodyTiltX).toBeCloseTo(0.3, 1);
+    const down = grinchTransform(grinchPose({ down: 1, lean: 0.3 }));
+    const flat = grinchTransform(grinchPose({ down: 1 }));
+    expect(down.bodyTiltX).toBeCloseTo(flat.bodyTiltX, 6);
+  });
+
+  it('lifts the whole body for a hop', () => {
+    const still = grinchTransform(grinchPose());
+    const hop = grinchTransform(grinchPose({ lift: 0.6 }));
+    expect(hop.bodyY - still.bodyY).toBeCloseTo(0.6, 6);
+  });
+
+  it('raises each arm forward on its own', () => {
+    const t = grinchTransform(grinchPose({ armRightX: -2.2 }));
+    expect(t.armRightX).toBe(-2.2);
+    expect(t.armLeftX).toBe(0);
+  });
+});

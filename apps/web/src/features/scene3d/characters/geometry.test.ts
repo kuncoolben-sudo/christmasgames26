@@ -1,6 +1,12 @@
 import type { BufferGeometry } from 'three';
 import { describe, expect, it } from 'vitest';
-import { buildGrinchArm, buildGrinchBody, buildGrinchHead, GRINCH_RIG } from './grinch-geometry';
+import {
+  buildGrinchArm,
+  buildGrinchBody,
+  buildGrinchHead,
+  GRINCH_MOODS,
+  GRINCH_RIG,
+} from './grinch-geometry';
 import {
   alignY,
   buildReindeerBody,
@@ -99,5 +105,30 @@ describe('the Grinch', () => {
       Object.values(parts).reduce((sum, geometry) => sum + triangles(geometry), 0) +
       triangles(parts.arm);
     expect(total * 2).toBeLessThan(20_000);
+  });
+});
+
+describe("the Grinch's faces", () => {
+  const heads = Object.fromEntries(GRINCH_MOODS.map((mood) => [mood, buildGrinchHead(mood)]));
+
+  it('has one head per mood, each a single coloured geometry', () => {
+    expect(GRINCH_MOODS).toEqual(['scheming', 'surprised', 'smile', 'beaten']);
+    for (const geometry of Object.values(heads)) expectModel(geometry);
+  });
+
+  it('keeps the scowling head as the default, so the race and the battle look as they did', () => {
+    const plain = buildGrinchHead();
+    expect(plain.attributes.position?.array).toEqual(heads.scheming?.attributes.position?.array);
+  });
+
+  it('draws a different face for every mood, on the same head and hat', () => {
+    const faces = GRINCH_MOODS.map((mood) =>
+      Array.from(heads[mood]?.attributes.position?.array ?? []),
+    );
+    for (let a = 0; a < faces.length; a += 1) {
+      for (let b = a + 1; b < faces.length; b += 1) expect(faces[a]).not.toEqual(faces[b]);
+    }
+    const tops = GRINCH_MOODS.map((mood) => heads[mood]?.boundingBox?.max.y ?? 0);
+    expect(Math.max(...tops) - Math.min(...tops)).toBeLessThan(0.01);
   });
 });

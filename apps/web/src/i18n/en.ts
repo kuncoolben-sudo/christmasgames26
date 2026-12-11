@@ -334,6 +334,9 @@ export const en = {
   'display.sound.musicOn': 'Play music',
   'display.scene.label': 'Animated 3D winter scene',
   'display.scene.fallback': '3D view is not available on this device.',
+  'story.region': 'The story: captions in English and Thai',
+  'story.fallbackNote':
+    'The 3D picture could not be drawn on this computer. The story goes on with sound and words.',
   'display.scene.restoring': 'Restoring the 3D view…',
   'display.boss.title': "Grinch's strength",
   'display.boss.hp': '{hp} / {max}',
