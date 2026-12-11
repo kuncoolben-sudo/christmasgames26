@@ -18,6 +18,7 @@
     "@fontsource/mali": "^5.3.1",
     "@react-three/fiber": "^9.8.2",
     "@reindeer/shared": "*",
+    "@reindeer/sound": "*",
     "@reindeer/vision": "*",
     "@techstark/opencv-js": "5.0.0-release.1",
     "gsap": "^3.15.1",
