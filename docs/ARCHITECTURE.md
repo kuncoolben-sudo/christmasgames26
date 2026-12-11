@@ -388,7 +388,7 @@ deliberately **not** part of `check`; see [Risks & testing](RISKS_AND_TESTING.md
   (snow and a gift box) as a placeholder until then.
 * **3D performance is measured with a software renderer only.** The end-to-end run reads the scene's own figures
   (≈ 107k triangles for the race, ≈ 80k for the arena, ≈ 85k for the podium, ≈ 190–200 draw calls — inside the 150k
-  budget) and checks that the canvas is not blank, but headless Chromium's SwiftShader runs it at 6–12 fps, so **the frame
+  budget) and checks that the canvas is not blank, but headless Chromium's SwiftShader runs it at 6–19 fps, so **the frame
   rate on a real school PC and projector is untested**. The scene lowers its own resolution (down to 0.75× pixels) when it
   measures under ≈ 22 fps; `?quality=high` turns that off.
 * **No WebGL, no scene:** the screen shows the static winter picture and brings the ten-team strip back (the race plates and

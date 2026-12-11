@@ -39,7 +39,7 @@ Chromium with WebGL** (software-rendered), where the canvas is read back — tri
 screenshot of it is decoded to prove the picture is neither blank nor one flat colour.
 
 **What was NOT verified, and it matters.** Nobody has seen this on a real classroom computer or projector, so **the frame
-rate there is unknown** (the only frame rates measured are 6–15 fps from a software renderer, which is not a benchmark).
+rate there is unknown** (the only frame rates measured are 6–19 fps from a software renderer, which is not a benchmark).
 The reindeer, the Grinch, the arena, the podium and the tree are **procedural stand-in models built in code**, and the
 opening and ending cinematics are still the Phase 1 stack-check screen. Only Chromium ran. See §6.
 
@@ -125,15 +125,15 @@ phone with a fake camera — through the whole lesson and then checks, on the pr
 
 For each real scene the run reads the canvas's own statistics and fails outside **2 000 – 150 000 triangles** and
 **5 – 400 draw calls**, or when a screenshot of the canvas has fewer than 40 colours or one colour fills 80 % of it.
-The figures of the last run (software rendering, `?quality=high` so the adaptive quality cannot move them):
+The figures of the last of three runs (software rendering, opened with `?quality=high` so the adaptive quality cannot move them; the battle varies a little with the strikes on screen):
 
 | Scene | Triangles | Draw calls | Frame rate (software) | Colours |
 | --- | --- | --- | --- | --- |
 | Race (after the Emoji Challenge and after the Picture Quiz) | 106,862 | 191 | 6 fps | ≈ 1,390 |
 | Arena (boss introduction) | 78,782 | 190 | 7 fps | ≈ 1,000 |
-| Battle (with the strikes) | 79,854 | 196 | 14 fps | ≈ 1,120 |
-| Result of the battle | 106,862 | 191 | 6 fps | ≈ 1,400 |
-| Podium (and the finished game) | 84,574 | 187 | 6 – 7 fps | ≈ 1,430 |
+| Battle (with the strikes) | 80,438 | 200 | 19 fps | ≈ 1,120 |
+| Result of the battle | 106,862 | 191 | 7 fps | ≈ 1,400 |
+| Podium (and the finished game) | 84,574 | 187 | 7 – 8 fps | ≈ 1,440 |
 
 **These frame rates are what a CPU draws in a container. They say nothing about a school PC.** The triangle and draw-call
 counts are what matter here: they are device-independent, and they stay well inside the budget.
@@ -223,7 +223,7 @@ The full table is [RISKS_AND_TESTING §4B](RISKS_AND_TESTING.md). Summary:
 
 ## 6. Limitations and what was not verified
 
-* **Frame rate on real hardware is unknown.** 6 – 15 fps in the e2e is a CPU renderer in a container. The scenes are inside
+* **Frame rate on real hardware is unknown.** 6 – 19 fps in the e2e is a CPU renderer in a container. The scenes are inside
   a conservative budget (≈ 80 – 107 k triangles, ≈ 190 draw calls, three cheap lights, no shadow maps, a capped and adaptive pixel ratio), but only a
   rehearsal on the classroom computer can say whether it is smooth. If it is not, the first lever is the picture's own
   resolution (it already lowers itself step by step below about 22 fps, [GDD §8](GDD.md)); a lower-detail variant of the
