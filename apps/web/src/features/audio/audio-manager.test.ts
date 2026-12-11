@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryStore } from '../../lib/storage';
-import { AudioManager } from './audio-manager';
+import { AudioManager, type SpeechPort } from './audio-manager';
 
 /** A stand-in for Howler: records calls, and exposes a controllable Web Audio context. */
 const howler = vi.hoisted(() => {
@@ -104,10 +104,26 @@ class FakeAudioContext extends EventTarget {
   }
 }
 
-function manager(store = createMemoryStore()): { audio: AudioManager; ctx: FakeAudioContext } {
+/** What the browser's voice was asked to do, in order. */
+class FakeSpeech implements SpeechPort {
+  readonly log: string[] = [];
+  readonly spoken: { text: string; lang: string; volume: number; rate: number }[] = [];
+  speak(text: string, options: { lang: string; volume: number; rate: number }): void {
+    this.spoken.push({ text, ...options });
+    this.log.push(`say:${text}`);
+  }
+  cancel(): void {
+    this.log.push('cancel');
+  }
+}
+
+function manager(
+  store = createMemoryStore(),
+  speech: SpeechPort | null = null,
+): { audio: AudioManager; ctx: FakeAudioContext } {
   const ctx = new FakeAudioContext();
   howler.ctx = ctx;
-  return { audio: new AudioManager(store), ctx };
+  return { audio: new AudioManager(store, speech), ctx };
 }
 
 beforeEach(() => {
@@ -289,5 +305,96 @@ describe('clips', () => {
     expect(howler.howls.map((howl) => howl.unloaded)).toEqual([1, 1]);
     audio.registerClip('a', ['a.mp3']); // the registry was emptied
     expect(howler.howls).toHaveLength(3);
+  });
+});
+
+describe('pronunciation (the browser voice)', () => {
+  function speaking(store = createMemoryStore()) {
+    const speech = new FakeSpeech();
+    return { ...manager(store, speech), speech };
+  }
+
+  it('says the words one after the other, slowly, in English, at the master volume', async () => {
+    const { audio, speech } = speaking();
+    await audio.unlock();
+    audio.setVolume(0.6);
+
+    expect(audio.pronounce(['Gift', 'Christmas tree', 'Candle', 'Stocking'])).toBe('ok');
+
+    expect(speech.spoken.map((s) => s.text)).toEqual([
+      'Gift',
+      'Christmas tree',
+      'Candle',
+      'Stocking',
+    ]);
+    expect(speech.spoken.every((s) => s.lang === 'en-US' && s.volume === 0.6)).toBe(true);
+    expect(speech.spoken.every((s) => s.rate < 1)).toBe(true);
+  });
+
+  it('cuts off what was being said before it starts, so words never pile up', async () => {
+    const { audio, speech } = speaking();
+    await audio.unlock();
+    audio.pronounce(['Gift', 'Candle']);
+    audio.pronounce(['Bell']);
+    expect(speech.log).toEqual(['cancel', 'say:Gift', 'say:Candle', 'cancel', 'say:Bell']);
+  });
+
+  it('takes another language when asked, and skips blank words', async () => {
+    const { audio, speech } = speaking();
+    await audio.unlock();
+    audio.pronounce(['  ', 'สวัสดี'], { lang: 'th-TH' });
+    expect(speech.spoken).toEqual([expect.objectContaining({ text: 'สวัสดี', lang: 'th-TH' })]);
+  });
+
+  it('stays silent until sound is enabled, and while muted', async () => {
+    const { audio, speech } = speaking();
+    expect(audio.pronounce(['Gift'])).toBe('sound-off');
+    await audio.unlock();
+    audio.setMuted(true);
+    expect(audio.pronounce(['Gift'])).toBe('sound-off');
+    expect(speech.spoken).toEqual([]);
+    audio.setMuted(false);
+    expect(audio.pronounce(['Gift'])).toBe('ok');
+  });
+
+  it('says so when the browser has no voice', async () => {
+    const { audio } = manager(createMemoryStore(), null);
+    await audio.unlock();
+    expect(audio.canSpeak).toBe(false);
+    expect(audio.pronounce(['Gift'])).toBe('unsupported');
+  });
+
+  it('knows when it can speak', () => {
+    expect(speaking().audio.canSpeak).toBe(true);
+  });
+
+  it('goes quiet at once when muted, and when everything is stopped', async () => {
+    const { audio, speech } = speaking();
+    await audio.unlock();
+    audio.pronounce(['Gift']);
+    speech.log.length = 0;
+
+    audio.setMuted(true);
+    expect(speech.log).toEqual(['cancel']);
+    audio.setMuted(false);
+    speech.log.length = 0;
+
+    audio.stopAll();
+    expect(speech.log).toEqual(['cancel']);
+    audio.cancelSpeech();
+    expect(speech.log).toEqual(['cancel', 'cancel']);
+  });
+
+  it('does not touch the voice when unmuting, and is safe to stop without one', () => {
+    const { audio, speech } = speaking();
+    audio.setMuted(false);
+    expect(speech.log).toEqual([]);
+
+    const silent = manager(createMemoryStore(), null).audio;
+    expect(() => {
+      silent.setMuted(true);
+      silent.stopAll();
+      silent.cancelSpeech();
+    }).not.toThrow();
   });
 });

@@ -99,8 +99,11 @@ on the tile means the game server recognised the card. **Wait for a team's tile 
   the card is the other way up (for example the QR sticker was glued on sideways), the card is **rejected** instead of
   reported wrongly. This check can only *veto* a reading; it can never create one.
 * The phone only reports **what it saw** (a card code and a letter). The server decides whether that counts as an
-  answer — known team, right moment of the game, not a duplicate — which is Phase 3. In Phase 2 the phone can only ask
-  the server "is this a valid card?" (`scan:check`, a dry run that changes nothing).
+  answer — known team, right moment of the game, not a duplicate. Since Phase 3 a card that *becomes steady* on a letter
+  while answers are open is sent by itself (`scan:submit`) and the team's tile says *Sent C*; **the first answer counts**,
+  so turning the card afterwards changes nothing (until the teacher reopens that team). A card that was already steady
+  *before* answers opened is not sent by itself — tap its tile. Before the lesson the phone can still ask the server "is
+  this a valid card?" (`scan:check`, a dry run that changes nothing).
 
 | Condition | What the tests found (synthetic frames; see the [Phase 2 report](PHASE2_REPORT.md) for every number) |
 | --- | --- |

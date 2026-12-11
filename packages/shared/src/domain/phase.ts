@@ -40,12 +40,14 @@ export type QuestionStatus = (typeof QUESTION_STATUSES)[number];
 export const SESSION_STATUSES = ['active', 'finished', 'aborted'] as const;
 export type SessionStatus = (typeof SESSION_STATUSES)[number];
 
-/** Which teacher command types exist (Phase 1). */
+/** Which teacher command types exist. */
 export const TEACHER_COMMAND_TYPES = [
   'advance',
   'pause',
   'resume',
   'rename_team',
+  'reopen_answer',
+  'manual_answer',
   'end_session',
 ] as const;
 export type TeacherCommandType = (typeof TEACHER_COMMAND_TYPES)[number];

@@ -1,12 +1,19 @@
 import {
   BOSS_MAX_HP,
+  OPTION_KEYS,
   PROTOCOL_VERSION,
+  type AnswerOutcome,
+  type DisplayQuestionView,
   type DisplayView,
   type FlowView,
+  type OptionKey,
+  type PublicQuestion,
   type PublicTeamView,
   type ScannerView,
   type ScoredTeamView,
   type StateSyncPayload,
+  type TeacherAnswerView,
+  type TeacherQuestionView,
   type TeacherTeamView,
   type TeacherView,
 } from '@reindeer/shared';
@@ -80,6 +87,7 @@ export function teacherView(overrides: Partial<TeacherView> = {}): TeacherView {
     persistence: 'ok',
     deviceEpoch: 0,
     recentEvents: [],
+    activeQuestion: null,
     ...overrides,
   };
 }
@@ -93,6 +101,7 @@ export function displayView(overrides: Partial<DisplayView> = {}): DisplayView {
     flow: flow(),
     teams: scoredTeams(),
     boss: { hp: BOSS_MAX_HP, maxHp: BOSS_MAX_HP },
+    activeQuestion: null,
     ...overrides,
   };
 }
@@ -106,6 +115,8 @@ export function scannerView(overrides: Partial<ScannerView> = {}): ScannerView {
     flow: flow(),
     teams: publicTeams(),
     acceptingAnswers: false,
+    answeredTeamIds: [],
+    reopenedTeamIds: [],
     ...overrides,
   };
 }
@@ -130,6 +141,127 @@ export function snapshot<V>(overrides: Partial<RealtimeSnapshot<V>> = {}): Realt
     lastSyncAt: null,
     clockOffsetMs: 0,
     attempt: 0,
+    ...overrides,
+  };
+}
+
+// ---- questions -------------------------------------------------------------------------------------------------------
+
+/** The first sample emoji question as clients receive it (no answer key). The key is "B". */
+export function emojiContent(): PublicQuestion {
+  return {
+    id: 'emoji-01',
+    activity: 'emoji_challenge',
+    prompt: { emoji: '🎄', hintTh: 'ต้นคริสต์มาส' },
+    options: [
+      { key: 'A', text: 'Gift' },
+      { key: 'B', text: 'Christmas tree' },
+      { key: 'C', text: 'Candle' },
+      { key: 'D', text: 'Stocking' },
+    ],
+  };
+}
+
+/** The first sample picture question as clients receive it. The key is "A". */
+export function pictureContent(): PublicQuestion {
+  return {
+    id: 'picture-01',
+    activity: 'picture_quiz',
+    prompt: { textTh: 'ภาพไหนคือ “ต้นคริสต์มาส”' },
+    options: [
+      { key: 'A', image: 'picture-quiz/01-a.webp', altTh: 'ต้นคริสต์มาส' },
+      { key: 'B', image: 'picture-quiz/01-b.webp', altTh: 'กระดิ่ง' },
+      { key: 'C', image: 'picture-quiz/01-c.webp', altTh: 'ถุงเท้า' },
+      { key: 'D', image: 'picture-quiz/01-d.webp', altTh: 'ตุ๊กตาหิมะ' },
+    ],
+  };
+}
+
+/** The first sample boss question as clients receive it. The key is "A". */
+export function bossContent(): PublicQuestion {
+  return {
+    id: 'boss-01',
+    activity: 'boss_battle',
+    prompt: { text: 'What does Santa say?', textTh: 'ซานตาคลอสพูดว่าอะไร' },
+    options: [
+      { key: 'A', text: 'Ho ho ho!' },
+      { key: 'B', text: 'Moo moo!' },
+      { key: 'C', text: 'Quack quack!' },
+      { key: 'D', text: 'Woof woof!' },
+    ],
+  };
+}
+
+/** The projector's question: answer ticks for the given team numbers, no result until `reveal` is given. */
+export function displayQuestion(
+  overrides: Partial<DisplayQuestionView> & { answeredTeamNos?: readonly number[] } = {},
+): DisplayQuestionView {
+  const { answeredTeamNos = [], ...rest } = overrides;
+  return {
+    content: emojiContent(),
+    answeredTeamIds: answeredTeamNos.map((no) => `team-${no}`),
+    reveal: null,
+    ...rest,
+  };
+}
+
+/**
+ * The reveal the projector gets: the right letter and a result for each of the ten teams. `outcomes` maps a team
+ * number to how it did (teams not listed gave no answer); a wrong team chose the letter after the right one.
+ */
+export function revealOf(
+  correct: OptionKey,
+  outcomes: Readonly<Record<number, AnswerOutcome>> = {},
+): NonNullable<DisplayQuestionView['reveal']> {
+  const wrong: OptionKey =
+    correct === 'D' ? 'A' : (OPTION_KEYS[OPTION_KEYS.indexOf(correct) + 1] ?? 'A');
+  return {
+    correct,
+    results: publicTeams().map((team) => {
+      const outcome = outcomes[team.teamNo] ?? 'none';
+      return {
+        teamId: team.id,
+        option: outcome === 'correct' ? correct : outcome === 'wrong' ? wrong : null,
+        outcome,
+        points: outcome === 'correct' ? 10 : 0,
+      };
+    }),
+  };
+}
+
+/** One team's row in the teacher's question view. */
+export function teacherAnswer(
+  teamNo: number,
+  overrides: Partial<TeacherAnswerView> = {},
+): TeacherAnswerView {
+  return {
+    teamId: `team-${teamNo}`,
+    option: null,
+    correct: null,
+    source: null,
+    reopened: false,
+    ...overrides,
+  };
+}
+
+/** The teacher's question: the key and ten answer rows; `answers` maps team number → option the team chose. */
+export function teacherQuestion(
+  answers: Readonly<Record<number, OptionKey>> = {},
+  overrides: Partial<TeacherQuestionView> = {},
+): TeacherQuestionView {
+  const content = overrides.content ?? emojiContent();
+  const key: OptionKey = overrides.correct ?? 'B';
+  return {
+    content,
+    correct: key,
+    answers: publicTeams().map((team) => {
+      const option = answers[team.teamNo] ?? null;
+      return teacherAnswer(team.teamNo, {
+        option,
+        correct: option === null ? null : option === key,
+        source: option === null ? null : 'scanner',
+      });
+    }),
     ...overrides,
   };
 }

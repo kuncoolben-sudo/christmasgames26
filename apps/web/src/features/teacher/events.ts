@@ -11,6 +11,11 @@ function isQuestionStatus(value: unknown): value is QuestionStatus {
   return typeof value === 'string' && (QUESTION_STATUSES as readonly string[]).includes(value);
 }
 
+/** The 1-based number of a question from its 0-based index in the event data (0 if the data is not a number). */
+function questionNumber(index: unknown): number {
+  return typeof index === 'number' ? index + 1 : 0;
+}
+
 function phaseText(value: unknown): string {
   return isPhase(value) ? phaseLabel(value) : text(value);
 }
@@ -33,9 +38,8 @@ export function describeEvent(event: Pick<AuditEventView, 'type' | 'data'>): str
     case 'phase_changed':
       return t('event.phase_changed', { from: phaseText(data.from), to: phaseText(data.to) });
     case 'question_status_changed': {
-      const index = typeof data.index === 'number' ? data.index + 1 : 0;
       return t('event.question_status_changed', {
-        n: index,
+        n: questionNumber(data.index),
         status: isQuestionStatus(data.status)
           ? t(`question.status.${data.status}`)
           : text(data.status),
@@ -46,6 +50,20 @@ export function describeEvent(event: Pick<AuditEventView, 'type' | 'data'>): str
         teamNo: text(data.teamNo),
         from: text(data.from),
         to: text(data.to),
+      });
+    case 'answer_accepted':
+      return t('event.answer_accepted', {
+        n: questionNumber(data.index),
+        teamNo: text(data.teamNo),
+        option: text(data.option),
+        result: data.correct === true ? t('answer.result.correct') : t('answer.result.wrong'),
+        source: data.source === 'teacher' ? t('answer.source.teacher') : t('answer.source.scanner'),
+      });
+    case 'answer_reopened':
+      return t('event.answer_reopened', {
+        n: questionNumber(data.index),
+        teamNo: text(data.teamNo),
+        option: text(data.option),
       });
     case 'device_paired': {
       const role: MessageKey | null =

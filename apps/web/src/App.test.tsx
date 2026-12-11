@@ -2,11 +2,12 @@ import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { api } from './lib/api-client';
+import { PROTOCOL_VERSION } from '@reindeer/shared';
 
 vi.mock('./lib/api-client', () => ({
   api: {
     health: vi.fn(() =>
-      Promise.resolve({ status: 'ok', uptimeSec: 1, protocol: 1, version: 'dev' }),
+      Promise.resolve({ status: 'ok', uptimeSec: 1, protocol: PROTOCOL_VERSION, version: 'dev' }),
     ),
   },
 }));

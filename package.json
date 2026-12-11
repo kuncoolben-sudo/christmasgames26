@@ -24,7 +24,8 @@
     "db:migrate": "npm run db:migrate -w @reindeer/server",
     "cards:build": "npm run build:pdf -w @reindeer/cards",
     "check": "npm run typecheck && npm run lint && npm test",
-    "cards:verify": "npm run verify-print -w @reindeer/vision"
+    "cards:verify": "npm run verify-print -w @reindeer/vision",
+    "images:samples": "node scripts/make-sample-images.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

@@ -6,6 +6,8 @@ import {
   emojiFileSchema,
   emojiQuestionSchema,
   pictureFileSchema,
+  publicQuestionSchema,
+  questionSchema,
   teamsFileSchema,
   type EmojiQuestion,
 } from './schemas';
@@ -118,5 +120,29 @@ describe('teamsFileSchema', () => {
   it('rejects a card code that does not match the team number', () => {
     const teams = valid.teams.map((t, i) => (i === 0 ? { ...t, cardCode: 'T02' } : t));
     expect(teamsFileSchema.safeParse({ ...valid, teams }).success).toBe(false);
+  });
+});
+
+describe('publicQuestionSchema — the question as clients may see it', () => {
+  const sample = (rel: string): { questions: unknown[] } =>
+    readJson(rel) as { questions: unknown[] };
+
+  it('accepts every sample question once the key is removed, and refuses it with the key', () => {
+    const files = ['emoji-challenge', 'picture-quiz', 'boss-battle'].map(
+      (name) => sample(`questions/${name}.json`).questions,
+    );
+    for (const question of files.flat()) {
+      expect(questionSchema.safeParse(question).success).toBe(true);
+      expect(publicQuestionSchema.safeParse(question).success).toBe(false); // the key is not allowed in
+      const { correct: _key, ...withoutKey } = question as Record<string, unknown>;
+      expect(publicQuestionSchema.safeParse(withoutKey).success).toBe(true);
+    }
+  });
+
+  it('refuses any unknown field, so nothing extra can ride along to a client', () => {
+    const { correct: _key, ...withoutKey } = emojiQuestion();
+    expect(publicQuestionSchema.safeParse({ ...withoutKey, explanation: 'it is B' }).success).toBe(
+      false,
+    );
   });
 });

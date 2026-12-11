@@ -119,9 +119,16 @@ export const questionSchema = z.discriminatedUnion('activity', [
 ]);
 export type Question = z.infer<typeof questionSchema>;
 
-type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
-/** A question exactly as clients may see it before the reveal: the answer key is removed. */
-export type PublicQuestion = DistributiveOmit<Question, 'correct'>;
+/**
+ * A question exactly as clients may see it before the reveal: the same strict shapes with the answer key removed.
+ * The views carry this schema, so a client validates what it received with the definition the server built it from.
+ */
+export const publicQuestionSchema = z.discriminatedUnion('activity', [
+  emojiQuestionSchema.omit({ correct: true }),
+  pictureQuestionSchema.omit({ correct: true }),
+  bossQuestionSchema.omit({ correct: true }),
+]);
+export type PublicQuestion = z.infer<typeof publicQuestionSchema>;
 
 // ───────────────────────── Files ─────────────────────────
 

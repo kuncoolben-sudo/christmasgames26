@@ -709,3 +709,122 @@ describe('checking a card (scan:check)', () => {
     await expect(result).resolves.toMatchObject({ ok: false, error: { code: 'TIMEOUT' } });
   });
 });
+
+describe('sending an answer (scan:submit)', () => {
+  const TEAM = { teamNo: 7, name: 'Cupid', emoji: '💘', color: '#d94b8c' };
+  const REQUEST = {
+    payload: 'RR1-T07-Q',
+    option: 'C',
+    meta: { capturedAt: 1_700_000_000_000, frameId: 41, angleDeg: 178.6 },
+  } as const;
+
+  function scannerHarness(): {
+    client: ReturnType<typeof createScannerClient>;
+    socket: FakeSocket;
+  } {
+    const sockets = createFakeSocketFactory();
+    const client = createScannerClient({
+      baseUrl: BASE_URL,
+      getToken: () => 'scanner-token',
+      createSocket: sockets.factory,
+      now: () => 1_000_000,
+      random: () => 0.5,
+    });
+    client.start();
+    sockets.latest.accept();
+    sockets.latest.push('state:sync', syncPayload(scannerView({ version: 2 })));
+    return { client, socket: sockets.latest };
+  }
+
+  it('refuses to send while disconnected, without throwing', async () => {
+    const sockets = createFakeSocketFactory();
+    const client = createScannerClient({
+      baseUrl: BASE_URL,
+      getToken: () => 'scanner-token',
+      createSocket: sockets.factory,
+    });
+    await expect(client.submitAnswer(REQUEST)).resolves.toEqual({
+      ok: false,
+      error: { code: 'OFFLINE', message: expect.any(String) },
+    });
+    expect(sockets.all.every((socket) => socket.emitsOf('scan:submit').length === 0)).toBe(true);
+  });
+
+  it('sends the card text, the letter and the reading details, and resolves with the verdict', async () => {
+    const { client, socket } = scannerHarness();
+    const result = client.submitAnswer(REQUEST);
+
+    const sent = socket.lastEmit('scan:submit');
+    expect(sent.args).toEqual([REQUEST]);
+    expect(sent.timeoutMs).toBe(5_000);
+
+    socket.answer('scan:submit', { ok: true, team: TEAM, option: 'C' });
+    await expect(result).resolves.toEqual({ ok: true, team: TEAM, option: 'C' });
+  });
+
+  it('never sends a team id: the server finds the team from the card text', async () => {
+    const { client, socket } = scannerHarness();
+    void client.submitAnswer(REQUEST);
+    expect(Object.keys(socket.lastEmit('scan:submit').args[0] as object).sort()).toEqual([
+      'meta',
+      'option',
+      'payload',
+    ]);
+  });
+
+  it('passes a duplicate through with the team and the letter the server already holds', async () => {
+    const { client, socket } = scannerHarness();
+    const result = client.submitAnswer(REQUEST);
+    socket.answer('scan:submit', {
+      ok: false,
+      error: { code: 'DUPLICATE_ANSWER', message: 'This team has already answered' },
+      team: TEAM,
+      recordedOption: 'A',
+    });
+    await expect(result).resolves.toEqual({
+      ok: false,
+      error: { code: 'DUPLICATE_ANSWER', message: 'This team has already answered' },
+      team: TEAM,
+      recordedOption: 'A',
+    });
+  });
+
+  it('passes a refusal that names no team through as it is', async () => {
+    const { client, socket } = scannerHarness();
+    const result = client.submitAnswer(REQUEST);
+    socket.answer('scan:submit', {
+      ok: false,
+      error: { code: 'UNKNOWN_CARD', message: 'This card does not belong to a team in this game' },
+    });
+    const verdict = await result;
+    expect(verdict).toEqual({
+      ok: false,
+      error: { code: 'UNKNOWN_CARD', message: 'This card does not belong to a team in this game' },
+    });
+  });
+
+  it('reports an answer it cannot understand as BAD_RESPONSE', async () => {
+    const { client, socket } = scannerHarness();
+    const result = client.submitAnswer(REQUEST);
+    socket.answer('scan:submit', { ok: true, team: TEAM });
+    await expect(result).resolves.toMatchObject({ ok: false, error: { code: 'BAD_RESPONSE' } });
+  });
+
+  it('reports a code this version does not know as BAD_RESPONSE rather than crashing', async () => {
+    const { client, socket } = scannerHarness();
+    const result = client.submitAnswer(REQUEST);
+    socket.answer('scan:submit', { ok: false, error: { code: 'FROM_THE_FUTURE', message: 'x' } });
+    await expect(result).resolves.toMatchObject({ ok: false, error: { code: 'BAD_RESPONSE' } });
+  });
+
+  it('reports TIMEOUT and asks the server for the truth when no answer arrives', async () => {
+    const { client, socket } = scannerHarness();
+    const requestsBefore = socket.emitsOf('state:request').length;
+    const result = client.submitAnswer(REQUEST);
+    socket.timeOut('scan:submit');
+
+    await expect(result).resolves.toMatchObject({ ok: false, error: { code: 'TIMEOUT' } });
+    // The answer may have arrived after all: the fresh snapshot shows a tick for that team (or not).
+    expect(socket.emitsOf('state:request').length).toBe(requestsBefore + 1);
+  });
+});

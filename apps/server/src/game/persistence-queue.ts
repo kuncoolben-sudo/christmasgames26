@@ -1,4 +1,5 @@
 import type {
+  AnswerWrite,
   AuditEventRecord,
   PersistInput,
   SessionRepository,
@@ -10,7 +11,8 @@ import type { Logger } from '../logging/logger';
  * Write-behind persistence (docs/DATABASE.md §6).
  *
  * The in-memory engine is authoritative while a session is live; this queue makes the durable copy follow it.
- *  - Changes are coalesced: per session only the newest snapshot is kept, audit events are appended in order.
+ *  - Changes are coalesced: per session only the newest snapshot is kept; audit events and answer writes are kept
+ *    in full and in order (they are facts that happened, not state a newer snapshot replaces).
  *  - A session's snapshot and events are written in one transaction.
  *  - A failed write is retried with exponential back-off + jitter and never blocks the game; while anything is
  *    failing the queue reports `degraded` (shown on the teacher's dashboard).
@@ -31,11 +33,13 @@ export interface PersistenceQueueOptions {
 interface Pending {
   snapshot: SessionSnapshot | undefined;
   events: AuditEventRecord[];
+  answerWrites: AnswerWrite[];
 }
 
 export interface QueuedChange {
   snapshot?: SessionSnapshot | undefined;
   events: AuditEventRecord[];
+  answerWrites?: AnswerWrite[] | undefined;
 }
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -138,7 +142,12 @@ export class PersistenceQueue {
 
       for (const [sessionId, entry] of batch) {
         try {
-          const input: PersistInput = { sessionId, snapshot: entry.snapshot, events: entry.events };
+          const input: PersistInput = {
+            sessionId,
+            snapshot: entry.snapshot,
+            events: entry.events,
+            answerWrites: entry.answerWrites,
+          };
           const outcome = await this.sessions.persist(input);
           if (outcome === 'stale') {
             this.logger.warn(
@@ -200,5 +209,9 @@ function mergePending(older: Pending | undefined, newer: QueuedChange | undefine
   let snapshot: SessionSnapshot | undefined;
   if (a && b) snapshot = b.version >= a.version ? b : a;
   else snapshot = b ?? a;
-  return { snapshot, events: [...(older?.events ?? []), ...(newer?.events ?? [])] };
+  return {
+    snapshot,
+    events: [...(older?.events ?? []), ...(newer?.events ?? [])],
+    answerWrites: [...(older?.answerWrites ?? []), ...(newer?.answerWrites ?? [])],
+  };
 }

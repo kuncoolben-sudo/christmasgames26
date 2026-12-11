@@ -4,9 +4,13 @@ import { resolveStore, type KeyValueStore } from '../../lib/storage';
 /**
  * Audio Manager (Howler.js).
  *
- * Phase 1 scope: the engine only — browser autoplay unlock, master mute/volume, a clip registry for the pronunciation
- * and effect files that arrive in Phases 3 and 5, and a synthesized test jingle so the teacher can check the classroom
- * speakers before the game starts. There is no game audio yet (docs/ARCHITECTURE.md §9).
+ * The engine: browser autoplay unlock, master mute/volume, a clip registry for the effect, music and recorded
+ * pronunciation files that arrive in Phase 5, and a synthesized test jingle so the teacher can check the classroom
+ * speakers before the game starts.
+ *
+ * Pronunciation (Phase 3): until recorded clips exist, `pronounce()` reads English words aloud with the browser's own
+ * voice (Web Speech). It follows the same unlock, mute and volume as everything else. Phase 5 replaces the voice with
+ * recorded clips behind the same method (docs/ARCHITECTURE.md §9).
  *
  * Browsers block sound until a user gesture, so `unlock()` must be called from a click/tap handler.
  */
@@ -27,6 +31,39 @@ const JINGLE_NOTES_HZ = [523.25, 659.25, 783.99, 1046.5] as const;
 const NOTE_SPACING_S = 0.16;
 const NOTE_LENGTH_S = 0.3;
 
+/** Why a word was or was not spoken: `sound-off` covers both "not enabled yet" and "muted". */
+export type PronounceResult = 'ok' | 'sound-off' | 'unsupported';
+
+/** The browser's text-to-speech, reduced to what the game needs. A port, so tests can stand in for it. */
+export interface SpeechPort {
+  speak(text: string, options: { lang: string; volume: number; rate: number }): void;
+  /** Stops what is being said and forgets what was queued. */
+  cancel(): void;
+}
+
+/** The browser's own voice, or `null` where there is none (some embedded browsers, and tests). */
+export function browserSpeech(): SpeechPort | null {
+  if (typeof window === 'undefined') return null;
+  const synth = window.speechSynthesis as SpeechSynthesis | undefined;
+  if (!synth || typeof SpeechSynthesisUtterance === 'undefined') return null;
+  return {
+    speak(text, { lang, volume, rate }) {
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = lang;
+      utterance.volume = volume;
+      utterance.rate = rate;
+      synth.speak(utterance);
+    },
+    cancel() {
+      synth.cancel();
+    },
+  };
+}
+
+/** A little slower than conversation: the words are for learners. */
+const SPEECH_RATE = 0.85;
+const DEFAULT_SPEECH_LANG = 'en-US';
+
 function clamp01(value: number): number {
   return Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : DEFAULT_VOLUME;
 }
@@ -37,9 +74,14 @@ export class AudioManager {
   private readonly clips = new Map<string, Howl>();
   private watchingContext = false;
   private readonly prefs: KeyValueStore;
+  private readonly speech: SpeechPort | null;
 
-  constructor(prefs: KeyValueStore = resolveStore(() => window.localStorage)) {
+  constructor(
+    prefs: KeyValueStore = resolveStore(() => window.localStorage),
+    speech: SpeechPort | null = browserSpeech(),
+  ) {
     this.prefs = prefs;
+    this.speech = speech;
     const saved = this.loadPrefs();
     this.state = { ...this.state, ...saved };
   }
@@ -76,6 +118,8 @@ export class AudioManager {
 
   setMuted(muted: boolean): void {
     Howler.mute(muted);
+    // Howler's master mute does not reach the browser's voice: silence it by hand.
+    if (muted) this.speech?.cancel();
     this.patch({ muted });
     this.savePrefs();
   }
@@ -111,6 +155,35 @@ export class AudioManager {
     return true;
   }
 
+  /** Can this browser read words aloud at all? */
+  get canSpeak(): boolean {
+    return this.speech !== null;
+  }
+
+  /**
+   * Reads the words aloud, one after the other, in the classroom speakers' volume. Whatever was being said is cut off
+   * first, so pressing a button twice (or moving to the next question) never piles words up.
+   */
+  pronounce(words: readonly string[], options: { lang?: string } = {}): PronounceResult {
+    if (!this.speech) return 'unsupported';
+    if (!this.state.unlocked || this.state.muted) return 'sound-off';
+    this.speech.cancel();
+    for (const word of words) {
+      if (word.trim() === '') continue;
+      this.speech.speak(word, {
+        lang: options.lang ?? DEFAULT_SPEECH_LANG,
+        volume: this.state.volume,
+        rate: SPEECH_RATE,
+      });
+    }
+    return 'ok';
+  }
+
+  /** Stops the voice (the words on the screen have changed, or the screen is going away). */
+  cancelSpeech(): void {
+    this.speech?.cancel();
+  }
+
   /** Registers a clip (pronunciation, effect, music). Several sources = format fallbacks. Idempotent per id. */
   registerClip(id: string, sources: readonly string[]): void {
     if (this.clips.has(id)) return;
@@ -127,6 +200,7 @@ export class AudioManager {
 
   stopAll(): void {
     for (const clip of this.clips.values()) clip.stop();
+    this.speech?.cancel();
   }
 
   /** Frees every clip (e.g. when leaving the game screen). */

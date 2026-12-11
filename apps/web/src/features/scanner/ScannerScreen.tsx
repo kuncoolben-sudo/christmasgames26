@@ -15,6 +15,7 @@ import { t, type MessageKey } from '../../i18n';
 import { bannerFor } from '../display/banner';
 import { answerStateOf, type AnswerState } from './answer-state';
 import { CameraPanel } from './CameraPanel';
+import type { SubmitAnswer } from './use-answer-submission';
 import type { CheckCard } from './use-card-verification';
 
 const ANSWER_STYLE: Record<AnswerState, { box: string; icon: IconName; label: MessageKey }> = {
@@ -40,13 +41,15 @@ export interface ScannerScreenProps {
   onUnpair: () => void;
   /** Asks the game server whose card this is (`scan:check`). */
   checkCard?: CheckCard;
+  /** Sends the answer a card shows (`scan:submit`). */
+  submitAnswer?: SubmitAnswer;
 }
 
 /**
  * The teacher's phone: paired and connected, showing the live game status and, below it, the camera that reads the
- * team cards (Phase 2: readings are shown, not scored yet).
+ * team cards and sends each answer to the game server while answers are open.
  */
-export function ScannerScreen({ state, onUnpair, checkCard }: ScannerScreenProps) {
+export function ScannerScreen({ state, onUnpair, checkCard, submitAnswer }: ScannerScreenProps) {
   const [confirmingUnpair, setConfirmingUnpair] = useState(false);
   const [cameraLive, setCameraLive] = useState(false);
   const now = useNowMs(1000);
@@ -92,28 +95,71 @@ export function ScannerScreen({ state, onUnpair, checkCard }: ScannerScreenProps
             <p className="mt-1 text-lg text-ink-soft">{bannerFor(view.flow).detail}</p>
           </Card>
 
-          <CameraPanel teams={view.teams} checkCard={checkCard} onLiveChange={setCameraLive} />
+          <CameraPanel
+            teams={view.teams}
+            checkCard={checkCard}
+            answering={submitAnswer ? { view, submit: submitAnswer } : undefined}
+            onLiveChange={setCameraLive}
+          />
 
           {/* While the camera is live the same ten teams are shown with their letters, inside the camera card. */}
           {cameraLive ? null : (
             <Card heading={t('scanner.teams')} headingId="scanner-teams">
+              {view.flow.question ? (
+                <p className="mb-3 font-display text-xl text-ink" data-testid="answered-summary">
+                  {t('scanner.answered.summary', {
+                    count: view.answeredTeamIds.length,
+                    total: view.teams.length,
+                  })}
+                </p>
+              ) : null}
               <ul className="grid grid-cols-2 gap-2">
                 {[...view.teams]
                   .sort((a, b) => a.teamNo - b.teamNo)
-                  .map((team) => (
-                    <li
-                      key={team.id}
-                      className="flex min-h-11 items-center gap-2 rounded-clay-sm border-2 border-mist bg-snow px-3"
-                    >
-                      <span
-                        aria-hidden="true"
-                        className="size-4 shrink-0 rounded-full border-2 border-ink"
-                        style={{ backgroundColor: team.color }}
-                      />
-                      <span aria-hidden="true">{team.emoji}</span>
-                      <span className="min-w-0 truncate font-semibold">{team.name}</span>
-                    </li>
-                  ))}
+                  .map((team) => {
+                    const answered = view.answeredTeamIds.includes(team.id);
+                    const reopened = view.reopenedTeamIds.includes(team.id);
+                    return (
+                      <li
+                        key={team.id}
+                        data-testid={`team-${team.teamNo}`}
+                        data-answered={answered}
+                        data-reopened={reopened}
+                        aria-label={
+                          answered
+                            ? t('scanner.team.answeredSpoken', { no: team.teamNo, name: team.name })
+                            : reopened
+                              ? t('scanner.team.reopenedSpoken', {
+                                  no: team.teamNo,
+                                  name: team.name,
+                                })
+                              : undefined
+                        }
+                        className="flex min-h-11 items-center gap-2 rounded-clay-sm border-2 border-mist bg-snow px-3"
+                      >
+                        <span
+                          aria-hidden="true"
+                          className="size-4 shrink-0 rounded-full border-2 border-ink"
+                          style={{ backgroundColor: team.color }}
+                        />
+                        <span aria-hidden="true">{team.emoji}</span>
+                        <span className="min-w-0 flex-1 truncate font-semibold">{team.name}</span>
+                        {answered ? (
+                          <Icon
+                            name="check"
+                            aria-hidden="true"
+                            className="size-6 shrink-0 text-holly-800"
+                          />
+                        ) : reopened ? (
+                          <Icon
+                            name="refresh"
+                            aria-hidden="true"
+                            className="size-6 shrink-0 text-gold-700"
+                          />
+                        ) : null}
+                      </li>
+                    );
+                  })}
               </ul>
             </Card>
           )}

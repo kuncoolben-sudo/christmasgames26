@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { TEAM_NAME_MAX_LENGTH } from '../constants';
+import { OPTION_KEYS, TEAM_NAME_MAX_LENGTH } from '../constants';
 
 /** Team names are shown on the projector: no control/format characters, no angle brackets. */
 export const teamNameSchema = z
@@ -12,8 +12,12 @@ export const teamNameSchema = z
 const version = z.number().int().min(0);
 
 /**
- * Commands the teacher dashboard may send (Phase 1 subset — see docs/REALTIME_PROTOCOL.md §5).
+ * Commands the teacher dashboard may send (docs/REALTIME_PROTOCOL.md §5).
  * `expectedVersion` makes flow commands safe against double-clicks and two teacher devices.
+ *
+ * Phase 3 adds the two answer commands. They name a team by its id (the dashboard knows the roster) and need no
+ * `expectedVersion`: their own rules already make a repeat harmless (a second `manual_answer` is a duplicate; a
+ * second `reopen_answer` finds nothing left to reopen).
  */
 export const teacherCommandSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('advance'), expectedVersion: version }),
@@ -23,6 +27,17 @@ export const teacherCommandSchema = z.discriminatedUnion('type', [
     type: z.literal('rename_team'),
     teamId: z.string().min(1).max(64),
     name: teamNameSchema,
+    expectedVersion: version.optional(),
+  }),
+  z.strictObject({
+    type: z.literal('reopen_answer'),
+    teamId: z.string().min(1).max(64),
+    expectedVersion: version.optional(),
+  }),
+  z.strictObject({
+    type: z.literal('manual_answer'),
+    teamId: z.string().min(1).max(64),
+    option: z.enum(OPTION_KEYS),
     expectedVersion: version.optional(),
   }),
   z.strictObject({ type: z.literal('end_session'), expectedVersion: version }),

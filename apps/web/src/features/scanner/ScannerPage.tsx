@@ -12,7 +12,7 @@ import { PairGate } from '../pairing/PairGate';
 import { useDeviceGrant } from '../pairing/use-device-grant';
 import { ScannerScreen } from './ScannerScreen';
 
-/** `/scanner` — the teacher's phone: pairing, live status and (Phase 2) the camera that reads the team cards. */
+/** `/scanner` — the teacher's phone: pairing, live status, and the camera that reads the team cards and sends the answers. */
 export default function ScannerPage() {
   const device = useDeviceGrant('scanner');
   if (!device.grant) {
@@ -48,6 +48,7 @@ function ScannerLive({
       state={state}
       onUnpair={() => onUnpair()}
       checkCard={(payload) => client.checkCard(payload)}
+      submitAnswer={(request) => client.submitAnswer(request)}
     />
   );
 }

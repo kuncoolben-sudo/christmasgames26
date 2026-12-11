@@ -14,7 +14,10 @@
  *      then to A (made by `packages/vision/scripts/make-fake-camera.ts`), so the whole card scanner — camera, vision
  *      worker, WebAssembly reader, `scan:check` against the game server — runs under the production security
  *      headers without anyone holding a card. A fourth browser opens the stand-alone Scanner Lab (`/lab`).
- *   4. Checks every step against what a person sees (text, roles, `data-*` hooks), takes screenshots, and fails on
+ *   4. Plays the first question like a lesson: the phone sends the card it sees as team 7's answer, the teacher types
+ *      in team 1's, takes team 7's back and the phone sends again, then the answer is revealed. Each screen is checked
+ *      for what it may and may not show at that moment (the projector shows who answered, not what, until the reveal).
+ *   5. Checks every step against what a person sees (text, roles, `data-*` hooks), takes screenshots, and fails on
  *      any unexpected console error or uncaught exception.
  *
  * What it cannot show: that a particular real phone's lens and sensor read the printed card. That is tried by hand
@@ -107,8 +110,12 @@ const DOC_SHOTS = [
   '05-display-lobby',
   '07-scanner-lobby',
   '09-display-question-open',
+  '09b-display-answers-in',
   '10-scanner-answers-open',
+  '10b-scanner-answer-sent',
+  '11b-display-answer-revealed',
   '12-teacher-panel-answers-open',
+  '12b-teacher-panel-answers',
   '14-display-paused',
 ];
 
@@ -638,6 +645,24 @@ async function main() {
       },
     );
 
+    await step(
+      "projector: the production build serves the sample pictures of Santa's Picture Quiz, and its headers allow them",
+      async () => {
+        // The static server falls back to index.html for a file that is not there, which an <img> cannot decode.
+        const width = await display.evaluate(
+          (src) =>
+            new Promise((resolve) => {
+              const image = new Image();
+              image.onload = () => resolve(image.naturalWidth);
+              image.onerror = () => resolve(0);
+              image.src = src;
+            }),
+          '/images/picture-quiz/01-a.webp',
+        );
+        assert(width === 512, `the first sample picture loads on the projector (width ${width})`);
+      },
+    );
+
     await step('scanner phone: opens the QR link, pairs and waits in the lobby', async () => {
       await phone.goto(scannerLink);
       assert(
@@ -789,16 +814,286 @@ async function main() {
       },
     );
 
+    // ---- the first question, played: answers in, one taken back, then the reveal -------------------------------------
+
+    const TEAM_7 = 'Cupid';
+    const TEAM_1 = 'Red Rockets'; // renamed above
+    const tile7 = phone.getByTestId('reading-7');
+    const chip = (name) => display.getByTestId('team-chip').filter({ hasText: name });
+    const chipStatus = (name) => chip(name).getAttribute('data-status');
+    const projectorCount = async () =>
+      (await display.getByTestId('question-progress').innerText()).trim();
+    const teacherCount = async () =>
+      (await teacher.getByTestId('answers-progress').innerText()).trim();
+    /** The correct letter of the question on screen, as the teacher's panel states it. */
+    let key = '';
+    /** The letter the phone sent for team 7 (the card in the clip is turned to C or A, never to the key). */
+    let sentLetter = '';
+
     await step(
-      'teacher closes the answers; the phone follows, then the answer is revealed',
+      'teacher panel: the open question, its key and an empty list of answers',
+      async () => {
+        await teacher.getByTestId('question-panel').waitFor({ timeout: WAIT_MS });
+        const said = (await teacher.getByTestId('question-key').innerText()).trim();
+        key = /Correct answer: ([ABCD])$/.exec(said)?.[1] ?? '';
+        assert(key !== '', `the panel states the correct answer (it said "${said}")`);
+        assert(/^0 of 10/.test(await teacherCount()), 'nobody has answered yet');
+        assert(
+          (await teacher.getByTestId('answer-row-7').getByText('No answer yet').count()) === 1,
+          'team 7 is listed as not having answered',
+        );
+        // The projector shows the same question, with the four answers and no result on it.
+        await display.getByTestId('question-stage').waitFor({ timeout: WAIT_MS });
+        assert(
+          (await display.getByTestId('question-stage').getAttribute('data-revealed')) === 'false',
+          'the answer is not revealed yet',
+        );
+        assert(
+          (await display.getByTestId('question-stage').getAttribute('data-activity')) ===
+            'emoji_challenge',
+          'the projector shows the emoji question',
+        );
+        for (const letter of ['A', 'B', 'C', 'D']) {
+          assert((await display.getByTestId(`option-${letter}`).count()) === 1, `option ${letter}`);
+        }
+        assert(/^0 of 10/.test(await projectorCount()), 'the projector counts no answers');
+      },
+    );
+
+    await step("phone: the card on the camera becomes team 7's answer, with no tap", async () => {
+      await phone.getByRole('button', { name: 'Start camera' }).click();
+      await eventually(
+        "the phone to send team 7's card",
+        async () => (await tile7.getAttribute('data-answer')) === 'sent',
+        { timeoutMs: 30_000, intervalMs: 100 },
+      );
+      const line = (await phone.getByTestId('answer-line-7').innerText()).trim();
+      sentLetter = /^Sent ([ABCD])$/.exec(line)?.[1] ?? '';
+      assert(
+        sentLetter === 'A' || sentLetter === 'C',
+        `the phone says which letter it sent (it said "${line}")`,
+      );
+      assert(
+        /^1 of 10/.test((await phone.getByTestId('answered-summary').innerText()).trim()),
+        'the phone counts one answer',
+      );
+      await shot(phone, '10b-scanner-answer-sent');
+    });
+
+    await step(
+      'projector and teacher: both see the answer; the projector shows who answered, not what',
+      async () => {
+        await eventually(
+          'the projector to tick team 7',
+          async () => (await chipStatus(TEAM_7)) === 'answered',
+        );
+        await eventually('the projector to count one answer', async () =>
+          /^1 of 10/.test(await projectorCount()),
+        );
+        assert(
+          (await display.getByTestId('question-stage').getAttribute('data-revealed')) === 'false',
+          'the answer is still hidden',
+        );
+        assert(
+          (await display
+            .getByTestId('team-chip')
+            .filter({ hasText: /Wrong|Correct/ })
+            .count()) === 0,
+          'the projector says nothing about right or wrong before the reveal',
+        );
+        // The teacher sees everything: the letter, whether it is right, and how it got there.
+        await eventually(
+          "the teacher panel to list team 7's answer",
+          async () => (await teacher.getByTestId('answer-letter-7').count()) === 1,
+        );
+        const letter = (await teacher.getByTestId('answer-letter-7').innerText()).trim();
+        assert(
+          letter.startsWith(sentLetter),
+          `the panel shows letter ${sentLetter} (it shows "${letter}")`,
+        );
+        const verdict = sentLetter === key ? 'Correct' : 'Wrong';
+        assert(
+          (await teacher.getByTestId('answer-status-7').innerText()).includes(verdict),
+          `the panel marks the answer ${verdict}`,
+        );
+        assert(
+          (await teacher.getByTestId('answer-row-7').innerText()).includes('scanned'),
+          'the panel says the answer was scanned',
+        );
+        assert(/^1 of 10/.test(await teacherCount()), 'the panel counts one answer');
+        await display.waitForTimeout(600);
+        await shot(display, '09b-display-answers-in');
+        await shot(teacher, '12b-teacher-panel-answers');
+      },
+    );
+
+    await step('phone: the card turns to the other letter; the first answer stays', async () => {
+      const other = sentLetter === 'C' ? 'A' : 'C';
+      await eventually(
+        `the card to be steady on ${other}`,
+        async () => (await tile7.getAttribute('data-letter')) === other,
+        { timeoutMs: 30_000, intervalMs: 50 },
+      );
+      await sleep(1500); // long enough for a second send, if there were one, to reach the server
+      assert(
+        (await phone.getByTestId('answer-line-7').innerText()).trim() === `Sent ${sentLetter}`,
+        'the phone still says it sent the first letter',
+      );
+      assert(
+        (await teacher.getByTestId('answer-letter-7').innerText()).trim().startsWith(sentLetter),
+        "the teacher's panel still has the first answer",
+      );
+      assert(/^1 of 10/.test(await teacherCount()), 'still one answer');
+    });
+
+    await step("teacher: types in team 1's answer, the right one, by hand", async () => {
+      await teacher.getByRole('button', { name: /^Enter an answer for team 1 / }).click();
+      const dialog = teacher.getByRole('dialog', { name: 'Answer for team 1' });
+      await dialog.getByRole('button', { name: new RegExp(`^Letter ${key}:`) }).click();
+      await teacher
+        .getByTestId('answers-feedback')
+        .filter({ hasText: `Answer ${key} saved for team 1.` })
+        .waitFor({ timeout: WAIT_MS });
+      const row = teacher.getByTestId('answer-row-1');
+      assert(
+        (await row.innerText()).includes('Correct'),
+        "the panel marks team 1's answer correct",
+      );
+      assert(
+        (await row.innerText()).includes('entered by the teacher'),
+        'the panel says the teacher entered it',
+      );
+      await eventually('the projector to tick team 1 too', async () =>
+        /^2 of 10/.test(await projectorCount()),
+      );
+      assert((await chipStatus(TEAM_1)) === 'answered', "team 1's chip is ticked");
+    });
+
+    await step(
+      "teacher: takes team 7's answer back; the screens follow and the phone sends again",
+      async () => {
+        await teacher.getByRole('button', { name: /^Let team 7 .* answer again$/ }).click();
+        await teacher
+          .getByRole('dialog', { name: 'Let team 7 answer again?' })
+          .getByRole('button', { name: 'Reopen answer' })
+          .click();
+        await teacher
+          .getByTestId('answers-feedback')
+          .filter({ hasText: 'Team 7 may answer again.' })
+          .waitFor({ timeout: WAIT_MS });
+        assert(
+          (await teacher.getByTestId('answer-status-7').innerText()).includes('May answer again'),
+          'the panel says team 7 may answer again',
+        );
+        await eventually("the projector to drop team 7's tick", async () =>
+          /^1 of 10/.test(await projectorCount()),
+        );
+        assert((await chipStatus(TEAM_7)) !== 'answered', "team 7's chip is no longer ticked");
+        await eventually(
+          'the phone to say team 7 may answer again',
+          async () => (await tile7.getAttribute('data-answer')) === 'reopened',
+        );
+        // The card is already steady, so the phone offers a tap for it: that sends what the card shows now.
+        await eventually(
+          'the phone to send team 7 again',
+          async () => {
+            if ((await tile7.getAttribute('data-answer')) === 'sent') return true;
+            await tile7
+              .getByRole('button')
+              .click({ timeout: 2000 })
+              .catch(() => undefined);
+            return false;
+          },
+          { timeoutMs: 30_000, intervalMs: 250 },
+        );
+        await eventually(
+          "the teacher panel to show team 7's new answer",
+          async () => (await teacher.getByTestId('answer-letter-7').count()) === 1,
+        );
+        assert(/^2 of 10/.test(await teacherCount()), 'two answers again');
+        await eventually('the projector to count two answers', async () =>
+          /^2 of 10/.test(await projectorCount()),
+        );
+        // The activity feed tells the whole story.
+        const feed = await teacher.getByTestId('event-row').allInnerTexts();
+        const story = feed.join('\n');
+        assert(
+          /team 7 may answer again \(answer [AC] removed\)/.test(story),
+          `the activity feed records the reopening (feed: ${story.replace(/\s+/g, ' ')})`,
+        );
+        assert(
+          /team 1 answered [ABCD] \((correct|wrong), entered by the teacher\)/.test(story),
+          'the activity feed records the typed-in answer',
+        );
+      },
+    );
+
+    await step(
+      'teacher closes the answers; the phone follows, the projector still shows no verdicts',
       async () => {
         await advance();
         await eventually(
           'the phone to report "closed"',
           async () => (await phoneState()) === 'closed',
         );
+        assert(
+          (await display.getByTestId('question-stage').getAttribute('data-revealed')) === 'false',
+          'the answer is not revealed by closing',
+        );
+        assert(
+          (await display
+            .getByTestId('team-chip')
+            .filter({ hasText: /Wrong|Correct/ })
+            .count()) === 0,
+          'the projector still says nothing about right or wrong',
+        );
+        assert(/^2 of 10/.test(await projectorCount()), 'the projector still counts two answers');
         await shot(phone, '11-scanner-answers-closed');
-        await advance(); // reveal the answer
+      },
+    );
+
+    await step(
+      "teacher reveals the answer: the projector shows the key, each team's result and the new scores",
+      async () => {
+        await advance();
+        await display
+          .locator('[data-testid="question-stage"][data-revealed="true"]')
+          .waitFor({ timeout: WAIT_MS });
+        const footer = (await display.getByTestId('question-answer').innerText())
+          .replace(/\s+/g, ' ')
+          .trim();
+        assert(
+          footer === `The answer is ${key} · 1 of 10 teams got it right`,
+          `the projector says which letter was right and how many teams got it (it said "${footer}")`,
+        );
+        // Team 1 typed the key (+10). Team 7's card said A or C, and the key is not that. The other eight did not answer.
+        await eventually("team 1's chip to say it was right", async () =>
+          (await chip(TEAM_1).innerText()).includes('Correct +10'),
+        );
+        assert((await chipStatus(TEAM_1)) === 'correct', "team 1's chip is marked correct");
+        assert((await chipStatus(TEAM_7)) === 'wrong', "team 7's chip is marked wrong");
+        const quiet = await display
+          .locator('[data-testid="team-chip"][data-status="none"]')
+          .count();
+        assert(quiet === 8, `eight teams gave no answer (the projector shows ${quiet})`);
+        assert(
+          (await chip(TEAM_1).innerText()).split(/\s+/).includes('10'),
+          "team 1's score on the projector is 10",
+        );
+        assert(
+          (await chip(TEAM_7).innerText()).split(/\s+/).includes('0'),
+          "team 7's score on the projector is still 0",
+        );
+        // The teacher's own table agrees with the projector.
+        const first = teacher.getByTestId('team-row').first();
+        await eventually("the teacher's table to show team 1's 10 points", async () =>
+          (await first.innerText()).split(/\s+/).includes('10'),
+        );
+        await display.waitForTimeout(800); // the result stickers spring in
+        await shot(display, '11b-display-answer-revealed');
+        // The rest of the run is about connections, not cards.
+        await phone.getByRole('button', { name: 'Stop camera' }).click();
+        await phone.getByRole('button', { name: 'Start camera' }).waitFor({ timeout: WAIT_MS });
       },
     );
 

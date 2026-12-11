@@ -4,16 +4,19 @@ import {
   displayViewSchema,
   encodeCardPayload,
   PHASES,
+  PROTOCOL_VERSION,
   scannerViewSchema,
   stateSyncSchema,
   teacherViewSchema,
+  type DisplayView,
+  type ScannerView,
   type TeacherView,
 } from '@reindeer/shared';
 import { TokenService } from '../src/auth/tokens';
 import { createMemoryStore } from '../src/db/repositories/memory';
 import type { Store } from '../src/db/repositories/types';
 import { createServerContext, type ServerContext } from '../src/context';
-import { createSilentLogger } from '../src/logging/logger';
+import { createLogger, createSilentLogger, type Logger } from '../src/logging/logger';
 import { closeAllSockets, connectOk, openSocket, type Probe } from './socket-helpers';
 import {
   createTestContext,
@@ -43,9 +46,11 @@ interface World {
 
 const servers: TestServer[] = [];
 
-async function setup(): Promise<World> {
+async function setup(options: { logger?: Logger } = {}): Promise<World> {
   const clock = new TestClock();
-  const ctx = await createTestContext({ clock });
+  const base = await createTestContext({ clock });
+  // The gateway logs through `ctx.logger`; tests that read the log swap in a recording one.
+  const ctx: ServerContext = options.logger ? { ...base, logger: options.logger } : base;
   const teacher = await seedTeacher(ctx.store, 'alice');
   const other = await seedTeacher(ctx.store, 'bob');
   const t = await startTestServer({ ctx });
@@ -268,7 +273,7 @@ describe('state snapshots', () => {
     expect(() => envelope('display').parse(display.latest)).not.toThrow();
     expect(() => envelope('scanner').parse(scanner.latest)).not.toThrow();
     expect(teacher.latest).toMatchObject({
-      protocol: 1,
+      protocol: PROTOCOL_VERSION,
       version: 0,
       view: { role: 'teacher', sessionId: w.sessionId },
     });
@@ -318,17 +323,37 @@ describe('state snapshots', () => {
 
     for (const probe of [display, scanner]) {
       const wire = probe.rawSyncs.join('\n');
-      expect(wire).not.toMatch(
-        /correct|cardCode|passwordHash|teacherId|contentVersion|deviceEpoch/i,
-      );
+      expect(wire).not.toMatch(/cardCode|passwordHash|teacherId|contentVersion|deviceEpoch/i);
       for (const team of content.teams) expect(wire).not.toContain(team.cardCode);
-      for (const q of content.questions) expect(wire).not.toContain(q.id);
       for (const s of probe.syncs) {
         expect(() =>
           (probe.role === 'display' ? displayViewSchema : scannerViewSchema).parse(s.view),
         ).not.toThrow();
       }
     }
+
+    // The scanner phone never receives a question, an answer key or a result — only who has answered.
+    const scannerWire = scanner.rawSyncs.join('\n');
+    expect(scannerWire).not.toMatch(/correct|prompt|options/i);
+    for (const q of content.questions) expect(scannerWire).not.toContain(q.id);
+
+    // The projector gets the question WITHOUT its key; the key (and any result) appears only at the reveal.
+    expect(display.syncs.length).toBe(display.rawSyncs.length);
+    let revealsSeen = 0;
+    display.syncs.forEach((sync, i) => {
+      const raw = display.rawSyncs[i]!;
+      const view = displayViewSchema.parse(sync.view);
+      if (view.flow.question?.status === 'revealed') {
+        revealsSeen += 1;
+        expect(view.activeQuestion?.reveal, `reveal at v${sync.version}`).not.toBeNull();
+      } else {
+        expect(raw, `no key before the reveal (v${sync.version})`).not.toMatch(
+          /correct|reveal":\{/i,
+        );
+        expect(view.activeQuestion?.reveal ?? null).toBeNull();
+      }
+    });
+    expect(revealsSeen).toBe(25); // one reveal per question, each seen by the projector
     // versions only ever go up, one step at a time, for the display
     const versions = display.syncs.map((s) => s.version);
     expect(versions).toEqual([...versions].sort((a, b) => a - b));
@@ -576,6 +601,395 @@ describe('scan:check (Phase 2 dry run)', () => {
     );
     expect(limited.length).toBeGreaterThanOrEqual(15);
     expect(scanner.socket.connected).toBe(true);
+  });
+});
+
+describe('scan:submit (Phase 3 answers)', () => {
+  let w: World;
+  beforeEach(async () => {
+    w = await setup();
+  });
+
+  const card = (teamNo: number): string => encodeCardPayload(cardCodeForTeam(teamNo));
+  const serverVersion = (): number => w.ctx.sessions.peek(w.sessionId)!.state.version;
+
+  /** Presses "next" `steps` times, waiting for the dashboard to see each step. */
+  async function advance(teacher: Probe, steps: number): Promise<void> {
+    for (let i = 0; i < steps; i += 1) {
+      const version = teacherView(teacher).version;
+      expect(await teacher.command({ type: 'advance', expectedVersion: version })).toMatchObject({
+        ok: true,
+      });
+      await teacher.until(() => teacherView(teacher).version === version + 1, `v${version + 1}`);
+    }
+  }
+
+  /** Four steps from the lobby: intro, the activity card, the question on screen, then answers open. */
+  async function openFirstQuestion(): Promise<{ teacher: Probe; display: Probe; scanner: Probe }> {
+    const teacher = await connectOk(w.teacher());
+    const display = await w.display();
+    const scanner = await w.scanner();
+    await advance(teacher, 4);
+    expect(teacherView(teacher).flow.question).toMatchObject({ status: 'open', index: 0 });
+    await scanner.until(
+      () => scanner.latest.view.role === 'scanner' && scanner.latest.view.acceptingAnswers,
+      'scanner accepting',
+    );
+    return { teacher, display, scanner };
+  }
+
+  const scannerView = (p: Probe): ScannerView => p.latest.view as ScannerView;
+  const displayView = (p: Probe): DisplayView => p.latest.view as DisplayView;
+
+  it('judges a scanned answer on the server and shows each role only what it may see', async () => {
+    const { teacher, display, scanner } = await openFirstQuestion();
+    const teams = teacherView(teacher).teams;
+
+    // Question 1 is keyed "B". Team 3 is right; team 5 is wrong. The phone sends only a card and a letter.
+    expect(
+      await scanner.raw('scan:submit', {
+        payload: card(3),
+        option: 'B',
+        meta: { confidence: 0.93, angleDeg: 92, frameId: 41, capturedAt: 1_000 },
+      }),
+    ).toMatchObject({ ok: true, team: { teamNo: 3 }, option: 'B' });
+    expect(await scanner.raw('scan:submit', { payload: card(5), option: 'C' })).toMatchObject({
+      ok: true,
+      team: { teamNo: 5 },
+      option: 'C',
+    });
+
+    // The teacher knows everything at once.
+    await teacher.until(
+      () => teacherView(teacher).activeQuestion?.answers.filter((a) => a.option).length === 2,
+      'teacher sees both answers',
+    );
+    const q = teacherView(teacher).activeQuestion!;
+    expect(q.correct).toBe('B');
+    expect(q.answers[2]).toMatchObject({
+      teamId: teams[2]!.id,
+      option: 'B',
+      correct: true,
+      source: 'scanner',
+    });
+    expect(q.answers[4]).toMatchObject({
+      teamId: teams[4]!.id,
+      option: 'C',
+      correct: false,
+      source: 'scanner',
+    });
+    expect(teacherView(teacher).teams[2]).toMatchObject({ score: 10, correctCount: 1 });
+    expect(teacherView(teacher).teams[4]).toMatchObject({ score: 0, correctCount: 0 });
+    expect(teacherView(teacher).recentEvents.map((e) => e.type)).toContain('answer_accepted');
+
+    // The projector gets a tick per team and nothing else: no letter, no result, no score yet.
+    await display.until(
+      () => displayView(display).activeQuestion?.answeredTeamIds.length === 2,
+      'projector ticks',
+    );
+    expect(displayView(display).activeQuestion).toMatchObject({ reveal: null });
+    expect(displayView(display).activeQuestion!.answeredTeamIds.sort()).toEqual(
+      [teams[2]!.id, teams[4]!.id].sort(),
+    );
+    expect(displayView(display).teams[2]!.score).toBe(0);
+    expect(display.rawSyncs.at(-1)).not.toMatch(/correct|reveal":\{/i);
+
+    // The phone only learns who has answered.
+    await scanner.until(() => scannerView(scanner).answeredTeamIds.length === 2, 'scanner ticks');
+    expect(scanner.rawSyncs.at(-1)).not.toMatch(/correct|prompt|options/i);
+
+    // Close, then reveal: now the projector gets the key, each team's result and the new scores.
+    await advance(teacher, 2);
+    await display.until(
+      () => (displayView(display).activeQuestion?.reveal ?? null) !== null,
+      'projector reveal',
+    );
+    const reveal = displayView(display).activeQuestion!.reveal!;
+    expect(reveal.correct).toBe('B');
+    expect(reveal.results.find((r) => r.teamId === teams[2]!.id)).toMatchObject({
+      option: 'B',
+      outcome: 'correct',
+      points: 10,
+    });
+    expect(reveal.results.find((r) => r.teamId === teams[4]!.id)).toMatchObject({
+      option: 'C',
+      outcome: 'wrong',
+      points: 0,
+    });
+    expect(reveal.results.filter((r) => r.outcome === 'none')).toHaveLength(8);
+    expect(displayView(display).teams[2]!.score).toBe(10);
+    expect(displayView(display).teams[4]!.score).toBe(0);
+  });
+
+  it('takes one answer per team: a second try — another letter, even after closing — is DUPLICATE_ANSWER', async () => {
+    const { teacher, scanner } = await openFirstQuestion();
+    expect(await scanner.raw('scan:submit', { payload: card(2), option: 'A' })).toMatchObject({
+      ok: true,
+      option: 'A',
+    });
+    const versionAfterFirst = serverVersion();
+
+    const duplicate = {
+      ok: false,
+      error: { code: 'DUPLICATE_ANSWER' },
+      team: { teamNo: 2 },
+      recordedOption: 'A',
+    };
+    expect(await scanner.raw('scan:submit', { payload: card(2), option: 'A' })).toMatchObject(
+      duplicate,
+    );
+    expect(await scanner.raw('scan:submit', { payload: card(2), option: 'B' })).toMatchObject(
+      duplicate,
+    );
+    expect(serverVersion()).toBe(versionAfterFirst);
+
+    await advance(teacher, 1); // the teacher closes the question
+    expect(teacherView(teacher).flow.question?.status).toBe('closed');
+    // still "already answered" — not "closed" — so the phone can show what was recorded
+    expect(await scanner.raw('scan:submit', { payload: card(2), option: 'B' })).toMatchObject(
+      duplicate,
+    );
+    // a team that never answered is simply too late
+    expect(await scanner.raw('scan:submit', { payload: card(7), option: 'B' })).toEqual({
+      ok: false,
+      error: { code: 'QUESTION_NOT_OPEN', message: expect.any(String) },
+      team: expect.objectContaining({ teamNo: 7 }),
+    });
+    expect(teacherView(teacher).activeQuestion!.answers.filter((a) => a.option)).toHaveLength(1);
+  });
+
+  it('refuses answers before the question opens, while the game is paused and for cards that are not ours', async () => {
+    const teacher = await connectOk(w.teacher());
+    const scanner = await w.scanner();
+    const notOpen = { ok: false, error: { code: 'QUESTION_NOT_OPEN' }, team: { teamNo: 1 } };
+
+    expect(await scanner.raw('scan:submit', { payload: card(1), option: 'B' })).toMatchObject(
+      notOpen,
+    ); // lobby
+    await advance(teacher, 3); // the question is on screen but answers are not open yet
+    expect(teacherView(teacher).flow.question?.status).toBe('presenting');
+    expect(await scanner.raw('scan:submit', { payload: card(1), option: 'B' })).toMatchObject(
+      notOpen,
+    );
+
+    await advance(teacher, 1);
+    expect(await teacher.command({ type: 'pause' })).toMatchObject({ ok: true });
+    expect(await scanner.raw('scan:submit', { payload: card(1), option: 'B' })).toMatchObject({
+      ok: false,
+      error: { code: 'GAME_PAUSED' },
+    });
+    expect(await teacher.command({ type: 'resume' })).toMatchObject({ ok: true });
+
+    const frozen = serverVersion();
+    for (const payload of ['https://example.com/win', 'RR1-T01-A', 'RR2-T01-Q', '']) {
+      expect(await scanner.raw('scan:submit', { payload, option: 'B' })).toMatchObject({
+        ok: false,
+        error: { code: 'INVALID_PAYLOAD' },
+      });
+    }
+    expect(serverVersion()).toBe(frozen);
+    // and after all that, the real card is accepted
+    expect(await scanner.raw('scan:submit', { payload: card(1), option: 'B' })).toMatchObject({
+      ok: true,
+    });
+  });
+
+  it('refuses malformed submissions with INVALID_PAYLOAD and changes nothing', async () => {
+    const { scanner } = await openFirstQuestion();
+    const frozen = serverVersion();
+    const invalid = { ok: false, error: { code: 'INVALID_PAYLOAD' } };
+    const attempts: unknown[] = [
+      { payload: card(1), option: 'E' },
+      { payload: card(1), option: 'b' },
+      { payload: card(1), option: 7 },
+      { payload: card(1) },
+      { option: 'B' },
+      { payload: card(1), option: 'B', teamId: 'a-team-id' }, // a phone can never choose the team
+      { payload: card(1), option: 'B', correct: true },
+      { payload: card(1), option: 'B', meta: { confidence: 7 } },
+      { payload: card(1), option: 'B', meta: { frameId: -1 } },
+      { payload: card(1), option: 'B', meta: { extra: true } },
+      { payload: 'x'.repeat(500), option: 'B' },
+      card(1),
+      null,
+    ];
+    for (const attempt of attempts) {
+      expect(await scanner.raw('scan:submit', attempt), JSON.stringify(attempt)).toMatchObject(
+        invalid,
+      );
+    }
+    expect(await scanner.raw('scan:submit')).toMatchObject(invalid);
+    expect(serverVersion()).toBe(frozen);
+    expect(scanner.socket.connected).toBe(true);
+  });
+
+  it('only a scanner may submit: the display and the teacher get FORBIDDEN and nothing is recorded', async () => {
+    const { teacher, display } = await openFirstQuestion();
+    const frozen = serverVersion();
+    for (const probe of [display, teacher]) {
+      expect(await probe.raw('scan:submit', { payload: card(1), option: 'B' })).toMatchObject({
+        ok: false,
+        error: { code: 'FORBIDDEN' },
+      });
+    }
+    expect(serverVersion()).toBe(frozen);
+  });
+
+  it('a flood of identical submissions is rate limited and still leaves exactly one answer', async () => {
+    const { scanner } = await openFirstQuestion(); // budget: 40-packet burst
+    const results = (await Promise.all(
+      Array.from({ length: 60 }, () =>
+        scanner.raw('scan:submit', { payload: card(1), option: 'B' }),
+      ),
+    )) as Array<{ ok: boolean; error?: { code: string } }>;
+    expect(results.filter((r) => r.ok)).toHaveLength(1);
+    const codes = results.filter((r) => !r.ok).map((r) => r.error?.code);
+    expect(codes).toContain('RATE_LIMITED');
+    expect(codes.every((c) => c === 'DUPLICATE_ANSWER' || c === 'RATE_LIMITED')).toBe(true);
+    expect(w.ctx.sessions.peek(w.sessionId)!.state.answers.filter((a) => a.teamId).length).toBe(1);
+    expect(scanner.socket.connected).toBe(true);
+  });
+
+  it('lets the teacher reopen an answer: that card may answer once more, even after the question closed', async () => {
+    const { teacher, display, scanner } = await openFirstQuestion();
+    const team4 = teacherView(teacher).teams[3]!;
+    expect(await scanner.raw('scan:submit', { payload: card(4), option: 'C' })).toMatchObject({
+      ok: true,
+    });
+    await advance(teacher, 1); // closed
+    expect(await scanner.raw('scan:submit', { payload: card(4), option: 'B' })).toMatchObject({
+      ok: false,
+      error: { code: 'DUPLICATE_ANSWER' },
+      recordedOption: 'C',
+    });
+
+    expect(await teacher.command({ type: 'reopen_answer', teamId: team4.id })).toMatchObject({
+      ok: true,
+    });
+    await scanner.until(
+      () => scannerView(scanner).reopenedTeamIds.includes(team4.id),
+      'scanner told about the reopen',
+    );
+    expect(scannerView(scanner)).toMatchObject({ acceptingAnswers: false, answeredTeamIds: [] });
+    await teacher.until(
+      () => teacherView(teacher).activeQuestion?.answers[3]?.reopened === true,
+      'teacher sees the reopened team',
+    );
+    expect(teacherView(teacher).activeQuestion!.answers[3]).toMatchObject({
+      option: null,
+      reopened: true,
+    });
+    // the old answer no longer counts anywhere
+    await display.until(
+      () => displayView(display).activeQuestion?.answeredTeamIds.length === 0,
+      'projector tick removed',
+    );
+
+    // one more go — right this time
+    expect(await scanner.raw('scan:submit', { payload: card(4), option: 'B' })).toMatchObject({
+      ok: true,
+      option: 'B',
+    });
+    expect(await scanner.raw('scan:submit', { payload: card(4), option: 'A' })).toMatchObject({
+      ok: false,
+      error: { code: 'DUPLICATE_ANSWER' },
+      recordedOption: 'B',
+    });
+    // another team that never answered is still too late
+    expect(await scanner.raw('scan:submit', { payload: card(8), option: 'B' })).toMatchObject({
+      ok: false,
+      error: { code: 'QUESTION_NOT_OPEN' },
+    });
+    await teacher.until(
+      () => teacherView(teacher).teams[3]!.score === 10,
+      'the second answer scored',
+    );
+    const events = teacherView(teacher).recentEvents.map((e) => e.type);
+    expect(events).toEqual(expect.arrayContaining(['answer_accepted', 'answer_reopened']));
+  });
+
+  it('lets the teacher record an answer by hand, and that card then counts as answered', async () => {
+    const { teacher, scanner } = await openFirstQuestion();
+    const team6 = teacherView(teacher).teams[5]!;
+    expect(
+      await teacher.command({ type: 'manual_answer', teamId: team6.id, option: 'B' }),
+    ).toMatchObject({ ok: true });
+    await teacher.until(
+      () => teacherView(teacher).activeQuestion?.answers[5]?.option === 'B',
+      'teacher sees the hand-written answer',
+    );
+    expect(teacherView(teacher).activeQuestion!.answers[5]).toMatchObject({
+      correct: true,
+      source: 'teacher',
+    });
+    expect(await scanner.raw('scan:submit', { payload: card(6), option: 'A' })).toMatchObject({
+      ok: false,
+      error: { code: 'DUPLICATE_ANSWER' },
+      recordedOption: 'B',
+    });
+    // the same pipeline refuses a second hand-written answer, and unknown teams
+    expect(
+      await teacher.command({ type: 'manual_answer', teamId: team6.id, option: 'C' }),
+    ).toMatchObject({ ok: false, error: { code: 'DUPLICATE_ANSWER' } });
+    expect(
+      await teacher.command({ type: 'manual_answer', teamId: 'no-such-team', option: 'C' }),
+    ).toMatchObject({ ok: false, error: { code: 'UNKNOWN_TEAM' } });
+  });
+
+  it('a scanner cannot reopen or hand-write answers, and a display cannot either', async () => {
+    const { teacher, display, scanner } = await openFirstQuestion();
+    const teamId = teacherView(teacher).teams[0]!.id;
+    await scanner.raw('scan:submit', { payload: card(1), option: 'B' });
+    const frozen = serverVersion();
+    for (const probe of [scanner, display]) {
+      for (const command of [
+        { type: 'manual_answer', teamId: teacherView(teacher).teams[1]!.id, option: 'B' },
+        { type: 'reopen_answer', teamId },
+      ]) {
+        expect(await probe.raw('teacher:command', command)).toMatchObject({
+          ok: false,
+          error: { code: 'FORBIDDEN' },
+        });
+      }
+    }
+    expect(serverVersion()).toBe(frozen);
+  });
+
+  it('reports INTERNAL for an unexpected failure and never writes a card payload to the log', async () => {
+    closeAllSockets();
+    await Promise.all(servers.splice(0).map((s) => s.close()));
+    const lines: string[] = [];
+    const logger = createLogger({
+      level: 'trace',
+      destination: { write: (line: string) => void lines.push(line) },
+    });
+    w = await setup({ logger });
+    const { scanner } = await openFirstQuestion();
+
+    // ordinary traffic: accepted, duplicate, refused, malformed, dry run
+    await scanner.raw('scan:submit', { payload: card(1), option: 'B' });
+    await scanner.raw('scan:submit', { payload: card(1), option: 'C' });
+    await scanner.raw('scan:submit', { payload: 'RR1-T02-A', option: 'B' });
+    await scanner.raw('scan:submit', { payload: card(2), option: 'Z' });
+    await scanner.raw('scan:check', { payload: card(3) });
+
+    // and a crash inside the handler: logged (so it can be found) but without the card text
+    const engine = w.ctx.sessions.peek(w.sessionId)!;
+    engine.submitAnswer = () => {
+      throw new Error('boom');
+    };
+    expect(await scanner.raw('scan:submit', { payload: card(4), option: 'B' })).toMatchObject({
+      ok: false,
+      error: { code: 'INTERNAL' },
+    });
+
+    const log = lines.join('');
+    expect(log).toContain('scan:submit failed'); // so the assertions below are not vacuous
+    for (let teamNo = 1; teamNo <= 10; teamNo += 1) {
+      expect(log).not.toContain(card(teamNo));
+      expect(log).not.toContain(cardCodeForTeam(teamNo));
+    }
+    expect(log).not.toContain('RR1-T02-A');
   });
 });
 
@@ -878,6 +1292,89 @@ describe('reconnection and server restarts', () => {
     expect(
       await teacher2.command({ type: 'advance', expectedVersion: before.version + 1 }),
     ).toMatchObject({ ok: true });
+  });
+
+  it('a restarted server remembers who answered, the scores and an answer the teacher reopened', async () => {
+    const store: Store = createMemoryStore();
+    const boot = async (clock: TestClock) => {
+      const ctx = await createServerContext({
+        config: testConfig(),
+        logger: createSilentLogger(),
+        store,
+        content: await sampleContent(),
+        clock,
+      });
+      return { ctx, t: await startTestServer({ ctx }) };
+    };
+    const first = await boot(new TestClock());
+    const alice = await seedTeacher(store, 'alice');
+    const { id: sessionId } = await first.ctx.sessions.create(alice.id, 'Answers survive');
+    const teacherToken = (await first.ctx.tokens.signTeacher(alice.id)).token;
+    const scannerToken = (
+      await first.ctx.tokens.signDevice({ sessionId, role: 'scanner', epoch: 0, deviceId: 's1' })
+    ).token;
+
+    const t1 = await connectOk(
+      openSocket(first.t.url, 'teacher', { token: teacherToken, sessionId }),
+    );
+    const s1 = await connectOk(openSocket(first.t.url, 'scanner', { token: scannerToken }));
+    for (let i = 0; i < 4; i += 1) {
+      await t1.command({ type: 'advance', expectedVersion: teacherView(t1).version });
+      await t1.until(() => teacherView(t1).version === i + 1, `v${i + 1}`);
+    }
+    const card = (teamNo: number): string => encodeCardPayload(cardCodeForTeam(teamNo));
+    expect(await s1.raw('scan:submit', { payload: card(1), option: 'B' })).toMatchObject({
+      ok: true,
+    }); // right
+    expect(await s1.raw('scan:submit', { payload: card(2), option: 'A' })).toMatchObject({
+      ok: true,
+    }); // wrong
+    expect(await s1.raw('scan:submit', { payload: card(3), option: 'B' })).toMatchObject({
+      ok: true,
+    }); // right, about to be reopened
+    const team3 = teacherView(t1).teams[2]!;
+    expect(await t1.command({ type: 'reopen_answer', teamId: team3.id })).toMatchObject({
+      ok: true,
+    });
+    await t1.until(
+      () => teacherView(t1).activeQuestion?.answers[2]?.reopened === true,
+      'reopen applied',
+    );
+    const before = teacherView(t1);
+    closeAllSockets();
+    await first.t.close(); // graceful: flushes the write-behind queue
+
+    const second = await boot(new TestClock('2026-12-10T09:30:00.000Z'));
+    servers.push(second.t);
+    const t2 = await connectOk(
+      openSocket(second.t.url, 'teacher', { token: teacherToken, sessionId }),
+    );
+    const s2 = await connectOk(openSocket(second.t.url, 'scanner', { token: scannerToken }));
+    await t2.until(() => t2.syncs.length > 0, 'restored sync');
+    await s2.until(() => s2.syncs.length > 0, 'scanner restored');
+
+    const after = teacherView(t2);
+    expect(after.activeQuestion).toEqual(before.activeQuestion);
+    expect(after.teams).toEqual(before.teams);
+    expect(after.teams[0]).toMatchObject({ score: 10, correctCount: 1 });
+    expect(after.teams[1]).toMatchObject({ score: 0, correctCount: 0 });
+    expect(after.teams[2]).toMatchObject({ score: 0, correctCount: 0 }); // reopened: its answer is void
+    expect((s2.latest.view as ScannerView).answeredTeamIds).toEqual([
+      after.teams[0]!.id,
+      after.teams[1]!.id,
+    ]); // always in team-number order
+    expect((s2.latest.view as ScannerView).reopenedTeamIds).toEqual([team3.id]);
+
+    // the one-answer rule and the reopen both survived: team 1 is a duplicate, team 3 may answer once more
+    expect(await s2.raw('scan:submit', { payload: card(1), option: 'C' })).toMatchObject({
+      ok: false,
+      error: { code: 'DUPLICATE_ANSWER' },
+      recordedOption: 'B',
+    });
+    expect(await s2.raw('scan:submit', { payload: card(3), option: 'B' })).toMatchObject({
+      ok: true,
+    });
+    await t2.until(() => teacherView(t2).teams[2]!.score === 10, 'team 3 scored after the restart');
   });
 });
 

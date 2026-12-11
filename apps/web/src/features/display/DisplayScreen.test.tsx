@@ -2,7 +2,16 @@ import type { DisplayView } from '@reindeer/shared';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { displayView, flow, questionFlow, scoredTeams, snapshot } from '../../../test/fixtures';
+import {
+  bossContent,
+  displayQuestion,
+  displayView,
+  flow,
+  questionFlow,
+  revealOf,
+  scoredTeams,
+  snapshot,
+} from '../../../test/fixtures';
 import type { RealtimeSnapshot } from '../../lib/realtime';
 import { DisplayScreen } from './DisplayScreen';
 
@@ -53,6 +62,92 @@ describe('DisplayScreen', () => {
     expect(chips[0]).toHaveAccessibleName('Team 1: Rudolph, 30 points');
     expect(chips[9]).toHaveAccessibleName('Team 10: Holly, 20 points');
     expect(within(chips[2]!).getByText('Dancer')).toBeInTheDocument();
+  });
+
+  it('puts the question on the screen in place of the 3D scene, and brings the scene back after it', () => {
+    const { rerender } = render(
+      <DisplayScreen
+        state={snapshot<DisplayView>({
+          view: displayView({ flow: questionFlow('open'), activeQuestion: displayQuestion() }),
+        })}
+        onUnpair={vi.fn()}
+      />,
+    );
+    expect(screen.getByTestId('question-stage')).toBeInTheDocument();
+    expect(screen.queryByTestId('scene')).not.toBeInTheDocument();
+
+    rerender(
+      <DisplayScreen
+        state={snapshot<DisplayView>({
+          view: displayView({ flow: flow({ phase: 'emoji_race' }) }),
+        })}
+        onUnpair={vi.fn()}
+      />,
+    );
+    expect(screen.queryByTestId('question-stage')).not.toBeInTheDocument();
+    expect(screen.getByTestId('scene')).toHaveAttribute('data-phase', 'emoji_race');
+  });
+
+  it('shows who has answered on the team chips while the question is open', () => {
+    renderScreen({
+      view: displayView({
+        flow: questionFlow('open'),
+        activeQuestion: displayQuestion({ answeredTeamNos: [2, 3] }),
+      }),
+    });
+    const chips = screen.getAllByTestId('team-chip');
+    expect(chips[1]).toHaveAccessibleName('Team 2: Dasher, 0 points, Answered');
+    expect(chips[2]).toHaveAttribute('data-status', 'answered');
+    expect(chips[0]).toHaveAttribute('data-status', 'none-yet');
+    expect(screen.getByTestId('question-progress')).toHaveTextContent(
+      '2 of 10 teams have answered',
+    );
+  });
+
+  it('shows each team its result at the reveal, next to the points it now has', () => {
+    renderScreen({
+      view: displayView({
+        flow: questionFlow('revealed'),
+        teams: scoredTeams([10, 0]),
+        activeQuestion: displayQuestion({ reveal: revealOf('B', { 1: 'correct', 2: 'wrong' }) }),
+      }),
+    });
+    const chips = screen.getAllByTestId('team-chip');
+    expect(chips[0]).toHaveAccessibleName('Team 1: Rudolph, 10 points, Correct +10');
+    expect(chips[1]).toHaveAccessibleName('Team 2: Dasher, 0 points, Wrong');
+    expect(chips[2]).toHaveAccessibleName('Team 3: Dancer, 0 points, No answer');
+    expect(screen.getByTestId('question-answer')).toHaveTextContent('The answer is B');
+  });
+
+  it('shows the Grinch meter under a boss question', () => {
+    renderScreen({
+      view: displayView({
+        flow: questionFlow('open', { phase: 'boss_question' }),
+        boss: { hp: 90, maxHp: 100 },
+        activeQuestion: displayQuestion({ content: bossContent() }),
+      }),
+    });
+    expect(screen.getByTestId('question-stage')).toHaveAttribute('data-activity', 'boss_battle');
+    expect(screen.getByRole('meter', { name: "Grinch's strength" })).toHaveAttribute(
+      'aria-valuenow',
+      '90',
+    );
+  });
+
+  it('shrinks the headline while a question is on the screen, so the question gets the room', () => {
+    const { unmount } = render(
+      <DisplayScreen
+        state={snapshot<DisplayView>({
+          view: displayView({ flow: questionFlow('open'), activeQuestion: displayQuestion() }),
+        })}
+        onUnpair={vi.fn()}
+      />,
+    );
+    expect(screen.getByTestId('phase-headline')).toHaveClass('text-hud-lg');
+    unmount();
+
+    renderScreen();
+    expect(screen.getByTestId('phase-headline')).toHaveClass('text-hud-xl');
   });
 
   it('hides the Grinch meter outside the boss battle', () => {

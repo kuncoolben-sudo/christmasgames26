@@ -29,8 +29,15 @@ screen and the **Scanner Lab** for the distance test. It is verified on syntheti
 files and in real Chromium with a camera playing a printed card — **not** on a real phone yet. Start with
 [`docs/CARDS.md`](docs/CARDS.md) (print, assemble, test) and [`docs/PHASE2_REPORT.md`](docs/PHASE2_REPORT.md).
 
-The quizzes and scoring (Phase 3), the 3D race and boss (Phase 4) and the final art, sound and cinematics (Phase 5)
-are **not built yet**.
+**Phase 3 (both quizzes, answers and scoring) is built and tested.** The server takes each team's answer from the scanner
+phone — or from the teacher's *Enter answer* fallback — judges it against its own key, keeps one answer per team per
+question, scores it (10 points; 10 boss damage in the boss battle) and lets the teacher *reopen* an answer. The projector
+shows the question for each activity (emoji, four pictures, boss question) and reveals the right answer and each team's
+result only when the teacher reveals it. Evidence, limitations and what the owner still has to do:
+[`docs/PHASE3_REPORT.md`](docs/PHASE3_REPORT.md). The 40 pictures of the picture quiz are **generated sample art** and the
+word pronunciation is the **browser's own voice** for now — both are documented limitations.
+
+The 3D race and boss (Phase 4) and the final art, sound and cinematics (Phase 5) are **not built yet**.
 
 <p>
   <img src="docs/screenshots/05-display-lobby.png" alt="Main game screen in the lobby" width="49%">
@@ -63,6 +70,7 @@ npm run e2e          # builds both apps and drives real Chromium contexts, camer
 npm run db:migrate   # apply supabase/migrations to DATABASE_URL
 npm run cards:build  # regenerate the print-ready cards in print/ from content/teams.json (needs Chromium)
 npm run cards:verify # read the real print PDFs back like a camera would (needs poppler-utils)
+npm run images:samples # redraw the 40 sample pictures of the picture quiz (needs Chromium)
 ```
 
 Database tests run on PGlite out of the box; export `TEST_DATABASE_URL` to run them on a real PostgreSQL as well
@@ -78,6 +86,7 @@ packages/cards  the answer cards: layout, artwork, print files (@reindeer/cards)
 packages/vision the card reader: finds the cards in a camera picture and reads the letter (@reindeer/vision)
 print/          the ten team cards as print-ready PDFs (4 × A4 each) and previews
 content/        sample teams and questions (data, never hard-coded in components)
+scripts/        helper scripts (the sample-picture generator)
 supabase/       forward-only SQL migrations
 e2e/            Playwright end-to-end run
 docs/           game design + technical documentation
@@ -90,7 +99,8 @@ Start with [`CLAUDE.md`](CLAUDE.md) (frozen decisions and working rules) and
 [GDD](docs/GDD.md) · [Database](docs/DATABASE.md) · [Realtime protocol](docs/REALTIME_PROTOCOL.md) ·
 [State machine](docs/STATE_MACHINE.md) · [Security](docs/SECURITY.md) · [Deployment](docs/DEPLOYMENT.md) ·
 [Risks & testing](docs/RISKS_AND_TESTING.md) · [Design system](docs/DESIGN_SYSTEM.md) ·
-[Answer cards](docs/CARDS.md) · [Phase 1 report](docs/PHASE1_REPORT.md) · [Phase 2 report](docs/PHASE2_REPORT.md)
+[Answer cards](docs/CARDS.md) · [Phase 1 report](docs/PHASE1_REPORT.md) · [Phase 2 report](docs/PHASE2_REPORT.md) ·
+[Phase 3 report](docs/PHASE3_REPORT.md)
 
 ## Content and licence notes
 

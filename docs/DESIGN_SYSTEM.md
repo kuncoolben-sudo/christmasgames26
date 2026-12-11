@@ -82,6 +82,23 @@ Projector sizes are fluid, so the layout is identical at 720p, 1080p and 4K:
 | `PageShell`, `BrandMark`, `Spinner`, `Icon` | layout, logo, loading indicator, one inline-SVG icon set (no emoji as icons) |
 | `AppErrorBoundary`, `OutdatedNotice` | last-resort error screen; "this page is out of date, reload" for protocol mismatches |
 
+### Quiz patterns (Phase 3)
+
+Built from the same tokens; the colour pairs below are read from the components' own class strings by
+`test/theme-contrast.test.ts`, so a change that drops one under its threshold fails the build.
+
+| Pattern | Where | Notes |
+| --- | --- | --- |
+| **Letter badge** | `display/question/tile-style.ts → LETTER_BADGE` | A cherry-600 · B ice-700 · C gold-400 (ink text) · D holly-600 — four different colours **and** the letter itself, so the tiles are told apart by shape and word, not only hue; all ≥ 4.5 : 1 |
+| **Answer tile** | `OptionTile`, `PictureTile` | three states: *open* (white, night border), *correct* (holly-100 with a tick **and** the words "Correct answer"), *wrong* (frost, pale but not see-through, so its text stays readable). The picture quiz uses a single row of four tiles (`OptionGrid layout="row"`), the other two a 2 × 2 grid |
+| **Team chip sticker** | `display/team-status.ts → CHIP_STICKER` | a round tick / cross / dash on the chip's corner; before the reveal only the tick ("Answered") exists, never a verdict. The sentence under the team name carries the same status in words |
+| **Reveal footer** | `StageFooter` | the progress line before the reveal ("N of 10 teams have answered"), the answer line after it ("The answer is B · 1 of 10 teams got it right") |
+| **Scanner tile status** | `scanner/TeamReadings.tsx`, `tile-status.ts` | one word per state (*Sending…, Sent C, Already C, Answered, Answer again, Tap to send, Not accepted, Not sent*) with the tile a real `<button>` only when tapping can do something (≥ 48 px) |
+| **Answer row** | `teacher/panel/AnswerRow.tsx` | a responsive list, not a table: it adapts to the **width of its own column** with container queries (`@container`, `@min-[40rem]:`, `@max-[24rem]:`), because at a 1024 px window the panel sits in a narrow left column and viewport breakpoints would pick the wrong layout. Status = icon + word; the Reopen / Enter buttons keep their words (icons drop out first when the column is very narrow) |
+
+Projector text for questions uses `text-hud-lg` for the prompt and answers, so a question and its four answers are readable at
+≈ 54 px on a 1920-px screen; the layouts were checked at 1920 × 1080 and 1280 × 720 with no scrolling.
+
 ## 6. Motion
 
 | What | How | Reduced motion |
@@ -115,4 +132,7 @@ Thai copy (not yet exercised): no letter-spacing, line-height ≥ 1.3, allow 30 
   the fallback path — not the final art. Phase 5 replaces it with the real reindeer, sleigh, Grinch and Santa assets
   (see `docs/ARCHITECTURE.md` §9).
 * No dark theme for the teacher tools (the classroom is bright; the projector already uses the dark surfaces).
+* The 40 pictures of the picture quiz are **generated samples** (emoji font + a few SVGs), not designed art
+  (`docs/ARCHITECTURE.md` §9); and pronunciation uses the browser's voice until recorded clips exist (Phase 5).
+* The Teams table of the dashboard scrolls sideways on a phone-sized window (the question panel does not); a Phase 1 layout.
 * Only English copy exists; the Thai catalogue is structure-ready, not translated.

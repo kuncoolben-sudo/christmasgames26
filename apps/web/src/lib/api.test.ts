@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiClientError, createApiClient, isApiClientError, isSignedOutError } from './api';
+import { PROTOCOL_VERSION } from '@reindeer/shared';
 
 const BASE = 'https://game.example';
 
@@ -28,7 +29,9 @@ const SESSION = {
 describe('request building', () => {
   it('calls /api on the configured origin, trims trailing slashes and never sends cookies', async () => {
     const fetchMock = vi.fn<typeof fetch>(() =>
-      Promise.resolve(jsonResponse({ status: 'ok', uptimeSec: 3, protocol: 1, version: 'dev' })),
+      Promise.resolve(
+        jsonResponse({ status: 'ok', uptimeSec: 3, protocol: PROTOCOL_VERSION, version: 'dev' }),
+      ),
     );
     await clientWith(fetchMock).health();
 
@@ -167,7 +170,9 @@ describe('timeouts', () => {
 
   it('does not leave a timer behind after a successful request', async () => {
     const fetchMock = vi.fn<typeof fetch>(() =>
-      Promise.resolve(jsonResponse({ status: 'ok', uptimeSec: 1, protocol: 1, version: 'x' })),
+      Promise.resolve(
+        jsonResponse({ status: 'ok', uptimeSec: 1, protocol: PROTOCOL_VERSION, version: 'x' }),
+      ),
     );
     await clientWith(fetchMock, 2_000).health();
     expect(vi.getTimerCount()).toBe(0);

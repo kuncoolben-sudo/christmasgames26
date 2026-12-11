@@ -14,10 +14,14 @@ import { randomIds } from '../src/util/clock';
 import { sampleContent } from './helpers';
 
 const NOW = new Date('2026-12-10T09:00:00.000Z');
+let idCounter = 0;
 const ctx: MachineContext = {
   questionCounts: QUESTIONS_PER_ACTIVITY,
   now: NOW,
   actor: { role: 'teacher', id: 'teacher-1' },
+  // The sample content's answer for every question is not needed here: these tests are about the flow, so "A is right".
+  isCorrect: (_activity, _index, option) => option === 'A',
+  newId: () => `answer-${(idCounter += 1)}`,
 };
 
 async function freshState(): Promise<EngineState> {
@@ -162,12 +166,17 @@ describe('state machine — guards', () => {
     expect(ended.status).toBe('aborted');
     expect(ended.finishedAt).toBe(NOW.toISOString());
     for (const type of TEACHER_COMMAND_TYPES) {
+      const teamId = ended.teams[0]!.id;
       const command: TeacherCommand =
         type === 'rename_team'
-          ? { type, teamId: ended.teams[0]!.id, name: 'X' }
-          : type === 'advance' || type === 'end_session'
-            ? { type, expectedVersion: ended.version }
-            : { type };
+          ? { type, teamId, name: 'X' }
+          : type === 'reopen_answer'
+            ? { type, teamId }
+            : type === 'manual_answer'
+              ? { type, teamId, option: 'A' }
+              : type === 'advance' || type === 'end_session'
+                ? { type, expectedVersion: ended.version }
+                : { type };
       expect(reduce(ended, command, ctx)).toMatchObject({
         ok: false,
         error: { code: 'SESSION_CLOSED' },
@@ -247,6 +256,8 @@ describe('allowedCommands and nextStep', () => {
         pause: { type: 'pause' },
         resume: { type: 'resume' },
         rename_team: { type: 'rename_team', teamId: state.teams[0]!.id, name: `Team ${step}` },
+        reopen_answer: { type: 'reopen_answer', teamId: state.teams[0]!.id },
+        manual_answer: { type: 'manual_answer', teamId: state.teams[0]!.id, option: 'A' },
         end_session: { type: 'end_session', expectedVersion: state.version },
       };
       for (const type of TEACHER_COMMAND_TYPES) {

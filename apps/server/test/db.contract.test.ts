@@ -5,6 +5,7 @@ import { createPostgresStore } from '../src/db/repositories/postgres';
 import { testConfig } from './helpers';
 import { createPgliteDb } from './db/pglite-db';
 import { createFreshDatabase, TEST_DATABASE_URL } from './db/postgres-fixture';
+import { describeAnswerRows } from './db/answer-rows';
 import { describeStoreContract } from './db/store-contract';
 
 const migrationsDir = testConfig().migrationsDir;
@@ -32,5 +33,19 @@ if (TEST_DATABASE_URL) {
 } else {
   describe.skip('store contract — native PostgreSQL (set TEST_DATABASE_URL to run)', () => {
     afterAll(() => undefined);
+  });
+}
+
+describeAnswerRows('PGlite', async () => {
+  const db = await createPgliteDb();
+  await runMigrations(db, await loadMigrationFiles(migrationsDir));
+  return { db, store: createPostgresStore(db), cleanup: () => db.close() };
+});
+
+if (TEST_DATABASE_URL) {
+  describeAnswerRows('native PostgreSQL', async () => {
+    const fresh = await createFreshDatabase();
+    await runMigrations(fresh.db, await loadMigrationFiles(migrationsDir));
+    return { db: fresh.db, store: createPostgresStore(fresh.db), cleanup: () => fresh.drop() };
   });
 }
