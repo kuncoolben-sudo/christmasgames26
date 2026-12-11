@@ -57,6 +57,12 @@ export default defineConfig(
     rules: { 'no-console': 'off' },
   },
   {
+    // The sample-picture generator prints its progress, and hands one function to the browser to paint with.
+    files: ['scripts/**/*.mjs'],
+    languageOptions: { globals: { ...globals.node, ...globals.browser } },
+    rules: { 'no-console': 'off' },
+  },
+  {
     // The end-to-end runner is Node, but its `page.evaluate(() => …)` callbacks run inside the browser.
     files: ['e2e/**/*.{ts,mjs}'],
     languageOptions: { globals: { ...globals.node, ...globals.browser } },
