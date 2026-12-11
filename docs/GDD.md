@@ -1,7 +1,7 @@
 # Game Design Document — Christmas Reindeer Race: *Santa's Gift Rescue*
 
 > Living document. Rules marked **[Confirmed]** come from the project brief and are frozen. Everything else is the
-> current design proposal and can be refined by the project owner. Version: Phase 4 (2026-12-11) — 3D race, boss battle and podium built.
+> current design proposal and can be refined by the project owner. Version: Phase 5 (2026-12-11) — opening and ending films, the sound pack and the upgraded 3D models built.
 
 ## 1. Overview
 
@@ -41,11 +41,11 @@ Default team roster (editable per session; stored in `content/teams.json`): 1 Ru
 | # | Phase (state machine) | What happens | ≈ min |
 | --- | --- | --- | --- |
 | 0 | `lobby` | devices pair, teams confirm names, teacher presses Start | 3 |
-| 1 | `intro` | **opening cinematic**: the Grinch defeats Santa and steals the presents | 1.5 |
+| 1 | `intro` | **opening film** (61 s): the Grinch defeats Santa and steals the presents | 1 |
 | 2 | `emoji_intro` → `emoji_question` ×10 → `emoji_race` | **Activity 1 — Christmas Emoji Challenge**, then race update | 17 |
 | 3 | `picture_intro` → `picture_question` ×10 → `picture_race` | **Activity 2 — Santa's Picture Quiz**, then race update | 14 |
 | 4 | `boss_intro` → `boss_question` ×5 → `boss_result` | **Activity 3 — Battle of Christmas** vs the Grinch | 11 |
-| 5 | `ending` | **ending cinematic**: Santa forgives the Grinch, Christmas is restored | 2 |
+| 5 | `ending` | **ending film** (67 s): Santa forgives the Grinch, Christmas is restored | 1.5 |
 | 6 | `podium` → `finished` | ranking, awards, thanks | 1.5 |
 
 The teacher drives everything with the dashboard's single **Next step** button (labels such as *Start the game*,
@@ -62,8 +62,9 @@ takes exactly 110 presses of that button for 10 + 10 + 5 questions ([State machi
   pressed *Enable sound*), every choice has a speaker button to hear that one word again, and *Hear the words* repeats all four.
   **Interim (Phase 3):** the voice is the browser's own speech synthesis, English, at a slow rate — it works without
   files but sounds different on every computer, and a computer with no English voice is silent (the screen then says
-  so). **Recorded clips (Howler.js) replace it in Phase 5** behind the same `AudioManager.pronounce` call; this is a
-  documented limitation ([ARCHITECTURE §9](ARCHITECTURE.md)).
+  so). **Recorded clips can replace it** behind the same `AudioManager.pronounce` call once somebody records them (Q7);
+  Phase 5 built the sound pack (§9) but no recordings, so the browser voice stays — a documented limitation
+  ([ARCHITECTURE §9](ARCHITECTURE.md)).
 * Optional Thai hint text under the emoji for support.
 * Level: CEFR pre-A1/A1 Christmas vocabulary (tree, gift, bell, star, stocking, snowman, reindeer, candle, cookie, sleigh…).
 
@@ -183,28 +184,34 @@ verified: [PHASE2_REPORT.md](PHASE2_REPORT.md).
 
 ## 7. Screens
 
-_What each screen shows when the game is complete. As of Phase 4 the lesson flow, the card reader, both quizzes with
-scoring and reveal, the 3D race, the boss battle and the podium are built; the opening/ending cinematics, the sound and the
-final art are not (Phase 5). What is built, and how it was checked: [PHASE1](PHASE1_REPORT.md), [PHASE2](PHASE2_REPORT.md),
-[PHASE3](PHASE3_REPORT.md) and [PHASE4](PHASE4_REPORT.md) reports._
+_What each screen shows when the game is complete. As of Phase 5 the lesson flow, the card reader, both quizzes with
+scoring and reveal, the 3D race, the boss battle, the podium, the opening and ending films and the sound are built; the
+final art and recorded voices are not (every 3D model is built by code, §8). What is built, and how it was checked:
+[PHASE1](PHASE1_REPORT.md), [PHASE2](PHASE2_REPORT.md), [PHASE3](PHASE3_REPORT.md), [PHASE4](PHASE4_REPORT.md) and
+[PHASE5](PHASE5_REPORT.md) reports._
 
 ### Main game screen (`/display`, projector)
 Full-screen 3D scene + HUD. Shows the scene for the current phase, a
 ten-team scoreboard (colour, emoji badge, name, score), the boss HP bar during Activity 3, a
-**pause overlay**, a small connection indicator, and an **Enable sound** gate (browsers block autoplay).
+**pause overlay**, a small connection indicator, and an **Enable sound** gate (browsers block autoplay). Once the sound is on
+the gate becomes three buttons: *Mute*, *Stop music* and *Test sound*.
 
-**The 3D scenes (Phase 4).** The Scene Manager picks the scene from the phase:
+**The 3D scenes (Phases 4 and 5).** The Scene Manager picks the scene from the phase:
 
 | Scene | Phases | What it shows |
 | --- | --- | --- |
 | **Race** | lobby, the activity intros, the two race screens, `boss_result` | ten lanes on a snowy hillside, one reindeer per team (team colour on its scarf and saddle, emoji badge), the Grinch's lair with the stolen presents at the finish. **Name plates** sit level with each lane (team name, points, medal for the top three). A caption says who is in front and the award of the leg; after the battle it says *"The Grinch is defeated!"* or *"The Grinch is worn out!"*. The Grinch gloats during the race and is beaten or slumped afterwards. |
 | **Boss** | `boss_intro`, `boss_question` | a snowy arena before the Grinch's cave: the ten reindeer in an arc facing him. At the reveal each right team throws a bauble in its colour (*"Hit! −10"*), the strength meter steps down blow by blow, and at 0 the Grinch topples (stars) — the rest of the round still scores. The question stands beside the arena (54 / 46 split). |
 | **Podium** | `podium`, `finished` | gold / silver / bronze steps with the best three teams (ties share a step), everybody else cheering beside it, confetti, a decorated tree and the ranking of all ten teams with the three awards. If nobody scored it says so instead of crowning anyone. |
-| Placeholder | `intro`, `ending` | the Phase 1 stack-check scene, until the cinematics of Phase 5 |
+| **Opening film** | `intro` | a 61-second story in seven shots on its own 3D stage: the village on Christmas Eve → Santa's sleigh over the rooftops → the Grinch watching from his mountain → his trap (a catapult snowball) brings the sleigh down → the presents go into his sack → Santa alone and sad in the snow → the ten team reindeer rally. Every shot has a caption in English and in Thai. |
+| **Ending film** | `ending` | a 67-second story in seven shots: the Grinch is beaten (or *worn out*, if the boss still had HP after question 5 — only that shot's words change) → Santa walks up to him with a present → gives it to him → the Grinch's heart grows three sizes → he gives every present back and says sorry → the village lights glow, fireworks and northern lights → "Merry Christmas, everyone!" with confetti. Captions in English and in Thai. |
 
 The scenes only **draw the published view**; they never compute scores or positions. With `prefers-reduced-motion` the
 reindeer are shown where they finished, the battle is not played (the meter and the Grinch simply show the published
-state) and the confetti and snow stay still. **If the 3D scene cannot be shown** (no WebGL on the school PC, a crash) the
+state), the confetti and snow stay still, and each film shows one still picture per shot (its words and sounds go on).
+**The films are not timed to the lesson:** the teacher presses *Next step* to leave a film early, as for any phase, and the
+display begins a film when its picture is up. A canvas with no room (a window shrunk to nothing) draws nothing and starts
+again when the window has its size back. **If the 3D scene cannot be shown** (no WebGL on the school PC, a crash) the
 static winter picture appears and the ten-team strip comes back, so names and scores are never lost.
 
 **While a question is on (Phase 3)** the question screen replaces the 3D scene, because a classroom reads the question,
@@ -261,25 +268,60 @@ list. The activity feed records every accepted answer, every reopen and every an
   on the canvas, the end-to-end run asserts them, and below ≈ 22 fps the picture lowers its own resolution step by step
   (`?quality=high` turns that off). Measured: ≈ 80k triangles and ≈ 195 draw calls in the arena, ≈ 85k and ≈ 190 on the
   podium (see [PHASE4](PHASE4_REPORT.md)).
-* **Phase 4 reality check:** every character and prop in the 3D scenes — the reindeer, the Grinch, the arena, the
-  podium, the tree, the presents — is **procedural stand-in art built from primitives** (ARCHITECTURE §9). The Grinch is
-  an *original* "Grinch-inspired" design, not a film model. The modelled, rigged and animated assets are Phase 5.
+* **Phase 5 reality check:** every character and prop in the 3D scenes — the reindeer, Santa, the Grinch (four moods:
+  scheming, surprised, smile, beaten), the sleigh, the sack, the village, the heart, the fireworks, the arena, the
+  podium, the tree, the presents — is **procedural stand-in art built from primitives by code** (ARCHITECTURE §9). Phase 5
+  gave them poses, faces and animation (everything in the films is a function of the film's clock), but there are **no
+  models made by an artist** and no skeletal rigs. The Grinch is an *original* "Grinch-inspired" design, not a film model.
+  Replacing them with modelled assets is a job for an artist; the scenes ask each model for its place and pose only.
+* **Phase 5 measurements:** shot by shot on the `/story` preview, half a second into each shot, the heaviest shot of the
+  opening is the rally (122 400 triangles, 237 draw calls) and of the ending the lights and the "Merry Christmas" shots
+  (139 136 triangles, 270 draw calls) — inside 150 000 / 400. The end-to-end run draws the last shot of each film on every
+  build and asserts the same budget. All of it is with the software renderer of a container, **not on a real classroom PC**
+  (see [PHASE5](PHASE5_REPORT.md)).
 
 ## 9. Audio design
 
-| Layer | Content | Phase |
+| Layer | Content | Status |
 | --- | --- | --- |
-| Voice | pronunciation of each vocabulary word (A–D) | P5 |
-| SFX | scan confirmed, reveal sting, correct/incorrect, boss hit, victory | P5 |
-| Music | calm lobby loop, race theme, boss theme, ending theme | P5 |
-| Tooling | `AudioManager` (Howler): unlock-on-gesture, registry, volume/mute, synthesized **test tone** | **P1** |
+| Voice | pronunciation of each vocabulary word (A–D) | the browser's own voice (P3); **recordings not made** (Q7) |
+| SFX | 22 cues: a question appears, an answer arrives (pitch climbs per team), answers closed, the reveal, race start and finish, the Grinch's sting, bauble throw and hit, the Grinch falls, victory, confetti; for the films: crash, sneer, sad, sack, footsteps, heart, lights, firework, sleigh bells, wind | built (P5) |
+| Music | 8 loops: lobby (music box), quiz (light groove), the Grinch's scheme, Santa is sad, race ("Jingle Bells"), boss (tense), ending (warm), victory | built (P5) |
+| Tooling | `AudioManager` (Howler): unlock-on-gesture, cue registry, one music at a time with fades, music ducks under sound effects, volume/mute/music switch, synthesized **test tone**; `@reindeer/sound` renders the files; `/sounds` lists every cue to listen to | built (P1, P5) |
 
-## 10. Cinematics (P5)
+**How the soundtrack follows the game.** The projector plays the music of the phase (lobby and the activity intros: lobby;
+questions: quiz, and the tense boss theme for the battle; race screens and the result of the battle: race; the podium:
+victory; the films choose their own music shot by shot) and a sound for what happens on the screen, all decided by the
+display from the published view — the server knows nothing about sound. Nothing plays before the teacher presses *Enable
+sound* (browsers refuse it), and the sound can be muted or the music switched off for the quiet parts of a lesson.
 
-* **Opening (≈ 90 s):** Santa's sleigh over a snowy village → the Grinch ambushes Santa → presents vanish into the Grinch's
-  sack → ten reindeer rally ("Follow that sleigh!"). Skippable by the teacher.
-* **Ending (≈ 2 min):** the Grinch's last stand fails → Santa offers him a present → the Grinch smiles → presents return →
-  village lights glow. Confetti/snow, then the podium.
+**What the sound pack is.** The 30 cues are **original and synthesized by code** (`packages/sound`), so there is no
+licence behind them; only the melodies of *Jingle Bells*, *Silent Night* and *We Wish You a Merry Christmas* are used, which
+are public domain. **They have been measured (length, loudness, clipping, loop seams), never listened to by a person** —
+the owner should audition them at `/sounds` and may replace any file with a recording of the same name (nothing else
+changes; see `packages/sound/README.md`). The MP3 copies of the loops are not gapless (Ogg is tried first, MP3 is the fallback).
+
+## 10. Cinematics (built in Phase 5)
+
+Both films are told by the 3D scene itself, with a caption plate in **English and Thai** at the bottom, their own music
+and sounds, and a dip to black between shots. A film is a pure function of its clock: it can be paused, shown as one
+still per shot (reduced motion) and checked without a GPU. The teacher leaves a film with *Next step*.
+
+* **Opening (61 s, 7 shots):** (1) the village on Christmas Eve, a music-box tune and the wind (*"It is Christmas Eve.
+  Every present is ready!"*) → (2) Santa's sleigh flies over the rooftops, sleigh bells → (3) the Grinch watches from his
+  mountain, the music turns dark → (4) his catapult snowball hits the sleigh: *"The Grinch springs his trap. CRASH!"* →
+  (5) he stuffs every present into his sack and runs away → (6) Santa sits in the snow beside the broken sleigh, the music
+  turns sad → (7) the ten team reindeer gallop in and line up on the hill, the race music starts: *"Santa needs you, ten
+  teams of reindeer!"*, *"Chase the Grinch and win the presents back!"*.
+* **Ending (67 s, 7 shots):** (1) *"The Grinch is beaten! His tricks have run out."* — or, when the boss still had HP after
+  question 5, *"The Grinch is worn out. He cannot fight any more."* (Q4: the story is the same, only this shot's words
+  differ) → (2) *"But Santa does not want to punish him."* → (3) Santa gives the Grinch a present → (4) *"The Grinch's heart
+  grows three sizes!"* → (5) *"He gives every present back and says sorry."* → (6) *"The village lights glow. Christmas is
+  saved!"* with fireworks and northern lights → (7) *"Merry Christmas, everyone!"*, *"Thank you, reindeer!"*, confetti,
+  then the podium.
+
+Watch them without playing a game at `/story` (a preview page with play, pause, a scrubber and a button per shot; it is
+also how the pictures were reviewed). A film starts again from its first shot if the projector reloads in the middle of it.
 
 ## 11. Content authoring rules
 
@@ -297,12 +339,12 @@ list. The activity feed records every accepted answer, every reopen and every an
 | Q1 | **Boss maths:** 100 HP ÷ 10 per hit = 10 correct answers kill the boss, possibly within question 1 (max 50 hits). Should the boss have more HP, should damage scale, or should the rules stay as they are? | rules unchanged; all 5 questions always played; "defeated" is shown in `boss_result` |
 | Q2 | Should each question have an optional countdown timer? | no timer; teacher closes answering |
 | Q3 | Tie-break on the podium (shared rank, or fewest wrong, or speed)? | shared rank (built: ties share a rank, a medal and a step) |
-| Q4 | What if the boss still has HP after question 5? | story outcome identical (Santa forgives); cinematic variant text differs |
+| Q4 | What if the boss still has HP after question 5? | story outcome identical (Santa forgives); built: the ending's first shot says *worn out* instead of *beaten* |
 | Q5 | Dashboard language: English, Thai, or bilingual? | English UI; Thai planned |
 | Q6 | Real question content and picture assets — who authors/approves? (The 40 sample pictures are generated emoji/SVG drawings, not final art.) | sample content and generated sample pictures |
-| Q7 | Pronunciation voice: American, British, or Thai-teacher recordings? | the browser's own English voice (interim, Phase 3); recordings in P5 |
+| Q7 | Pronunciation voice: American, British, or Thai-teacher recordings? | the browser's own English voice (Phase 3); **no recordings exist yet** — somebody has to make them |
 | Q8 | Repository visibility (answer keys) — private repo or DB-held questions? | public repo, sample content only |
-| Q9 | Character design for the villain given IP considerations | original "Grinch-inspired" design (a procedural stand-in in Phase 4; modelled art in Phase 5) |
+| Q9 | Character design for the villain given IP considerations | original "Grinch-inspired" design, built by code (a stand-in, not artist-made); modelled art would need an artist |
 | Q10 | **Card reader clean-up (OpenCV.js) and the security policy:** the optional rescue stage needs `'unsafe-eval'` in the Content-Security-Policy, which the production site does not allow. Options: keep it off (default), allow it for the reader's worker file only, or replace the two OpenCV filters with plain TypeScript. Real-phone tests will show whether it is needed at all. | off in production; the Scanner Lab (no policy) shows what it would add |
 
 ## 13. Accessibility and inclusion

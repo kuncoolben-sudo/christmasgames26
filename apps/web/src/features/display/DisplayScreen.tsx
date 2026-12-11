@@ -7,9 +7,11 @@ import { Icon } from '../../components/Icon';
 import { Notice } from '../../components/Notice';
 import { cx } from '../../lib/cx';
 import type { RealtimeSnapshot } from '../../lib/realtime';
+import { StoryCaptions } from '../cinematics/StoryCaptions';
+import { useStory } from '../cinematics/use-story';
 import { useBattle } from '../scene3d/boss/use-battle';
 import { sceneForPhase } from '../scene3d/scene-manager';
-import { SceneHost } from '../scene3d/SceneHost';
+import { SceneHost, type SceneStatus } from '../scene3d/SceneHost';
 import { t } from '../../i18n';
 import { bannerFor } from './banner';
 import { BossMeter } from './BossMeter';
@@ -17,6 +19,7 @@ import { PauseOverlay } from './PauseOverlay';
 import { PhaseBanner } from './PhaseBanner';
 import { QuestionStage } from './question/QuestionStage';
 import { SoundControl } from './SoundControl';
+import { useSoundtrack } from './soundtrack/use-soundtrack';
 import { TeamStrip } from './TeamStrip';
 
 const BOSS_PHASES: readonly Phase[] = ['boss_intro', 'boss_question', 'boss_result'];
@@ -37,21 +40,28 @@ export function DisplayScreen({ state, onUnpair }: DisplayScreenProps) {
   const view = state.view;
   const live = state.status === 'connected';
   const { director, shownHp } = useBattle(view);
+  // The music of the phase and a sound for what happens on the screen (the sound itself waits for "Enable sound").
+  useSoundtrack(view, director);
   // Set when the 3D scene had to give way to the static picture; then the screen shows the teams itself.
   const [sceneFailed, setSceneFailed] = useState(false);
+  // The opening and the ending are films: they begin once the picture is up (or the static one has taken its place), and
+  // their sounds and words go on whatever happens to the 3D.
+  const [sceneStatus, setSceneStatus] = useState<SceneStatus>('loading');
+  const story = useStory(view, { ready: sceneStatus !== 'loading' });
   const sceneId = view ? sceneForPhase(view.flow.phase) : null;
+  const filmPlaying = story !== null && (sceneId === 'intro' || sceneId === 'ending');
   const question = view?.activeQuestion ?? null;
   // A boss question is shown beside the arena; any other question takes the place of the 3D scene.
   const splitWithArena = question !== null && sceneId === 'boss';
   const questionOnly = question !== null && !splitWithArena;
   // On the race screen the team name plates are part of the picture (level with each lane), and on the podium the ranking
-  // list is, so the strip is not repeated — unless the picture could not be drawn: the names and scores must stay on
-  // the projector whatever happens to the 3D.
+  // list is, so the strip is not repeated; in the opening and the ending the picture is a film and has the whole stage. Unless
+  // the picture could not be drawn: the names and scores must stay on the projector whatever happens to the 3D.
   const platesOnScene =
     view !== null &&
     question === null &&
     !sceneFailed &&
-    (sceneId === 'race' || sceneId === 'podium');
+    (sceneId === 'race' || sceneId === 'podium' || filmPlaying);
 
   return (
     <div className="surface-night relative flex h-dvh flex-col gap-[1vw] overflow-hidden bg-night-900 p-[1.4vw] text-white">
@@ -90,8 +100,15 @@ export function DisplayScreen({ state, onUnpair }: DisplayScreenProps) {
         {/* The scene keeps its place in this list, so the arena is not rebuilt when the question appears beside it. */}
         {question ? <QuestionStage question={question} /> : null}
         {view && !questionOnly ? (
-          <SceneHost view={view} battle={director} onFailedChange={setSceneFailed} />
+          <SceneHost
+            view={view}
+            battle={director}
+            story={story}
+            onFailedChange={setSceneFailed}
+            onStatusChange={setSceneStatus}
+          />
         ) : null}
+        {filmPlaying ? <StoryCaptions director={story} /> : null}
         {view ? null : (
           <div
             role="status"

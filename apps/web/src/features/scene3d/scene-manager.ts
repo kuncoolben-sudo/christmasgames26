@@ -1,20 +1,22 @@
 import { lazy, type ComponentType, type LazyExoticComponent } from 'react';
 import type { DisplayView, Phase } from '@reindeer/shared';
+import type { StoryDirector } from '../cinematics/director';
 import type { BattleDirector } from './boss/BattleDirector';
 
 /**
  * 3D Scene Manager — the registry that decides which 3D scene the projector shows for a game phase.
  *
+ *  - `intro`    the opening film: the Grinch robs Santa and the ten reindeer rally to chase him;
+ *  - `ending`   the ending film: Santa forgives the Grinch, the presents go home and Christmas is restored;
  *  - `race`     the ten lanes, the reindeer running and the Grinch's lair (lobby, the two race screens, the result);
  *  - `boss`     the arena where the ten reindeer fight the Grinch (the battle's introduction and its questions);
- *  - `podium`   the final screen: the best three teams on the podium, everybody cheering, the ranking of all ten;
- *  - `stack-check` the Phase 1 placeholder, kept for the opening and the ending until their cinematics (Phase 5).
+ *  - `podium`   the final screen: the best three teams on the podium, everybody cheering, the ranking of all ten.
  *
  * Every scene is one id here, one entry in `SCENE_BY_PHASE` (the `Record<Phase, …>` type makes forgetting a phase a
  * compile error) and one lazy component. Scenes are code-split, so the teacher dashboard and the scanner phone never
  * download three.js.
  */
-export const SCENE_IDS = ['stack-check', 'race', 'boss', 'podium'] as const;
+export const SCENE_IDS = ['intro', 'race', 'boss', 'ending', 'podium'] as const;
 export type SceneId = (typeof SCENE_IDS)[number];
 
 export interface SceneProps {
@@ -24,6 +26,11 @@ export interface SceneProps {
   paused: boolean;
   /** Plays out the published result of a boss question (baubles, falling strength); the boss arena reads it. */
   battle: BattleDirector;
+  /**
+   * The film being told, for the two scenes that tell one (the opening and the ending): they draw the picture at the film's
+   * time. `null` until the film has begun. The other scenes ignore it.
+   */
+  story: StoryDirector | null;
   /** Called once the WebGL context exists and the first frame is queued. */
   onReady: () => void;
   /** The GPU context was lost (`true`) or restored (`false`). */
@@ -32,7 +39,7 @@ export interface SceneProps {
 
 const SCENE_BY_PHASE: Record<Phase, SceneId> = {
   lobby: 'race',
-  intro: 'stack-check',
+  intro: 'intro',
   emoji_intro: 'race',
   emoji_question: 'race',
   emoji_race: 'race',
@@ -42,7 +49,7 @@ const SCENE_BY_PHASE: Record<Phase, SceneId> = {
   boss_intro: 'boss',
   boss_question: 'boss',
   boss_result: 'race',
-  ending: 'stack-check',
+  ending: 'ending',
   podium: 'podium',
   finished: 'podium',
 };
@@ -52,8 +59,9 @@ export function sceneForPhase(phase: Phase): SceneId {
 }
 
 export const SCENE_COMPONENTS: Record<SceneId, LazyExoticComponent<ComponentType<SceneProps>>> = {
-  'stack-check': lazy(() => import('./StackCheckScene')),
+  intro: lazy(() => import('./story/IntroScene')),
   race: lazy(() => import('./race/RaceScene')),
   boss: lazy(() => import('./boss/BossScene')),
+  ending: lazy(() => import('./story/EndingScene')),
   podium: lazy(() => import('./podium/PodiumScene')),
 };

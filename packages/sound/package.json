@@ -1,0 +1,21 @@
+{
+  "name": "@reindeer/sound",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The game's sound: the cue registry (single source of truth for names, files and mix levels), a small synthesis library, the composition of every effect and music loop, and the build that renders them to the files in apps/web/public/audio.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "build:audio": "tsx scripts/build-audio.ts",
+    "verify:audio": "tsx scripts/verify-audio.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "tsx": "^4.23.15",
+    "vitest": "^5.1.2"
+  }
+}

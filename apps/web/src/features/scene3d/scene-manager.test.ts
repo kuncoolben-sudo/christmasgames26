@@ -37,9 +37,12 @@ describe('scene manager', () => {
     expect(sceneForPhase('finished')).toBe('podium');
   });
 
-  it('keeps the placeholder only for the opening and the ending, until their cinematics (Phase 5)', () => {
-    const placeholder = PHASES.filter((phase) => sceneForPhase(phase) === 'stack-check');
-    expect(placeholder).toEqual(['intro', 'ending']);
+  it('tells the opening and the ending as films, and every other phase as one of the game scenes', () => {
+    expect(sceneForPhase('intro')).toBe('intro');
+    expect(sceneForPhase('ending')).toBe('ending');
+    // Nothing else is a film: the story scenes are exactly the phases the story director plays.
+    const films = PHASES.filter((phase) => ['intro', 'ending'].includes(sceneForPhase(phase)));
+    expect(films).toEqual(['intro', 'ending']);
   });
 });
 

@@ -25,6 +25,8 @@
     "cards:build": "npm run build:pdf -w @reindeer/cards",
     "check": "npm run typecheck && npm run lint && npm test",
     "cards:verify": "npm run verify-print -w @reindeer/vision",
+    "audio:build": "npm run build:audio -w @reindeer/sound",
+    "audio:verify": "npm run verify:audio -w @reindeer/sound",
     "images:samples": "node scripts/make-sample-images.mjs"
   },
   "devDependencies": {

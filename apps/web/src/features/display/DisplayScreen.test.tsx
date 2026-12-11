@@ -13,21 +13,25 @@ import {
   snapshot,
 } from '../../../test/fixtures';
 import type { RealtimeSnapshot } from '../../lib/realtime';
+import { endingScript, INTRO_SCRIPT } from '../cinematics/scripts';
 import { DisplayScreen } from './DisplayScreen';
 
 // The real scene needs WebGL; this file is about the HUD around it. The stand-in reports whether it "failed".
-const scene = vi.hoisted(() => ({ failed: false }));
+const scene = vi.hoisted(() => ({ failed: false, status: 'ready' as 'loading' | 'ready' }));
 vi.mock('../scene3d/SceneHost', async () => {
   const { useEffect } = await import('react');
   return {
     SceneHost: ({
       view,
       onFailedChange,
+      onStatusChange,
     }: {
       view: { flow: { phase: string; paused: boolean } };
       onFailedChange?: (failed: boolean) => void;
+      onStatusChange?: (status: 'loading' | 'ready' | 'failed') => void;
     }) => {
       useEffect(() => onFailedChange?.(scene.failed), [onFailedChange]);
+      useEffect(() => onStatusChange?.(scene.failed ? 'failed' : scene.status), [onStatusChange]);
       return (
         <div
           data-testid="scene"
@@ -71,9 +75,11 @@ describe('DisplayScreen', () => {
   });
 
   it('shows all ten teams with names and scores, ordered by team number', () => {
+    // (The scene that carries the names itself is out of order here, so the strip does.)
+    scene.failed = true;
     renderScreen({
       view: displayView({
-        flow: flow({ phase: 'intro' }),
+        flow: flow({ phase: 'lobby' }),
         teams: [...scoredTeams([30, 0, 10, 0, 0, 0, 0, 0, 0, 20])].reverse(),
       }),
     });
@@ -195,8 +201,9 @@ describe('DisplayScreen', () => {
   });
 
   it('keeps the last view and says so when the connection is lost', () => {
+    scene.failed = true;
     renderScreen({
-      view: displayView({ flow: flow({ phase: 'intro' }) }),
+      view: displayView({ flow: flow({ phase: 'lobby' }) }),
       state: { status: 'reconnecting' },
     });
     expect(screen.getByText('Connection lost — trying to reconnect…')).toBeInTheDocument();
@@ -222,6 +229,7 @@ describe('DisplayScreen with the 3D race, battle and podium', () => {
   afterEach(() => {
     vi.useRealTimers();
     scene.failed = false;
+    scene.status = 'ready';
   });
 
   it.each(['lobby', 'emoji_race', 'boss_result', 'podium', 'finished'] as const)(
@@ -254,9 +262,65 @@ describe('DisplayScreen with the 3D race, battle and podium', () => {
     },
   );
 
-  it.each(['intro', 'ending'] as const)('still shows the team strip on %s', (phase) => {
-    renderScreen({ view: displayView({ flow: flow({ phase }) }) });
-    expect(screen.getAllByTestId('team-chip')).toHaveLength(10);
+  it.each(['intro', 'ending'] as const)(
+    'gives the whole stage to the film on %s: its captions are there and the team strip is not',
+    (phase) => {
+      renderScreen({ view: displayView({ flow: flow({ phase }) }) });
+      expect(screen.getByTestId('scene')).toHaveAttribute('data-phase', phase);
+      expect(screen.getByTestId('story-captions')).toBeInTheDocument();
+      expect(screen.queryByTestId('team-chip')).not.toBeInTheDocument();
+    },
+  );
+
+  it.each(['intro', 'ending'] as const)(
+    'keeps the story going over the static picture on %s, with the team strip back, when the 3D cannot be drawn',
+    (phase) => {
+      scene.failed = true;
+      renderScreen({ view: displayView({ flow: flow({ phase }) }) });
+      expect(screen.getByTestId('story-captions')).toHaveAttribute(
+        'data-shot',
+        phase === 'intro'
+          ? (INTRO_SCRIPT.shots[0]?.id ?? '')
+          : (endingScript('beaten').shots[0]?.id ?? ''),
+      );
+      expect(screen.getAllByTestId('team-chip')).toHaveLength(10);
+    },
+  );
+
+  it('has no story on the other screens', () => {
+    for (const phase of ['lobby', 'emoji_race', 'boss_intro', 'podium'] as const) {
+      const { unmount } = render(
+        <DisplayScreen
+          state={snapshot<DisplayView>({ view: displayView({ flow: flow({ phase }) }) })}
+          onUnpair={vi.fn()}
+        />,
+      );
+      expect(screen.queryByTestId('story-captions'), phase).not.toBeInTheDocument();
+      unmount();
+    }
+  });
+
+  it('starts the opening when the picture is up, not before', () => {
+    vi.useFakeTimers();
+    scene.status = 'loading';
+    renderScreen({ view: displayView({ flow: flow({ phase: 'intro' }) }) });
+    expect(screen.getByTestId('story-captions')).toHaveAttribute('data-shot', '');
+    // A picture that never reports in does not hold the story back for ever.
+    act(() => {
+      vi.advanceTimersByTime(5100);
+    });
+    expect(screen.getByTestId('story-captions')).toHaveAttribute(
+      'data-shot',
+      INTRO_SCRIPT.shots[0]?.id ?? '',
+    );
+  });
+
+  it('starts the opening at once when the picture reports that it is up', () => {
+    renderScreen({ view: displayView({ flow: flow({ phase: 'intro' }) }) });
+    expect(screen.getByTestId('story-captions')).toHaveAttribute(
+      'data-shot',
+      INTRO_SCRIPT.shots[0]?.id ?? '',
+    );
   });
 
   it('shows the team strip under a question on the race screens too: it carries who has answered', () => {

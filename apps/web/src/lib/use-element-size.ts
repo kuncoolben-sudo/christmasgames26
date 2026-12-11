@@ -36,7 +36,15 @@ export function useElementSize(element: HTMLElement | null): ElementSize {
   return size;
 }
 
+/**
+ * Whether a measured size has room to draw in. An element that is hidden, or that the layout around it has squeezed to
+ * nothing, has none (and so has one that has not been measured yet).
+ */
+export function hasArea(size: ElementSize): boolean {
+  return size.width > 0 && size.height > 0;
+}
+
 /** Width ÷ height of a measured size, or `fallback` while it is still unknown. */
 export function aspectOf(size: ElementSize, fallback = 16 / 9): number {
-  return size.width > 0 && size.height > 0 ? size.width / size.height : fallback;
+  return hasArea(size) ? size.width / size.height : fallback;
 }

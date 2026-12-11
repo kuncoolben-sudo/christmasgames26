@@ -1,121 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryStore } from '../../lib/storage';
 import { AudioManager, type SpeechPort } from './audio-manager';
+import { FakeAudioContext, FakeSpeech } from './testing/fakes';
+import { howlerFake as howler } from './testing/howler-fake';
 
-/** A stand-in for Howler: records calls, and exposes a controllable Web Audio context. */
-const howler = vi.hoisted(() => {
-  class MockHowl {
-    played = 0;
-    stopped = 0;
-    unloaded = 0;
-    constructor(readonly options: unknown) {
-      howler.howls.push(this);
-    }
-    play(): number {
-      this.played += 1;
-      return 1;
-    }
-    stop(): this {
-      this.stopped += 1;
-      return this;
-    }
-    unload(): null {
-      this.unloaded += 1;
-      return null;
-    }
-  }
-  const howler = {
-    howls: [] as MockHowl[],
-    MockHowl,
-    ctx: undefined as unknown,
-    masterGain: {} as unknown,
-    volumes: [] as number[],
-    mutes: [] as boolean[],
-  };
-  return howler;
-});
-
-vi.mock('howler', () => ({
-  Howl: howler.MockHowl,
-  Howler: {
-    get ctx() {
-      return howler.ctx;
-    },
-    get masterGain() {
-      return howler.masterGain;
-    },
-    volume: (value: number) => void howler.volumes.push(value),
-    mute: (value: boolean) => void howler.mutes.push(value),
-  },
-}));
-
-interface Note {
-  frequency: number;
-  type: string;
-  startAt: number | null;
-  stopAt: number | null;
-}
-
-class FakeAudioContext extends EventTarget {
-  state: 'suspended' | 'running' = 'suspended';
-  currentTime = 10;
-  resumeWorks = true;
-  stayRunning = true;
-  readonly notes: Note[] = [];
-
-  resume(): Promise<void> {
-    if (!this.resumeWorks) return Promise.reject(new Error('NotAllowedError'));
-    if (this.stayRunning) this.setState('running');
-    return Promise.resolve();
-  }
-
-  setState(next: 'suspended' | 'running'): void {
-    this.state = next;
-    this.dispatchEvent(new Event('statechange'));
-  }
-
-  createOscillator() {
-    const note: Note = { frequency: 0, type: '', startAt: null, stopAt: null };
-    this.notes.push(note);
-    return {
-      set type(value: string) {
-        note.type = value;
-      },
-      frequency: {
-        set value(hz: number) {
-          note.frequency = hz;
-        },
-      },
-      connect: () => undefined,
-      start: (at: number) => {
-        note.startAt = at;
-      },
-      stop: (at: number) => {
-        note.stopAt = at;
-      },
-    };
-  }
-
-  createGain() {
-    return {
-      gain: { setValueAtTime: () => undefined, exponentialRampToValueAtTime: () => undefined },
-      connect: () => undefined,
-    };
-  }
-}
-
-/** What the browser's voice was asked to do, in order. */
-class FakeSpeech implements SpeechPort {
-  readonly log: string[] = [];
-  readonly spoken: { text: string; lang: string; volume: number; rate: number }[] = [];
-  speak(text: string, options: { lang: string; volume: number; rate: number }): void {
-    this.spoken.push({ text, ...options });
-    this.log.push(`say:${text}`);
-  }
-  cancel(): void {
-    this.log.push('cancel');
-  }
-}
+vi.mock('howler', async () => (await import('./testing/howler-fake')).howlerModule());
 
 function manager(
   store = createMemoryStore(),
@@ -127,10 +16,7 @@ function manager(
 }
 
 beforeEach(() => {
-  howler.howls.length = 0;
-  howler.volumes.length = 0;
-  howler.mutes.length = 0;
-  howler.ctx = undefined;
+  howler.reset();
 });
 
 describe('unlock', () => {

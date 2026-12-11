@@ -81,6 +81,8 @@ export const en = {
   'landing.server.offline': 'Game server not reachable',
   'landing.footer': 'Phase 1 foundation build',
   'landing.lab': 'Test the card scanner on this phone (no game needed)',
+  'landing.sounds': 'Check the game sounds on these speakers',
+  'landing.story': 'Watch the opening and closing films before a lesson',
 
   // ---- not found ----------------------------------------------------------------------------------------------
   'notfound.title': 'This page does not exist',
@@ -298,6 +300,27 @@ export const en = {
   'pair.tooShort': 'Codes have 6 letters or numbers.',
   'pair.unpair': 'Use a different code',
 
+  // ---- sound check (/sounds) -------------------------------------------------------------------------------------
+  'sounds.title': 'Sound check',
+  'sounds.lead':
+    'Every sound of the game, one by one. Turn the sound on, set the volume for your classroom speakers and listen to each one before the lesson.',
+  'sounds.back': 'Back to the start page',
+  'sounds.volume': 'Volume',
+  'sounds.volumeValue': '{percent} %',
+  'sounds.enableFirst': 'Turn the sound on first.',
+  'sounds.group.effects': 'Effects',
+  'sounds.group.ambience': 'Ambience (plays until stopped)',
+  'sounds.group.music': 'Music (loops until stopped)',
+  'sounds.play': 'Play',
+  'sounds.stop': 'Stop',
+  'sounds.nowPlaying': 'Playing now',
+  'sounds.length': '{seconds} s',
+  'sounds.failed': 'This file could not be loaded.',
+  'sounds.failedSummary':
+    '{count} sound file(s) could not be loaded. Check that the game was published together with its audio folder.',
+  'sounds.note':
+    'These sounds were composed by code and measured, not listened to. If one does not suit your class, replace its file in the audio folder with the same name (see packages/sound/README.md).',
+
   // ---- main screen (projector) -----------------------------------------------------------------------------------
   'display.connecting': 'Connecting to the game…',
   'display.reconnecting': 'Connection lost — trying to reconnect…',
@@ -308,8 +331,33 @@ export const en = {
   'display.sound.mute': 'Mute',
   'display.sound.unmute': 'Unmute',
   'display.sound.test': 'Test sound',
+  'display.sound.musicOff': 'Stop music',
+  'display.sound.musicOn': 'Play music',
   'display.scene.label': 'Animated 3D winter scene',
   'display.scene.fallback': '3D view is not available on this device.',
+  'story.region': 'The story: captions in English and Thai',
+  'story.page.title': 'Story preview',
+  'story.page.lead':
+    'Watch the opening and the closing films as the class will see them, on ten sample reindeer. Nothing here changes a game.',
+  'story.page.back': 'Back to the start page',
+  'story.page.controls': 'Film controls',
+  'story.page.film': 'Film',
+  'story.page.film.intro': 'Opening: the Grinch steals the presents',
+  'story.page.film.ending-beaten': 'Ending: the Grinch was beaten',
+  'story.page.film.ending-worn-out': 'Ending: the Grinch is only worn out',
+  'story.page.play': 'Play',
+  'story.page.pause': 'Pause',
+  'story.page.restart': 'Restart',
+  'story.page.position': 'Position in the film',
+  'story.page.time': '{now} / {total} s',
+  'story.page.shots': 'Jump to a shot',
+  'story.page.stills': 'Show still pictures (reduced motion)',
+  'story.intro.label':
+    'The opening film: the Grinch robs Santa of the presents and the ten reindeer set off to win them back.',
+  'story.ending.label':
+    'The closing film: Santa forgives the Grinch, the presents come home and Christmas is saved.',
+  'story.fallbackNote':
+    'The 3D picture could not be drawn on this computer. The story goes on with sound and words.',
   'display.scene.restoring': 'Restoring the 3D view…',
   'display.boss.title': "Grinch's strength",
   'display.boss.hp': '{hp} / {max}',

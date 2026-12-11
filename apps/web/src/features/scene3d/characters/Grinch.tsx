@@ -1,7 +1,13 @@
 import { useEffect, useImperativeHandle, useMemo, useRef, type Ref } from 'react';
-import { MeshToonMaterial, type BufferGeometry, type Group } from 'three';
+import { MeshToonMaterial, type BufferGeometry, type Group, type Mesh } from 'three';
 import { useToonKit } from '../core/toon-kit';
-import { buildGrinchArm, buildGrinchBody, buildGrinchHead, GRINCH_RIG } from './grinch-geometry';
+import {
+  buildGrinchArm,
+  buildGrinchBody,
+  buildGrinchHead,
+  GRINCH_RIG,
+  type GrinchMood,
+} from './grinch-geometry';
 import { grinchTransform, type GrinchPose } from './grinch-pose';
 
 const OUTLINE = 0.045;
@@ -9,13 +15,28 @@ const FLASH_COLOR = '#ff5a3c';
 
 interface GrinchGeometries {
   body: BufferGeometry;
-  head: BufferGeometry;
+  /** One head per mood, built the first time that face is needed. */
+  head: (mood: GrinchMood) => BufferGeometry;
   arm: BufferGeometry;
 }
 
 let shared: GrinchGeometries | undefined;
 function grinchGeometries(): GrinchGeometries {
-  shared ??= { body: buildGrinchBody(), head: buildGrinchHead(), arm: buildGrinchArm() };
+  if (!shared) {
+    const heads = new Map<GrinchMood, BufferGeometry>();
+    shared = {
+      body: buildGrinchBody(),
+      head: (mood) => {
+        let head = heads.get(mood);
+        if (!head) {
+          head = buildGrinchHead(mood);
+          heads.set(mood, head);
+        }
+        return head;
+      },
+      arm: buildGrinchArm(),
+    };
+  }
   return shared;
 }
 
@@ -44,6 +65,9 @@ export function Grinch({ ref }: GrinchProps) {
   const head = useRef<Group>(null);
   const armLeft = useRef<Group>(null);
   const armRight = useRef<Group>(null);
+  const headMesh = useRef<Mesh>(null);
+  const headOutline = useRef<Mesh>(null);
+  const mood = useRef<GrinchMood>('scheming');
 
   useImperativeHandle(
     ref,
@@ -62,8 +86,14 @@ export function Grinch({ ref }: GrinchProps) {
           head.current.rotation.x = t.headTiltX;
           head.current.rotation.z = t.headTiltZ;
         }
-        if (armLeft.current) armLeft.current.rotation.z = t.armLeftZ;
-        if (armRight.current) armRight.current.rotation.z = t.armRightZ;
+        if (armLeft.current) armLeft.current.rotation.set(t.armLeftX, 0, t.armLeftZ);
+        if (armRight.current) armRight.current.rotation.set(t.armRightX, 0, t.armRightZ);
+        if (pose.mood !== mood.current) {
+          mood.current = pose.mood;
+          const face = geometries.head(pose.mood);
+          if (headMesh.current) headMesh.current.geometry = face;
+          if (headOutline.current) headOutline.current.geometry = face;
+        }
         fur.emissive.set(FLASH_COLOR).multiplyScalar(t.flash * 0.7);
       },
     }),
@@ -84,8 +114,8 @@ export function Grinch({ ref }: GrinchProps) {
         <mesh geometry={geometries.body} material={fur} />
         <mesh geometry={geometries.body} material={outline} />
         <group ref={head} position={[0, headY, 0.05]}>
-          <mesh geometry={geometries.head} material={fur} />
-          <mesh geometry={geometries.head} material={outline} />
+          <mesh ref={headMesh} geometry={geometries.head('scheming')} material={fur} />
+          <mesh ref={headOutline} geometry={geometries.head('scheming')} material={outline} />
         </group>
         <group ref={armLeft} position={[-shoulderX, shoulderY, 0]}>
           <mesh geometry={geometries.arm} material={fur} />

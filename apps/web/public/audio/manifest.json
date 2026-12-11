@@ -1,0 +1,305 @@
+{
+  "sampleRate": 32000,
+  "cues": {
+    "sfx-question": {
+      "samples": 22400,
+      "seconds": 0.7,
+      "peak": 0.4331,
+      "rms": 0.13,
+      "bytes": {
+        "ogg": 6378,
+        "mp3": 9549
+      }
+    },
+    "sfx-answer-in": {
+      "samples": 8000,
+      "seconds": 0.25,
+      "peak": 0.4936,
+      "rms": 0.13,
+      "bytes": {
+        "ogg": 4398,
+        "mp3": 3933
+      }
+    },
+    "sfx-lock": {
+      "samples": 16000,
+      "seconds": 0.5,
+      "peak": 0.6034,
+      "rms": 0.13,
+      "bytes": {
+        "ogg": 4806,
+        "mp3": 6957
+      }
+    },
+    "sfx-reveal": {
+      "samples": 51200,
+      "seconds": 1.6,
+      "peak": 0.6278,
+      "rms": 0.13,
+      "bytes": {
+        "ogg": 11933,
+        "mp3": 20349
+      }
+    },
+    "sfx-race-start": {
+      "samples": 57600,
+      "seconds": 1.8,
+      "peak": 0.8022,
+      "rms": 0.1139,
+      "bytes": {
+        "ogg": 13587,
+        "mp3": 22509
+      }
+    },
+    "sfx-race-finish": {
+      "samples": 44800,
+      "seconds": 1.4,
+      "peak": 0.579,
+      "rms": 0.13,
+      "bytes": {
+        "ogg": 14771,
+        "mp3": 17757
+      }
+    },
+    "sfx-boss-sting": {
+      "samples": 70400,
+      "seconds": 2.2,
+      "peak": 0.5032,
+      "rms": 0.13,
+      "bytes": {
+        "ogg": 15314,
+        "mp3": 27693
+      }
+    },
+    "sfx-throw": {
+      "samples": 14400,
+      "seconds": 0.45,
+      "peak": 0.6057,
+      "rms": 0.13,
+      "bytes": {
+        "ogg": 7060,
+        "mp3": 6525
+      }
+    },
+    "sfx-hit": {
+      "samples": 12800,
+      "seconds": 0.4,
+      "peak": 0.419,
+      "rms": 0.13,
+      "bytes": {
+        "ogg": 5034,
+        "mp3": 6093
+      }
+    },
+    "sfx-boss-down": {
+      "samples": 60800,
+      "seconds": 1.9,
+      "peak": 0.5313,
+      "rms": 0.13,
+      "bytes": {
+        "ogg": 13319,
+        "mp3": 23805
+      }
+    },
+    "sfx-victory": {
+      "samples": 76800,
+      "seconds": 2.4,
+      "peak": 0.6318,
+      "rms": 0.13,
+      "bytes": {
+        "ogg": 21058,
+        "mp3": 29853
+      }
+    },
+    "sfx-confetti": {
+      "samples": 32000,
+      "seconds": 1,
+      "peak": 0.5564,
+      "rms": 0.13,
+      "bytes": {
+        "ogg": 9482,
+        "mp3": 13005
+      }
+    },
+    "sfx-crash": {
+      "samples": 60800,
+      "seconds": 1.9,
+      "peak": 0.8325,
+      "rms": 0.1072,
+      "bytes": {
+        "ogg": 15159,
+        "mp3": 23805
+      }
+    },
+    "sfx-sneer": {
+      "samples": 44800,
+      "seconds": 1.4,
+      "peak": 0.2655,
+      "rms": 0.13,
+      "bytes": {
+        "ogg": 8956,
+        "mp3": 17757
+      }
+    },
+    "sfx-sad": {
+      "samples": 48000,
+      "seconds": 1.5,
+      "peak": 0.5263,
+      "rms": 0.13,
+      "bytes": {
+        "ogg": 12107,
+        "mp3": 19053
+      }
+    },
+    "sfx-sack": {
+      "samples": 41600,
+      "seconds": 1.3,
+      "peak": 0.5805,
+      "rms": 0.13,
+      "bytes": {
+        "ogg": 13468,
+        "mp3": 16893
+      }
+    },
+    "sfx-footsteps": {
+      "samples": 76800,
+      "seconds": 2.4,
+      "peak": 0.6962,
+      "rms": 0.0639,
+      "bytes": {
+        "ogg": 10153,
+        "mp3": 29853
+      }
+    },
+    "sfx-heart": {
+      "samples": 83200,
+      "seconds": 2.6,
+      "peak": 0.6322,
+      "rms": 0.13,
+      "bytes": {
+        "ogg": 17680,
+        "mp3": 32445
+      }
+    },
+    "sfx-lights": {
+      "samples": 38400,
+      "seconds": 1.2,
+      "peak": 0.6192,
+      "rms": 0.13,
+      "bytes": {
+        "ogg": 10850,
+        "mp3": 15597
+      }
+    },
+    "sfx-firework": {
+      "samples": 48000,
+      "seconds": 1.5,
+      "peak": 0.5636,
+      "rms": 0.13,
+      "bytes": {
+        "ogg": 11678,
+        "mp3": 19053
+      }
+    },
+    "sfx-sleigh-bells": {
+      "samples": 102400,
+      "seconds": 3.2,
+      "peak": 0.6962,
+      "rms": 0.0821,
+      "bytes": {
+        "ogg": 21705,
+        "mp3": 39357
+      }
+    },
+    "amb-wind": {
+      "samples": 256000,
+      "seconds": 8,
+      "peak": 0.5,
+      "rms": 0.0844,
+      "bytes": {
+        "ogg": 63485,
+        "mp3": 97245
+      }
+    },
+    "music-lobby": {
+      "samples": 768000,
+      "seconds": 24,
+      "peak": 0.7262,
+      "rms": 0.13,
+      "bytes": {
+        "ogg": 157619,
+        "mp3": 289053
+      }
+    },
+    "music-quiz": {
+      "samples": 614400,
+      "seconds": 19.2,
+      "peak": 0.6022,
+      "rms": 0.1,
+      "bytes": {
+        "ogg": 148189,
+        "mp3": 231597
+      }
+    },
+    "music-story-dark": {
+      "samples": 512000,
+      "seconds": 16,
+      "peak": 0.6737,
+      "rms": 0.12,
+      "bytes": {
+        "ogg": 105801,
+        "mp3": 193149
+      }
+    },
+    "music-story-sad": {
+      "samples": 512000,
+      "seconds": 16,
+      "peak": 0.6109,
+      "rms": 0.11,
+      "bytes": {
+        "ogg": 98768,
+        "mp3": 193149
+      }
+    },
+    "music-race": {
+      "samples": 960000,
+      "seconds": 30,
+      "peak": 0.7529,
+      "rms": 0.14,
+      "bytes": {
+        "ogg": 231246,
+        "mp3": 361197
+      }
+    },
+    "music-boss": {
+      "samples": 640000,
+      "seconds": 20,
+      "peak": 0.8763,
+      "rms": 0.15,
+      "bytes": {
+        "ogg": 157859,
+        "mp3": 241101
+      }
+    },
+    "music-ending": {
+      "samples": 768000,
+      "seconds": 24,
+      "peak": 0.6092,
+      "rms": 0.12,
+      "bytes": {
+        "ogg": 133608,
+        "mp3": 289053
+      }
+    },
+    "music-victory": {
+      "samples": 768000,
+      "seconds": 24,
+      "peak": 0.7653,
+      "rms": 0.14,
+      "bytes": {
+        "ogg": 173891,
+        "mp3": 289053
+      }
+    }
+  }
+}

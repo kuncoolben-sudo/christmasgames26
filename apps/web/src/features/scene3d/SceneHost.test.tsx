@@ -32,9 +32,10 @@ vi.mock('./scene-manager', async (importOriginal) => {
   return {
     ...original,
     SCENE_COMPONENTS: {
-      'stack-check': Losing,
+      intro: Losing,
       race: Working,
       boss: Crashing,
+      ending: Working,
       podium: Slow,
     },
   };
@@ -42,10 +43,16 @@ vi.mock('./scene-manager', async (importOriginal) => {
 
 function renderHost(phase: 'lobby' | 'intro' | 'boss_intro' | 'podium', onFailedChange = vi.fn()) {
   const view = displayView({ flow: flow({ phase }) });
+  const onStatusChange = vi.fn();
   const rendered = render(
-    <SceneHost view={view} battle={new BattleDirector()} onFailedChange={onFailedChange} />,
+    <SceneHost
+      view={view}
+      battle={new BattleDirector()}
+      onFailedChange={onFailedChange}
+      onStatusChange={onStatusChange}
+    />,
   );
-  return { onFailedChange, ...rendered };
+  return { onFailedChange, onStatusChange, ...rendered };
 }
 
 const scene = () => document.querySelector('[data-scene]');
@@ -86,7 +93,7 @@ describe('SceneHost', () => {
     expect(await screen.findByText('the scene lost its GPU')).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('Restoring the 3D view…');
     expect(scene()).toHaveAttribute('data-scene', 'webgl');
-    expect(scene()).toHaveAttribute('data-scene-id', 'stack-check');
+    expect(scene()).toHaveAttribute('data-scene-id', 'intro');
     // A lost context is not a failed scene: the name plates stay off the screen's own strip.
     expect(onFailedChange).not.toHaveBeenCalledWith(true);
   });
@@ -104,6 +111,39 @@ describe('SceneHost', () => {
     expect(onFailedChange).toHaveBeenLastCalledWith(true);
     unmount();
     expect(onFailedChange).toHaveBeenLastCalledWith(false);
+  });
+
+  it('reports how the scene is getting on: loading, then ready once it has drawn', async () => {
+    const { onStatusChange } = renderHost('lobby');
+    expect(await screen.findByText('the scene draws')).toBeInTheDocument();
+    expect(onStatusChange).toHaveBeenCalledWith('ready');
+    expect(onStatusChange).toHaveBeenLastCalledWith('ready');
+  });
+
+  it('reports a scene that is still downloading as loading, never as ready or failed', () => {
+    const { onStatusChange } = renderHost('podium');
+    expect(onStatusChange).toHaveBeenLastCalledWith('loading');
+    expect(onStatusChange).not.toHaveBeenCalledWith('ready');
+    expect(onStatusChange).not.toHaveBeenCalledWith('failed');
+  });
+
+  it('reports a scene that cannot be drawn as failed, so a film does not wait for it', () => {
+    mocks.webgl = false;
+    const { onStatusChange } = renderHost('lobby');
+    expect(onStatusChange).toHaveBeenLastCalledWith('failed');
+  });
+
+  it('reports a scene that crashes as failed', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { onStatusChange } = renderHost('boss_intro');
+    expect(onStatusChange).toHaveBeenLastCalledWith('failed');
+  });
+
+  it('reports loading again when the scene goes away, so the next one starts from a clean slate', async () => {
+    const { onStatusChange, unmount } = renderHost('lobby');
+    expect(await screen.findByText('the scene draws')).toBeInTheDocument();
+    unmount();
+    expect(onStatusChange).toHaveBeenLastCalledWith('loading');
   });
 
   it('does not need anybody to listen', () => {

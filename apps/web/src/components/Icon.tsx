@@ -48,6 +48,22 @@ const SHAPES = {
       <path d="M16 9.5l5 5M21 9.5l-5 5" />
     </>
   ),
+  music: (
+    <>
+      <path d="M9 18V6l10-2v12" />
+      <circle cx="6.5" cy="18" r="2.5" />
+      <circle cx="16.5" cy="16" r="2.5" />
+    </>
+  ),
+  'music-off': (
+    <>
+      <path d="M9 18V6l10-2v12" />
+      <circle cx="6.5" cy="18" r="2.5" />
+      <circle cx="16.5" cy="16" r="2.5" />
+      <path d="M3 3l18 18" />
+    </>
+  ),
+  stop: <rect x="6" y="6" width="12" height="12" rx="1.6" fill="currentColor" stroke="none" />,
   pencil: (
     <>
       <path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19z" />

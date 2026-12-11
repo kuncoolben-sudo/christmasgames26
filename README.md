@@ -12,6 +12,8 @@ card** to show A, B, C or D, and the teacher scans the cards with one phone.
 | Teacher dashboard | `/teacher` | teacher laptop |
 | QR scanner | `/scanner` | the teacher's phone |
 | Scanner Lab | `/lab` | any phone — tries the printed cards, no game needed |
+| Story preview | `/story` | any computer — plays the opening and the ending film, no game needed |
+| Sound check | `/sounds` | any computer — plays every sound of the game, no game needed |
 
 The server is the only authority for game state; the three screens are views that send commands and render snapshots
 over Socket.IO.
@@ -42,10 +44,21 @@ runs a short 3D race in which every team's reindeer move up the track by their o
 medals and a one-line caption; the Battle of Christmas puts the question beside the Grinch's arena, where every right
 answer is a hit on the one shared boss (100 HP); the game ends on a podium with the three awards. The server decides every
 position, rank and hit and the screen only plays them. Evidence, measured numbers, limitations and what the owner still has
-to check: [`docs/PHASE4_REPORT.md`](docs/PHASE4_REPORT.md). The reindeer, the Grinch, the arena and the podium are
-**procedural stand-in models** built in code, and the opening and ending cinematics still show the Phase 1 stack-check
-screen — both are documented limitations; the final art, sound and cinematics are Phase 5. **Frame rate has only been
-measured with software rendering, not on a real classroom PC.**
+to check: [`docs/PHASE4_REPORT.md`](docs/PHASE4_REPORT.md).
+
+**Phase 5 (the opening and ending films, the sound and the Santa model) is built and tested.** The lesson now opens and
+closes with two short 3D films played by the projector: a 61-second *opening* (Santa's sleigh over the village, the
+Grinch's snowball trap, the stolen presents, the ten reindeer rally) and a 67-second *ending* (the Grinch beaten or only
+worn out, Santa walks over with a present, the Grinch's heart grows three sizes, the presents come back, the village
+lights up under fireworks and northern lights, everybody in a row). Every caption is in English with the Thai line under
+it, and a viewer who asked for reduced motion sees each shot as one still picture. A sound pack of 30 original cues
+(8 music loops, 22 effects and ambience) is played by a soundtrack that follows the game: music for every phase, a sound for
+each thing that happens, and the films' own music and effects. Watch both films before a lesson at `/story`, and audition
+every sound at `/sounds`. Evidence, measured numbers, limitations and what the owner still has to do:
+[`docs/PHASE5_REPORT.md`](docs/PHASE5_REPORT.md). **Every 3D model is still a procedural stand-in built in code, not artist
+art; the sound was checked by measuring it, nobody has listened to it yet; the word pronunciation is still the browser's
+own voice (no recordings were provided); and frame rate has only been measured with software rendering, not on a real
+classroom PC.**
 
 <p>
   <img src="docs/screenshots/05-display-lobby.png" alt="Main game screen in the lobby" width="49%">

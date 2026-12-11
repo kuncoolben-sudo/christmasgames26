@@ -70,6 +70,7 @@ christmasgames26/
 │  ├─ CARDS.md · PHASE2_REPORT.md #   the answer cards (print, assemble, use, test) · Phase 2 evidence
 │  ├─ PHASE3_REPORT.md           #   the quizzes, answers and scoring: what was built, the evidence, the limitations
 │  ├─ PHASE4_REPORT.md           #   the 3D race, the boss battle and the podium: what was built, the evidence, the limitations
+│  ├─ PHASE5_REPORT.md           #   the opening and ending films, the sound pack, the upgraded models: what was built, the evidence, the limitations
 │  ├─ DESIGN_SYSTEM.md           #   "Christmas clay" tokens, components, motion, accessibility
 │  └─ screenshots/               #   real screenshots taken by the e2e run
 │
@@ -98,6 +99,8 @@ christmasgames26/
 │        └─ protocol/            # socket event maps, teacher commands, REST payload schemas, `scan:check` / `scan:submit`
 │                                # (domain/cards.ts: card payload, A/B/C/D ↔ angle, ±25° tolerance)
 │  ├─ cards/                     # @reindeer/cards — card artwork: layout (all millimetres), SVG renderer, QR, PDF build
+│  ├─ sound/                     # @reindeer/sound — the 30 synthesized cues: registry (data only, the web app imports it),
+│  │                             #   synthesis library, compositions; renders apps/web/public/audio/*.ogg|mp3 (committed) and verifies them
 │  └─ vision/                    # @reindeer/vision — finds the cards in a camera picture and reads the letter
 │     └─ src/                    #   (pure TypeScript; runs in a worker, in Node and in tests)
 │        ├─ decoders/            #   zxing-wasm (primary), jsQR (fallback), OpenCV.js clean-up (optional rescue)
@@ -155,24 +158,41 @@ christmasgames26/
 │           │                    #   names), BossMeter, pause overlay, sound control      (Main Game Screen)
 │           │                    #   question/: the question on the projector — QuestionStage → Emoji/Picture/Boss
 │           │                    #   stage, OptionGrid + tiles, voice buttons, the reveal footer
+│           │                    #   soundtrack/: music-plan (phase → music) · moments (what happens on screen → a cue) ·
+│           │                    #   moment-scheduler · use-soundtrack (the hook the display calls)
 │           ├─ scanner/          # status shell + the camera:                       (Mobile QR Scanner)
 │           │                  #   camera/ (getUserMedia, wake lock) · pipeline/ (frame grabber, scan loop) ·
 │           │                  #   vision/ (worker + client, OpenCV loader) · overlay, team tiles, card check, hints ·
 │           │                  #   use-answer-submission (a steady card → scan:submit) · answer-state · tile-status
 │           ├─ lab/              # Scanner Lab: distance test for trying the printed cards on a phone (/lab)
-│           ├─ audio/            # AudioManager (Howler.js)
+│           ├─ audio/            # AudioManager (Howler.js): unlock on a click, cue-bank (loads all 30 cues when the sound
+│           │                    #   is switched on, so no cue waits for a download), music-channel (one music at a time, fades,
+│           │                    #   ducking), pronounce (Web Speech)
+│           ├─ sounds/           # /sounds — the sound check page: every cue with a play button
+│           ├─ cinematics/       # the opening and the ending as DATA and a clock — track (keyframes, easings) · clock (pausable) ·
+│           │                    #   script + scripts/ (the two films: shots, captions in English and Thai, sounds) · director
+│           │                    #   (fires captions and sounds on time, re-applies the music after a seek) · story-runner ·
+│           │                    #   use-story · still (reduced motion) · veil (the dip to black) · StoryCaptions
+│           ├─ story/            # /story — the film preview page (play, pause, scrubber, a button per shot, still pictures)
 │           └─ scene3d/          # 3D Scene Manager (React Three Fiber) — the projector's pictures:
 │                                #   scene-manager.ts (phase → scene, lazy-loaded) · SceneHost (loading / ready / failed,
-│                                #   WebGL fallback, error boundary) · StackCheckScene (Phase 1 placeholder)
-│                                #   core/       SceneCanvas (demand frames, adaptive resolution, context loss) · toon kit
-│                                #               (4-band ramp, outlines) · mergeParts (one draw call per model) · SceneProbe
-│                                #               (the figures the e2e run checks) · camera fitting · quality policy
+│                                #   WebGL fallback, error boundary)
+│                                #   core/       SceneCanvas (demand frames, adaptive resolution, context loss, no drawing while the
+│                                #               canvas has no room — frame-loop.ts) · toon kit (4-band ramp, outlines) · mergeParts
+│                                #               (one draw call per model) · SceneProbe (the figures the e2e run checks) · camera
+│                                #               fitting · quality policy
 │                                #   characters/ reindeer + Grinch (procedural geometry, pure pose maths, team badges)
 │                                #   scenery/    mountain & cave, pines, snowfall, lights, the presents, the Christmas tree
 │                                #   race/       lanes, track, the herd and its run timeline, the lair, plates, caption
 │                                #   boss/       arena, squad, projectiles, damage pops, BattleDirector (plays the published
 │                                #               round: the plan is a pure function of the reveal) · battle.ts (the plan)
 │                                #   podium/     layout (steps, ties, fans), steps, herd, confetti, ranking + awards (HTML)
+│                                #   story/      the two films on their own stage (P5): IntroScene/EndingScene → IntroFilm/EndingFilm →
+│                                #               stage/ (StoryStage: ONE film clock for the camera, the light, the veil and every actor;
+│                                #               a resting canvas is redrawn when the clock moves) · choreography/ (every actor's
+│                                #               position per shot as a pure function of film time, with tests that keep every beat on
+│                                #               its sound and every position finite and inside the world) · props/ (pure geometry:
+│                                #               sleigh, sack, village, heart, catapult, aurora, sparks) · parts/ (their components)
 │
 └─ e2e/                          # run-e2e.mjs: builds, boots API + fault-injecting proxy + static web,
                                  #   drives real Chromium contexts (teacher, projector, phone, Scanner Lab); the phone's
@@ -193,8 +213,8 @@ christmasgames26/
 | Score Manager | `apps/server/src/game/score-manager.ts` | scores, correct counts, boss HP accounting and the *published* totals **P3** |
 | Race Manager | `apps/server/src/game/race-manager.ts` | **P4** — positions per leg (4 units per right answer, track of 100), published only when a race screen opens; competition ranks by published points; the awards. A pure function of the answers: nothing extra is stored |
 | Boss Manager | server: HP accounting in `score-manager.ts` (**P3**) · projector: `apps/web/src/features/scene3d/boss` (**P4**) | there is no separate server file on purpose: the shared HP is derived from the same answers as the scores. What Phase 4 added is the *battle*: `BattleDirector` plays the published round (baubles, the meter stepping down, the knock-out) and always arrives at the server's number |
-| Audio Manager | `apps/web/src/features/audio` | engine + autoplay unlock + synthesized test jingle **P1** · interim pronunciation with the browser's voice **P3** · recorded clips **P5** |
-| 3D Scene Manager | `apps/web/src/features/scene3d` | scene registry + stack-verification scene **P1** · the race, arena and podium scenes **P4** · modelled assets and cinematics **P5** |
+| Audio Manager | `apps/web/src/features/audio` (+ `display/soundtrack`, `packages/sound`) | engine + autoplay unlock + synthesized test jingle **P1** · interim pronunciation with the browser's voice **P3** · the cue bank, one-music-at-a-time channel with fades and ducking, the soundtrack that follows the game and the 30-cue sound pack **P5**. **Recorded pronunciation clips were not made** |
+| 3D Scene Manager | `apps/web/src/features/scene3d` (+ `features/cinematics`) | scene registry + stack-verification scene **P1** · the race, arena and podium scenes **P4** · the opening and ending films (a film clock, two scripts, a stage and its choreography) and the upgraded code-built models **P5** |
 
 The Score and Race managers need nothing but the list of answers: each team's `score` and `correctCount`, the shared
 `boss.hp`, the race positions and ranks are all **derived** from it (and rebuilt when a game is restored), so Phase 4 added
@@ -377,27 +397,45 @@ deliberately **not** part of `check`; see [Risks & testing](RISKS_AND_TESTING.md
 
 ## 9. Known limitations (documented on purpose)
 
-* **3D (Phase 4): everything is procedural stand-in art.** The reindeer, the Grinch, the arena, the Grinch's lair, the
-  podium, the Christmas tree, the presents and the pines are built in code from primitives (spheres, cylinders, cones,
-  rounded boxes, merged into one geometry per model, toon-shaded with vertex colours and an inverted-hull outline). They
-  prove the pipeline, the staging, the animation logic and the performance budget with the real game flow, but **they are
-  not the final art**: no modelled, rigged or textured assets, no skeletal animation (the poses are a handful of
-  angles), no bloom, no shadows beyond a blob under each reindeer, and no cinematics. The Grinch is an *original*
-  "Grinch-inspired" design (a lanky green grump in Santa's stolen hat), deliberately not a film model. Modelled assets
-  and the opening/ending cinematics are Phase 5; **`intro` and `ending` still show the Phase 1 stack-verification scene**
-  (snow and a gift box) as a placeholder until then.
+* **3D (Phases 4 and 5): everything is procedural stand-in art.** The reindeer, Santa, the Grinch (four moods), the sleigh,
+  the sack, the village, the heart, the fireworks, the arena, the Grinch's lair, the podium, the Christmas tree, the
+  presents and the pines are built in code from primitives (spheres, cylinders, cones, rounded boxes, merged into one
+  geometry per model, toon-shaded with vertex colours and an inverted-hull outline). They prove the pipeline, the staging,
+  the animation logic and the performance budget with the real game flow, but **they are not the final art**: no modelled,
+  rigged or textured assets, no skeletal animation (the poses are a handful of angles, and the films move the actors along
+  keyframed paths), no bloom, no shadows beyond a blob under each reindeer. Phase 5 gave the models faces, moods and poses
+  and put them to work in the two films, but **an artist has made none of them**. The Grinch is an *original*
+  "Grinch-inspired" design (a lanky green grump in Santa's stolen hat), deliberately not a film model. The scenes ask each
+  model only for its place and pose, so an artist's model can replace a stand-in one at a time.
 * **3D performance is measured with a software renderer only.** The end-to-end run reads the scene's own figures
-  (≈ 107k triangles for the race, ≈ 80k for the arena, ≈ 85k for the podium, ≈ 190–200 draw calls — inside the 150k
-  budget) and checks that the canvas is not blank, but headless Chromium's SwiftShader runs it at 6–19 fps, so **the frame
-  rate on a real school PC and projector is untested**. The scene lowers its own resolution (down to 0.75× pixels) when it
-  measures under ≈ 22 fps; `?quality=high` turns that off.
+  (≈ 107k triangles for the race, ≈ 80k for the arena, ≈ 85k for the podium, ≈ 190–200 draw calls; the heaviest film shots —
+  the opening's rally and the ending's lights, measured by hand on `/story` — reach ≈ 122k / 237 and ≈ 139k / 270; all inside
+  the 150k / 400 budget) and
+  checks that the canvas is not blank, but headless Chromium's SwiftShader runs it at 5–19 fps, so **the frame rate on a
+  real school PC and projector is untested**. The scene lowers its own resolution (down to 0.75× pixels) when it measures
+  under ≈ 22 fps; `?quality=high` turns that off. The heaviest shots sit close to the triangle budget (139k of 150k): a model
+  that an artist makes heavier will need to be paid for elsewhere.
+* **A canvas with no room draws nothing.** A window squeezed so small that the 3D scene has no height at all (the sound
+  buttons made the header of a 480 × 270 window as tall as the window) is not drawn: `SceneCanvas` switches React Three
+  Fiber's loop off through the canvas's store and on again when the window has room (`frame-loop.ts`, and a step of the
+  end-to-end run). Left alone, the hidden canvas kept drawing at full speed with nothing to hold it back, the software
+  graphics driver fell minutes behind and the page froze for half a minute when the window grew back. Real graphics
+  hardware is much faster, so a classroom would hardly meet it, but the rule is the same everywhere.
 * **No WebGL, no scene:** the screen shows the static winter picture and brings the ten-team strip back (the race plates and
   the podium ranking are part of the 3D scenes). The podium's awards and the race captions are then not shown.
-* **Audio**: no recorded audio exists yet. The AudioManager ships a synthesized four-note test jingle so classroom speakers
-  can be checked. **Pronunciation (Activity 1) is interim**: since Phase 3 the display reads the four English words aloud with
+* **Audio (Phase 5): the sound is synthesized and has never been listened to.** The 30 cues (22 effects and ambience, 8 music
+  loops; `packages/sound`) are **original sounds made by code**, rendered to Ogg and MP3 (4.1 MB) and committed. They have been
+  checked by **measuring** the files (format, length, loudness, clipping, loop seams, spectrum), **not by a person
+  listening**: whether they sound good, are balanced against each other and are loud enough on classroom speakers is for the
+  owner to judge at `/sounds`. Any file can be replaced by a recording of the same name. The MP3 copies of the loops are not
+  gapless (the Ogg is tried first, the MP3 is the fallback). Nothing sounds before the teacher presses *Enable sound*.
+* **Pronunciation (Activity 1) is still the interim voice**: since Phase 3 the display reads the four English words aloud with
   the browser's own speech synthesis (`AudioManager.pronounce`, Web Speech). It needs no files, but the voice differs from
   computer to computer, a computer with no English voice stays silent (the screen then says so), and it follows the
-  *Enable sound* gate like everything else. Recorded clips arrive in Phase 5 behind the same call.
+  *Enable sound* gate like everything else. **Recorded clips were not made in Phase 5** (nobody has recorded them): they
+  would replace it behind the same call ([GDD Q7](GDD.md)).
+* **The films restart if the display reloads in the middle of one** (the film clock lives in the page, not on the server),
+  and **their Thai captions have not been read by a Thai teacher**.
 * **Picture quiz images**: the 40 pictures in `apps/web/public/images/picture-quiz/` (512 × 512 WebP, ≈ 260 KB in total) are
   **generated sample art**: emoji drawn from the Noto Color Emoji font (SIL Open Font License) plus a few hand-drawn SVGs
   (wreath, candy cane, beanie, stocking, glass of water, four colour swatches), produced by `npm run images:samples`
