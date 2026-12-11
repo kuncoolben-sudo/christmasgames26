@@ -193,13 +193,13 @@ export const HOUSE_SPOTS: readonly HouseSpot[] = [
 /** Lamp posts along the front of the square, and snowmen in the corners. */
 export const LAMP_SPOTS: readonly (readonly [number, number])[] = [
   [-8.5, 3.2],
-  [8.8, 3.4],
+  [21.5, 4.5],
   [-3.4, -6.4],
   [4.2, -6.2],
 ];
 export const SNOWMAN_SPOTS: readonly { x: number; z: number; yaw: number; scale: number }[] = [
   { x: -10.5, z: 1.4, yaw: 0.5, scale: 0.9 },
-  { x: 9.8, z: 1.8, yaw: -0.4, scale: 1 },
+  { x: -5.5, z: 2, yaw: -0.4, scale: 1 },
 ];
 
 export interface PanePlace {

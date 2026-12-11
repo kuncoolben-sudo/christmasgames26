@@ -14,6 +14,8 @@ export interface SceneCanvasProps {
   fog?: { color: string; near: number; far: number };
   /** Where the camera starts; a scene's camera rig moves it once the size of the canvas is known. */
   camera: { position: Vec3; fov: number };
+  /** How far the camera sees, in world units. The scenes of the race fit in 80; the story's village and mountain need more. */
+  far?: number;
   onReady: () => void;
   onContextLost: (lost: boolean) => void;
   children: ReactNode;
@@ -31,6 +33,7 @@ export function SceneCanvas({
   background,
   fog,
   camera,
+  far = 80,
   onReady,
   onContextLost,
   children,
@@ -42,7 +45,7 @@ export function SceneCanvas({
         flat
         frameloop={animate ? 'always' : 'demand'}
         dpr={[DPR_RANGE.min, DPR_RANGE.max]}
-        camera={{ position: [...camera.position], fov: camera.fov, near: 0.1, far: 80 }}
+        camera={{ position: [...camera.position], fov: camera.fov, near: 0.1, far }}
         gl={{ antialias: true, powerPreference: 'high-performance' }}
         onCreated={({ gl }) => {
           const element = gl.domElement;

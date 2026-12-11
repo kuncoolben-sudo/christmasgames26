@@ -32,7 +32,8 @@ vi.mock('./scene-manager', async (importOriginal) => {
   return {
     ...original,
     SCENE_COMPONENTS: {
-      'stack-check': Losing,
+      'stack-check': Working,
+      intro: Losing,
       race: Working,
       boss: Crashing,
       podium: Slow,
@@ -86,7 +87,7 @@ describe('SceneHost', () => {
     expect(await screen.findByText('the scene lost its GPU')).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('Restoring the 3D view…');
     expect(scene()).toHaveAttribute('data-scene', 'webgl');
-    expect(scene()).toHaveAttribute('data-scene-id', 'stack-check');
+    expect(scene()).toHaveAttribute('data-scene-id', 'intro');
     // A lost context is not a failed scene: the name plates stay off the screen's own strip.
     expect(onFailedChange).not.toHaveBeenCalledWith(true);
   });

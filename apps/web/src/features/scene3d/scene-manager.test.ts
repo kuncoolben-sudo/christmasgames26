@@ -37,9 +37,10 @@ describe('scene manager', () => {
     expect(sceneForPhase('finished')).toBe('podium');
   });
 
-  it('keeps the placeholder only for the opening and the ending, until their cinematics (Phase 5)', () => {
+  it('tells the opening as a film, and keeps the placeholder only for the ending until its film is made', () => {
+    expect(sceneForPhase('intro')).toBe('intro');
     const placeholder = PHASES.filter((phase) => sceneForPhase(phase) === 'stack-check');
-    expect(placeholder).toEqual(['intro', 'ending']);
+    expect(placeholder).toEqual(['ending']);
   });
 });
 

@@ -311,7 +311,7 @@ function lootGrinch(l: number): Posed<GrinchPose> {
       mood: 'scheming',
       lean: arriving ? 0.3 : looting ? 0.28 : 0.22,
       armLeftX: looting ? -0.5 : running ? -0.4 : -0.7,
-      armRightX: looting ? -0.4 - 1.9 * throwArm : running ? -0.4 : -0.7,
+      armRightX: looting ? -0.4 - 1.1 * throwArm : running ? -0.4 : -0.7,
       gloat: looting && throwArm < 0.1 ? 0.12 : 0,
       lift: running ? step * 0.45 : hop,
     }),

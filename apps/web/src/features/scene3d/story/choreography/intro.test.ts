@@ -234,19 +234,27 @@ describe('the opening: the story beats happen in order', () => {
     ).toBeLessThan(0.01);
   });
 
-  it('ten reindeer gallop in, line up facing the mountain and are all there at the end', () => {
+  it('ten reindeer gallop in, line up facing the camera in team order and are all there at the end', () => {
     expect(RALLY_TRACKS).toHaveLength(TEAM_COUNT);
     const rally = shotOf('rally');
     const xs: number[] = [];
+    const zs: number[] = [];
     for (const deer of RALLY_TRACKS) {
       const early = deer(rally.start + 0.1).placement.position[0];
       const late = deer(rally.start + rally.seconds - 0.1);
       expect(late.placement.visible).toBe(true);
+      // They run in from the west…
       expect(late.placement.position[0]).toBeGreaterThan(early + 15);
+      // …and stand looking at the camera (towards +z), fanned out a little.
+      expect(Math.abs(late.placement.yaw + Math.PI / 2)).toBeLessThan(0.45);
       xs.push(late.placement.position[0]);
+      zs.push(late.placement.position[2]);
     }
-    // All ten end in a shallow arc: their depths differ by a few units, not tens.
-    expect(Math.max(...xs) - Math.min(...xs)).toBeLessThan(4);
+    // Team 1 is on the left, team 10 on the right, evenly spaced, in a shallow arc a few units deep.
+    for (let i = 1; i < xs.length; i += 1) {
+      expect((xs[i] ?? 0) - (xs[i - 1] ?? 0)).toBeGreaterThan(1.5);
+    }
+    expect(Math.max(...zs) - Math.min(...zs)).toBeLessThan(2.5);
   });
 });
 

@@ -1,6 +1,7 @@
 import { Suspense, useEffect, useState } from 'react';
 import type { DisplayView } from '@reindeer/shared';
 import { t } from '../../i18n';
+import type { StoryDirector } from '../cinematics/director';
 import type { BattleDirector } from './boss/BattleDirector';
 import { SCENE_COMPONENTS, sceneForPhase, type SceneId } from './scene-manager';
 import { SceneErrorBoundary } from './SceneErrorBoundary';
@@ -10,6 +11,8 @@ import { isWebGLAvailable } from './webgl';
 export interface SceneHostProps {
   view: DisplayView;
   battle: BattleDirector;
+  /** The film being told over the opening and the ending (`null` when there is none yet). */
+  story?: StoryDirector | null;
   /**
    * Told whether the 3D scene has had to give way to the static picture (no WebGL, a crash). The race and the podium
    * carry the team names and scores as part of their picture, so without it the screen must show them itself.
@@ -28,7 +31,7 @@ interface SceneSlotProps extends SceneHostProps {
  * One scene, from its first download to its last frame. The host mounts it with `key={sceneId}`, so a new scene starts
  * from a clean "loading" state and an old scene's failure does not follow the game into the next one.
  */
-function SceneSlot({ view, battle, sceneId, webgl, onFailedChange }: SceneSlotProps) {
+function SceneSlot({ view, battle, story = null, sceneId, webgl, onFailedChange }: SceneSlotProps) {
   const [status, setStatus] = useState<SceneStatus>(webgl ? 'loading' : 'failed');
   const [contextLost, setContextLost] = useState(false);
   const Scene = SCENE_COMPONENTS[sceneId];
@@ -55,6 +58,7 @@ function SceneSlot({ view, battle, sceneId, webgl, onFailedChange }: SceneSlotPr
             <Scene
               view={view}
               battle={battle}
+              story={story}
               paused={view.flow.paused}
               onReady={() => setStatus((current) => (current === 'failed' ? current : 'ready'))}
               onContextLost={setContextLost}
@@ -79,7 +83,7 @@ function SceneSlot({ view, battle, sceneId, webgl, onFailedChange }: SceneSlotPr
  * or a slow download all end in the static fallback. `data-scene` reports the outcome and `data-scene-id` which scene
  * it is (both used by the end-to-end run).
  */
-export function SceneHost({ view, battle, onFailedChange }: SceneHostProps) {
+export function SceneHost({ view, battle, story, onFailedChange }: SceneHostProps) {
   const [webgl] = useState(isWebGLAvailable);
   const sceneId = sceneForPhase(view.flow.phase);
   return (
@@ -89,6 +93,7 @@ export function SceneHost({ view, battle, onFailedChange }: SceneHostProps) {
         sceneId={sceneId}
         view={view}
         battle={battle}
+        story={story}
         webgl={webgl}
         onFailedChange={onFailedChange}
       />

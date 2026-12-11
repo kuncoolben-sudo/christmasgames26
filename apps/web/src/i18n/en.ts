@@ -82,6 +82,7 @@ export const en = {
   'landing.footer': 'Phase 1 foundation build',
   'landing.lab': 'Test the card scanner on this phone (no game needed)',
   'landing.sounds': 'Check the game sounds on these speakers',
+  'landing.story': 'Watch the opening and closing films before a lesson',
 
   // ---- not found ----------------------------------------------------------------------------------------------
   'notfound.title': 'This page does not exist',
@@ -335,6 +336,26 @@ export const en = {
   'display.scene.label': 'Animated 3D winter scene',
   'display.scene.fallback': '3D view is not available on this device.',
   'story.region': 'The story: captions in English and Thai',
+  'story.page.title': 'Story preview',
+  'story.page.lead':
+    'Watch the opening and the closing films as the class will see them, on ten sample reindeer. Nothing here changes a game.',
+  'story.page.back': 'Back to the start page',
+  'story.page.controls': 'Film controls',
+  'story.page.film': 'Film',
+  'story.page.film.intro': 'Opening: the Grinch steals the presents',
+  'story.page.film.ending-beaten': 'Ending: the Grinch was beaten',
+  'story.page.film.ending-worn-out': 'Ending: the Grinch is only worn out',
+  'story.page.play': 'Play',
+  'story.page.pause': 'Pause',
+  'story.page.restart': 'Restart',
+  'story.page.position': 'Position in the film',
+  'story.page.time': '{now} / {total} s',
+  'story.page.shots': 'Jump to a shot',
+  'story.page.stills': 'Show still pictures (reduced motion)',
+  'story.intro.label':
+    'The opening film: the Grinch robs Santa of the presents and the ten reindeer set off to win them back.',
+  'story.ending.label':
+    'The closing film: Santa forgives the Grinch, the presents come home and Christmas is saved.',
   'story.fallbackNote':
     'The 3D picture could not be drawn on this computer. The story goes on with sound and words.',
   'display.scene.restoring': 'Restoring the 3D view…',

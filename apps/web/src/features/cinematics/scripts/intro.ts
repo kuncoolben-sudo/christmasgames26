@@ -60,7 +60,7 @@ export const INTRO_SCRIPT: CinematicScript<IntroShotId> = {
       id: 'watcher',
       summary: 'On his mountain the Grinch peers down at the sleigh and starts to grin',
       seconds: 8,
-      still: 4.5,
+      still: 4,
       captions: [
         {
           at: 0.3,
@@ -80,7 +80,7 @@ export const INTRO_SCRIPT: CinematicScript<IntroShotId> = {
       summary:
         'A giant snowball flies up and knocks the sleigh out of the sky; it crashes in the snow',
       seconds: 8,
-      still: 4,
+      still: 1.7,
       captions: [
         {
           at: 0.3,
@@ -102,7 +102,7 @@ export const INTRO_SCRIPT: CinematicScript<IntroShotId> = {
       id: 'sack',
       summary: 'The Grinch stuffs every present into his big sack and hurries away with it',
       seconds: 9,
-      still: 4.5,
+      still: 3.5,
       captions: [
         {
           at: 0.3,

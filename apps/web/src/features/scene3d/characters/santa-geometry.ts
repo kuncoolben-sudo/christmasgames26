@@ -116,7 +116,7 @@ export function buildSantaHead(mood: SantaMood = 'jolly'): BufferGeometry {
       color: SANTA_COLORS.fur,
       position: [0.2 * side, 0.3, 0.5],
       // Cheerful brows arch down at the outside; sad ones lift in the middle.
-      rotation: [0, 0, (sad ? 0.5 : -0.16) * side],
+      rotation: [0, 0, (sad ? -0.5 : -0.16) * side],
     },
   ]);
   const cheeks: Part[] = sad

@@ -95,29 +95,27 @@ function watcherCamera(l: number): CameraState {
 }
 
 const trapPosition = vec3Track(
-  [
-    k3(0, 4.5, 4.4, 19.5),
-    k3(1.2, 6.5, 4.8, 17),
-    k3(2.6, 8, 6.2, 14.5),
-    k3(5, 10.5, 3.6, 12.5),
-    k3(8, 9.4, 3.2, 10.6),
-  ],
+  [k3(0, 5.5, 5.4, 21.5), k3(2.6, 8.5, 6.2, 20), k3(5, 10.5, 3.6, 12.5), k3(8, 9.4, 3.2, 10.6)],
   'inOut',
 );
-const trapFov = numberTrack([k(0, 72), k(2.6, 62), k(5.2, 56), k(8, 50)], 'inOut');
-const CATAPULT_VIEW: Vec3 = [12, 6.2, -2];
+const trapFov = numberTrack([k(0, 72), k(2.6, 68), k(5.2, 56), k(8, 50)], 'inOut');
 const SITE_VIEW: Vec3 = [CRASH_SITE[0] - 0.6, 1.8, CRASH_SITE[2] + 1.4];
 
 function trapCamera(l: number): CameraState {
   const ball = snowballAt(l);
   const sleigh = trapSleighPosition(l);
-  // The ball and the sleigh it is aimed at, both in the picture while it flies.
-  const pair = ball.visible ? lerp3(ball.position, sleigh, 0.5) : sleigh;
-  const toBall = progress(l, 0.95, 1.5, 'inOut');
+  // Until the blow the whole trap is in the picture: the sleigh high up, the ball on its way, the catapult below. After it
+  // the camera follows the falling sleigh and then the crash.
+  // (the catapult matters until it has thrown; then the picture settles on the ball and the sleigh)
+  const trap = lerp3(
+    sleigh,
+    CATAPULT_AT,
+    0.5 - 0.3 * progress(l, THROW_AT + 0.2, HIT_AT - 0.3, 'inOut'),
+  );
+  const pair = ball.visible ? lerp3(trap, ball.position, 0.25) : trap;
   const toSleigh = progress(l, 2.5, 3.3, 'inOut');
   const toSite = progress(l, 4.3, 5.3, 'inOut');
-  let target = lerp3(CATAPULT_VIEW, pair, toBall);
-  target = lerp3(target, sleigh, toSleigh);
+  let target = lerp3(pair, sleigh, toSleigh);
   target = lerp3(target, SITE_VIEW, toSite);
   return {
     position: add(trapPosition(l), shake(l, HIT_AT, 0.7, 0.14)),
@@ -127,13 +125,14 @@ function trapCamera(l: number): CameraState {
 }
 
 const sackPosition = vec3Track(
-  [k3(0, 8, 3.8, 14), k3(2, 10.5, 3.3, 11.5), k3(5.4, 11, 3.4, 11), k3(9, 15.5, 5, 14.5)],
+  [k3(0, -1.5, 4, 6.8), k3(2, 1, 3.5, 5.8), k3(5.4, 3, 3.4, 5.2), k3(9, 11.5, 4.6, 5.8)],
   'inOut',
 );
-const sackFov = numberTrack([k(0, 62), k(2, 52), k(5.4, 50), k(9, 66)], 'inOut');
+const sackFov = numberTrack([k(0, 66), k(2, 62), k(5.4, 60), k(9, 64)], 'inOut');
+/** The camera looks between the heap of presents and the sack: the Grinch stands between them, the presents fly across. */
 const SACK_VIEW: Vec3 = [
   (PILE_SPOT[0] + SACK_AT[0]) / 2 + 0.3,
-  2.3,
+  1.5,
   (PILE_SPOT[2] + SACK_AT[2]) / 2,
 ];
 
@@ -147,17 +146,15 @@ function sackCamera(l: number): CameraState {
   };
 }
 
-const sadPosition = vec3Track([k3(0, 2.8, 2.5, 11.5), k3(8, 6.2, 1.9, 8.4)], 'inOut');
-const sadFov = numberTrack([k(0, 52), k(8, 38)], 'inOut');
-
+const sadPosition = vec3Track([k3(0, 11.4, 2.3, 10.2), k3(8, 13.9, 1.7, 7.3)], 'inOut');
+const sadFov = numberTrack([k(0, 62), k(8, 46)], 'inOut');
 function sadCamera(l: number): CameraState {
-  return { position: sadPosition(l), target: head(SANTA_SPOT, 1.5), hfov: sadFov(l) };
+  return { position: sadPosition(l), target: head(SANTA_SPOT, 1.85), hfov: sadFov(l) };
 }
 
-const rallyPosition = vec3Track([k3(0, 27.5, 3.5, 1.2), k3(12, 22.8, 2.9, 0.4)], 'inOut');
-const rallyTarget = vec3Track([k3(0, 3.5, 2, -1.2), k3(12, 3.5, 2.4, -1.6)], 'inOut');
+const rallyPosition = vec3Track([k3(0, 1.2, 3.5, 31.5), k3(12, 1.2, 3, 28)], 'inOut');
+const rallyTarget = vec3Track([k3(0, 1.2, 1.9, 5.6), k3(12, 1.2, 2.1, 5.6)], 'inOut');
 const rallyFov = numberTrack([k(0, 62), k(12, 58)], 'inOut');
-
 function rallyCamera(l: number): CameraState {
   return { position: rallyPosition(l), target: rallyTarget(l), hfov: rallyFov(l) };
 }
@@ -194,14 +191,18 @@ export const SUBJECTS: Track<readonly Vec3[]> = byShot<IntroShotId, readonly Vec
     },
     watcher: () => [head(LEDGE.feet, 2.2)],
     trap: (l) => {
-      // The wide opener shows both the sleigh and the catapult; then the camera follows the ball, the sleigh, the crash.
-      if (l < THROW_AT) return [trapSleighPosition(l), CATAPULT_AT];
-      const ball = snowballAt(l);
-      if (ball.visible && l < HIT_AT) return [trapSleighPosition(l), ball.position];
+      // Until the blow the picture holds the sleigh, the ball and the catapult; then the falling sleigh and the crash.
+      if (l < HIT_AT) {
+        const ball = snowballAt(l);
+        const sleigh = trapSleighPosition(l);
+        if (l < THROW_AT + 0.4)
+          return ball.visible ? [sleigh, ball.position, CATAPULT_AT] : [sleigh, CATAPULT_AT];
+        return ball.visible ? [sleigh, ball.position] : [sleigh];
+      }
       return [add(trapSleighPosition(l), [0, 0.6, 0])];
     },
     sack: (l) => [head(l < 6 ? LOOT_AT : runnerAt(l).position, 2.2)],
-    'sad-santa': () => [head(SANTA_SPOT, 1.4)],
+    'sad-santa': () => [head(SANTA_SPOT, 1.85)],
     rally: () => [
       [rallySlot(0).position[0], 1.4, rallySlot(0).position[2]],
       [rallySlot(TEAM_COUNT - 1).position[0], 1.4, rallySlot(TEAM_COUNT - 1).position[2]],

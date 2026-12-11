@@ -182,7 +182,7 @@ export function flyerTrack(index: number): Track<Posed<ReindeerPose>> {
 const SANTA_SCALE = 0.82;
 /** The seat in the sleigh, in the sleigh's own frame. */
 const SEAT: Vec3 = [-0.45, 0.78, 0];
-const SANTA_LANDING: Vec3 = [CRASH_SITE[0] - 3.4, 0, CRASH_SITE[2] + 3.2];
+const SANTA_LANDING: Vec3 = [CRASH_SITE[0] + 5.2, 0, CRASH_SITE[2] + 3.4];
 /** Santa's turn to face the camera that looks at the crash from the village side. */
 const SANTA_FACES_VILLAGE = -0.7;
 
@@ -269,7 +269,7 @@ export const SANTA_SEGMENTS: Partial<Record<IntroShotId, (local: number) => Pose
     return santaThrown(l);
   },
   sack: (l) => santaDazed(l, 0.5 + 0.2 * Math.sin(l * 1.1), 0.1 * Math.sin(l * 0.9)),
-  'sad-santa': (l) => santaDazed(l, 0.85 + 0.1 * sob(l % 2), 0.28 + 0.06 * Math.sin(l * 5)),
+  'sad-santa': (l) => santaDazed(l, 0.5 + 0.08 * sob(l % 2), 0.04 + 0.03 * Math.sin(l * 5)),
 };
 
 export { HIDDEN_SANTA };
