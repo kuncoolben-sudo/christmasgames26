@@ -9,11 +9,13 @@
  *   2. Starts the server (in-memory store, development teacher account), a tiny static file server with the
  *      single-page-app fallback for the web build, and a TCP proxy in front of the API that can sever the
  *      connections of one device on demand (a real network outage, not a mocked one).
- *   3. Drives three browsers like a classroom would: the teacher's laptop, the projector and the teacher's phone.
+ *   3. Drives three devices like a classroom would: the teacher's laptop, the projector and the teacher's phone. The
+ *      projector has a browser of its own — its 3D scene is drawn in software here, and a classroom projector is another
+ *      computer, so it must not share a graphics process with the phone — while the laptop and the phone share one.
  *      The phone's camera is Chromium's "fake camera" playing a video of a real printed team card turned to C and
  *      then to A (made by `packages/vision/scripts/make-fake-camera.ts`), so the whole card scanner — camera, vision
  *      worker, WebAssembly reader, `scan:check` against the game server — runs under the production security
- *      headers without anyone holding a card. A fourth browser opens the stand-alone Scanner Lab (`/lab`).
+ *      headers without anyone holding a card. A further browser opens the stand-alone Scanner Lab (`/lab`).
  *   4. Plays the first question like a lesson: the phone sends the card it sees as team 7's answer, the teacher types
  *      in team 1's, takes team 7's back and the phone sends again, then the answer is revealed. Each screen is checked
  *      for what it may and may not show at that moment (the projector shows who answered, not what, until the reveal).
@@ -85,12 +87,22 @@ const FAKE_CAMERA_HOLD_SECONDS = 4;
  */
 const FAKE_CAMERA_STILL_CLIP = path.join(ARTIFACTS, 'fake-camera', 'team-07-still-a.y4m');
 const FAKE_CAMERA_STILL_LETTER = 'A';
+/** Headless Chromium has no GPU: render WebGL in software so the 3D scene is really exercised. */
+const SOFTWARE_GL_ARGS = [
+  '--use-gl=angle',
+  '--use-angle=swiftshader',
+  '--enable-unsafe-swiftshader',
+  '--ignore-gpu-blocklist',
+];
 /** Chromium flags for a camera that plays a video file, without a permission prompt. */
 const fakeCameraArgs = (clip) => [
   '--use-fake-device-for-media-stream',
   '--use-fake-ui-for-media-stream',
   `--use-file-for-fake-video-capture=${clip}`,
 ];
+
+/** What a classroom projector shows. The step that tries the phone's camera makes it smaller for a moment. */
+const PROJECTOR_SIZE = { width: 1920, height: 1080 };
 
 const SKIP_BUILD = process.env.E2E_SKIP_BUILD === '1';
 const REQUIRE_WEBGL = process.env.E2E_REQUIRE_WEBGL === '1';
@@ -444,6 +456,8 @@ async function main() {
   let proxy;
   let web;
   let browser;
+  /** The projector's own browser: see the header (a software-drawn 3D scene must not slow the phone down). */
+  let projectorBrowser;
   /** The Scanner Lab step's own browser (a camera that shows a card that never moves). */
   let labBrowser;
   const pages = new Map();
@@ -458,16 +472,13 @@ async function main() {
     web = await startStaticServer(WEB_DIST, WEB_PORT);
 
     browser = await chromium.launch({
-      // Headless Chromium has no GPU: render WebGL in software so the 3D scene is really exercised.
       args: [
-        '--use-gl=angle',
-        '--use-angle=swiftshader',
-        '--enable-unsafe-swiftshader',
-        '--ignore-gpu-blocklist',
+        ...SOFTWARE_GL_ARGS,
         // The phone's camera: the card turned to C and then to A. Only the contexts that ask for a camera are affected.
         ...fakeCameraArgs(FAKE_CAMERA_CLIP),
       ],
     });
+    projectorBrowser = await chromium.launch({ args: SOFTWARE_GL_ARGS });
     const probe = await browser.newContext();
     const baseUserAgent = await (await probe.newPage()).evaluate(() => navigator.userAgent);
     await probe.close();
@@ -518,11 +529,15 @@ async function main() {
       const started = Date.now();
       try {
         await fn();
-        results.push({ name, ok: true, ms: Date.now() - started });
-        log(`  ✓ ${name}`);
+        const ms = Date.now() - started;
+        results.push({ name, ok: true, ms });
+        log(`  ✓ ${name}${ms >= 1000 ? ` (${(ms / 1000).toFixed(1)} s)` : ''}`);
       } catch (error) {
-        results.push({ name, ok: false, ms: Date.now() - started, error: error.message });
-        log(`  ✗ ${name}\n      ${error.message.split('\n').join('\n      ')}`);
+        const ms = Date.now() - started;
+        results.push({ name, ok: false, ms, error: error.message });
+        log(
+          `  ✗ ${name} (${(ms / 1000).toFixed(1)} s)\n      ${error.message.split('\n').join('\n      ')}`,
+        );
         for (const [device, page] of pages) {
           await page
             .screenshot({ path: path.join(SHOTS, `FAILED-${device}.png`) })
@@ -533,7 +548,11 @@ async function main() {
     };
 
     const teacher = await open('teacher', { viewport: { width: 1366, height: 900 } });
-    const display = await open('display', { viewport: { width: 1920, height: 1080 } });
+    const display = await open(
+      'display',
+      { viewport: { width: PROJECTOR_SIZE.width, height: PROJECTOR_SIZE.height } },
+      projectorBrowser,
+    );
     const phone = await open('scanner', {
       viewport: { width: 390, height: 844 },
       deviceScaleFactor: 2,
@@ -661,6 +680,23 @@ async function main() {
           async () => (await teamsOnProjector().count()) === 10,
         );
         await display.waitForTimeout(1200); // let the first frames render before the screenshot
+        if (scene === 'webgl') {
+          // The scene's own figures, printed so a slow runner shows in the log how slowly it draws (the figures are
+          // published every two seconds, so the first ones can take a while on a machine that draws a frame per second).
+          const figures = await eventually(
+            'the scene to publish its first figures',
+            async () =>
+              display
+                .locator('canvas[data-fps]')
+                .first()
+                .evaluate((el) => ({ ...el.dataset })),
+            { timeoutMs: 30_000 },
+          );
+          log(
+            `      lobby scene: ${figures.triangles} triangles, ${figures.drawCalls} draw calls, ${figures.fps} fps` +
+              ` (pixel ratio ${figures.dpr}, quality ${figures.quality})`,
+          );
+        }
         const overflow = await overflowOf(display);
         assert(
           overflow.horizontal <= 1 && overflow.vertical <= 1,
@@ -716,6 +752,12 @@ async function main() {
       const label = (await page.getByTestId('reading-7').getAttribute('aria-label')) ?? '';
       return /answer ([ABCD])/.exec(label)?.[1] ?? null;
     };
+
+    // A classroom projector is another computer. Here it shares a small machine with the phone, and its software-drawn
+    // 3D scene would take the processor from the camera pipeline, so it idles at a small size for the next two steps
+    // (the scene redraws itself at whatever size its window has, and it must survive the change — it does not matter
+    // that nobody could read it) and gets its full size back for the step that needs the projector again.
+    await display.setViewportSize({ width: 480, height: 270 });
 
     await step(
       'scanner phone: the camera reads a printed card turned to C and then to A, and the game knows the card',
@@ -805,6 +847,7 @@ async function main() {
     );
 
     await step('teacher renames a team and the projector shows the new name at once', async () => {
+      await display.setViewportSize(PROJECTOR_SIZE);
       await teacher
         .getByRole('button', { name: /^Rename: / })
         .first()
@@ -1660,6 +1703,7 @@ async function main() {
       JSON.stringify({ finishedAt: new Date().toISOString(), results }, null, 2),
     );
     await labBrowser?.close().catch(() => undefined);
+    await projectorBrowser?.close().catch(() => undefined);
     await browser?.close().catch(() => undefined);
     if (web) await new Promise((done) => web.close(() => done()));
     await proxy?.close();
