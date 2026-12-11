@@ -81,6 +81,7 @@ export const en = {
   'landing.server.offline': 'Game server not reachable',
   'landing.footer': 'Phase 1 foundation build',
   'landing.lab': 'Test the card scanner on this phone (no game needed)',
+  'landing.sounds': 'Check the game sounds on these speakers',
 
   // ---- not found ----------------------------------------------------------------------------------------------
   'notfound.title': 'This page does not exist',
@@ -298,6 +299,27 @@ export const en = {
   'pair.tooShort': 'Codes have 6 letters or numbers.',
   'pair.unpair': 'Use a different code',
 
+  // ---- sound check (/sounds) -------------------------------------------------------------------------------------
+  'sounds.title': 'Sound check',
+  'sounds.lead':
+    'Every sound of the game, one by one. Turn the sound on, set the volume for your classroom speakers and listen to each one before the lesson.',
+  'sounds.back': 'Back to the start page',
+  'sounds.volume': 'Volume',
+  'sounds.volumeValue': '{percent} %',
+  'sounds.enableFirst': 'Turn the sound on first.',
+  'sounds.group.effects': 'Effects',
+  'sounds.group.ambience': 'Ambience (plays until stopped)',
+  'sounds.group.music': 'Music (loops until stopped)',
+  'sounds.play': 'Play',
+  'sounds.stop': 'Stop',
+  'sounds.nowPlaying': 'Playing now',
+  'sounds.length': '{seconds} s',
+  'sounds.failed': 'This file could not be loaded.',
+  'sounds.failedSummary':
+    '{count} sound file(s) could not be loaded. Check that the game was published together with its audio folder.',
+  'sounds.note':
+    'These sounds were composed by code and measured, not listened to. If one does not suit your class, replace its file in the audio folder with the same name (see packages/sound/README.md).',
+
   // ---- main screen (projector) -----------------------------------------------------------------------------------
   'display.connecting': 'Connecting to the game…',
   'display.reconnecting': 'Connection lost — trying to reconnect…',
@@ -308,6 +330,8 @@ export const en = {
   'display.sound.mute': 'Mute',
   'display.sound.unmute': 'Unmute',
   'display.sound.test': 'Test sound',
+  'display.sound.musicOff': 'Stop music',
+  'display.sound.musicOn': 'Play music',
   'display.scene.label': 'Animated 3D winter scene',
   'display.scene.fallback': '3D view is not available on this device.',
   'display.scene.restoring': 'Restoring the 3D view…',

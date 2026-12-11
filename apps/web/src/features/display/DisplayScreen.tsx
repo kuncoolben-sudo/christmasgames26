@@ -17,6 +17,7 @@ import { PauseOverlay } from './PauseOverlay';
 import { PhaseBanner } from './PhaseBanner';
 import { QuestionStage } from './question/QuestionStage';
 import { SoundControl } from './SoundControl';
+import { useSoundtrack } from './soundtrack/use-soundtrack';
 import { TeamStrip } from './TeamStrip';
 
 const BOSS_PHASES: readonly Phase[] = ['boss_intro', 'boss_question', 'boss_result'];
@@ -37,6 +38,8 @@ export function DisplayScreen({ state, onUnpair }: DisplayScreenProps) {
   const view = state.view;
   const live = state.status === 'connected';
   const { director, shownHp } = useBattle(view);
+  // The music of the phase and a sound for what happens on the screen (the sound itself waits for "Enable sound").
+  useSoundtrack(view, director);
   // Set when the 3D scene had to give way to the static picture; then the screen shows the teams itself.
   const [sceneFailed, setSceneFailed] = useState(false);
   const sceneId = view ? sceneForPhase(view.flow.phase) : null;

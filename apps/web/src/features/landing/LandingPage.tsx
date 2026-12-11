@@ -93,6 +93,9 @@ export default function LandingPage() {
         <Link to="/lab" className="self-start text-lg font-semibold text-ice-700 underline">
           {t('landing.lab')}
         </Link>
+        <Link to="/sounds" className="self-start text-lg font-semibold text-ice-700 underline">
+          {t('landing.sounds')}
+        </Link>
       </main>
 
       <footer className="mt-auto flex flex-wrap items-center gap-3 text-ink-soft">

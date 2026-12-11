@@ -68,6 +68,21 @@ describe('App routes', () => {
     ).toHaveAttribute('href', '/lab');
   });
 
+  it('loads the sound check at /sounds without needing the game server', async () => {
+    visit('/sounds');
+    render(<App />);
+    expect(await screen.findByRole('heading', { name: 'Sound check' })).toBeInTheDocument();
+    expect(api.health).not.toHaveBeenCalled();
+  });
+
+  it('offers the sound check from the role chooser', async () => {
+    visit('/');
+    render(<App />);
+    expect(
+      await screen.findByRole('link', { name: /Check the game sounds on these speakers/ }),
+    ).toHaveAttribute('href', '/sounds');
+  });
+
   it('shows a friendly page for an unknown address', async () => {
     visit('/nothing-here');
     render(<App />);
