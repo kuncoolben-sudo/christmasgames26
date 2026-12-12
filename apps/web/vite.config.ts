@@ -2,7 +2,7 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { loadEnv } from 'vite';
 import { defineConfig } from 'vitest/config';
-import { assertDeployable, narrowConnectSrc } from './build/deployment.ts';
+import { assertDeployable, narrowConnectSrc } from './build-tools/deployment.ts';
 
 // The web app talks to the game server through `VITE_API_URL` (see src/lib/config.ts and .env.example).
 export default defineConfig(({ command, mode }) => {

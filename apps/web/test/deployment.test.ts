@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { IndexHtmlTransformHook, Plugin } from 'vite';
-import { apiOrigins, assertDeployable, connectSrcFor, narrowConnectSrc } from '../build/deployment';
+import {
+  apiOrigins,
+  assertDeployable,
+  connectSrcFor,
+  narrowConnectSrc,
+} from '../build-tools/deployment';
 
 describe('apiOrigins', () => {
   it('gives the https and wss origin of the game server, whatever path or slash follows', () => {

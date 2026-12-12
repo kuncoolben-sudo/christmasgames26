@@ -28,7 +28,7 @@
  *      server computed from the answers.
  *   6. Checks the page's own lock-down: the build writes a policy tag that names the game server, and under the
  *      production headers the browser blocks a request (or a WebSocket) to any other site while the game server's
- *      own requests go through (apps/web/build/deployment.ts, docs/SECURITY.md).
+ *      own requests go through (apps/web/build-tools/deployment.ts, docs/SECURITY.md).
  *   7. Checks every step against what a person sees (text, roles, `data-*` hooks), takes screenshots, and fails on
  *      any unexpected console error or uncaught exception.
  *
@@ -730,7 +730,7 @@ async function main() {
     await step(
       'the page is locked to this game server: its policy tag names it, and the browser blocks a request anywhere else',
       async () => {
-        // What the build wrote (apps/web/build/deployment.ts): a second policy, first in <head>, that allows exactly
+        // What the build wrote (apps/web/build-tools/deployment.ts): a second policy, first in <head>, that allows exactly
         // this game server. Vite writes the quotes as character references; the browser reads them as quotes.
         const html = readFileSync(path.join(WEB_DIST, 'index.html'), 'utf8');
         const tag = /<meta http-equiv="Content-Security-Policy" content="([^"]*)">/.exec(html);

@@ -84,7 +84,7 @@ is kept in step with this table by a test: if the server gains a new required se
 
 | Variable | Required | Notes |
 | --- | --- | --- |
-| `VITE_API_URL` | **yes, and the build fails without it** | `https://<service>.onrender.com` — baked in at build time. On Vercel the build refuses to run when it is missing or does not start with `https://`, and says what to set (`apps/web/build/deployment.ts`); without the guard the page would look for its game server on Vercel itself and every call would hit the SPA rewrite |
+| `VITE_API_URL` | **yes, and the build fails without it** | `https://<service>.onrender.com` — baked in at build time. On Vercel the build refuses to run when it is missing or does not start with `https://`, and says what to set (`apps/web/build-tools/deployment.ts`); without the guard the page would look for its game server on Vercel itself and every call would hit the SPA rewrite |
 
 The same variable does a second job. The Content-Security-Policy that Vercel sends (`vercel.json`) cannot name the game
 server — a static header knows no environment variables — so its `connect-src` allows `https:` and `wss:` as a whole. The

@@ -53,7 +53,7 @@ the first run of the new CI job on a GitHub runner.
 | `.github/workflows/ci.yml` | the new **`integration`** job between `check` and `audit` |
 | `.github/workflows/smoke-remote.yml` | manual workflow: *Smoke test of the deployed game* |
 | `render.yaml` | `preDeployCommand` (migrations before the new version takes over) and `buildFilter` |
-| `apps/web/vite.config.ts`, `apps/web/build/deployment.ts` | the policy tag in the built page and the Vercel guard |
+| `apps/web/vite.config.ts`, `apps/web/build-tools/deployment.ts` | the policy tag in the built page and the Vercel guard |
 | `apps/server/src/**` | the fixes of §3.3 (transport policy, logging, connection handling, write queue, shutdown order, idle sessions, readiness) |
 | `apps/server/test/render-blueprint.test.ts` | keeps `render.yaml` and the code in step |
 | `docs/DEPLOYMENT.md` | rewritten: topology, variables, first-time checklist, CI/CD, **one instance and what a deploy does to a lesson**, load numbers, pre-lesson checklist, verifying a deployment, runbook |
@@ -183,8 +183,10 @@ and `client` tests.
 | **e2e** | builds both apps and drives real Chromium contexts, camera included |
 | *Smoke test of the deployed game* (manual) | `npm run smoke:remote` against addresses the owner types in |
 
-The `integration` job and the manual workflow had never run on a GitHub runner when this report was written: the result of
-the first run is on the pull request that delivered this phase.
+The first run of the delivering pull request failed in three jobs — `check`, `integration` and `e2e` — for one reason
+that had nothing to do with the game ([§5, finding 12](#5-findings-and-decisions)). The `integration` scenarios and the
+manual workflow had therefore not run on a GitHub runner when this report was written; the result of the re-run after the fix
+is on the pull request.
 
 ## 4. Phase 6 exit criteria
 
@@ -193,7 +195,7 @@ The thirteen criteria with their evidence are in [RISKS_AND_TESTING.md §4D](RIS
 | # | Criterion | Status |
 | --- | --- | --- |
 | 1–12 | refusal of unsafe settings · migrations · a whole lesson that agrees three ways · a deploy and a crash mid-question · a database that refuses or goes silent · two instances on one database · no WebSockets · TLS modes and a strict pooler · blueprint and code agree · the page locked to its server · the deployed-site script fails on each wrong deployment · capacity and idle memory | **met on this machine**: §3.2–§3.7 |
-| 13 | CI runs all of it | **defined**; first run on GitHub is the delivering pull request (§3.8) |
+| 13 | CI runs all of it | **defined**; its first run failed for the reason in §5.12 and was re-run after the fix (§3.8) |
 | — | a **real** deployment answers `smoke:remote` | **not met — nothing is deployed** (§7, step 5) |
 | — | a real iPhone reads a printed card at 1, 2 and 3 m | **not met** (Phase 2 acceptance, [CARDS.md §8](CARDS.md)) |
 | — | a rehearsal in a real classroom: projector computer, school Wi-Fi, speakers | **not met** (§7, step 8) |
@@ -233,6 +235,12 @@ The thirteen criteria with their evidence are in [RISKS_AND_TESTING.md §4D](RIS
     until the new step declared exactly the five it expects — the step stays exact rather than silent. My first draft of
     the security document claimed that no secret reached any log over every scenario; the scenarios assert it for *boot*,
     *refusal* and *tls* only, so the document now says that.
+12. **A source directory that `.gitignore` hid.** The helper that writes the policy tag lived in `apps/web/build/`, and the
+    repository ignores every directory called `build/` (build output). The file existed on disk, so every local gate
+    passed; it was never committed, so the first CI run of the pull request failed with *cannot find module* in `check`
+    (typecheck), `integration` (the script's import) and `e2e` (the web build). The directory is now `apps/web/build-tools/`,
+    which no ignore rule matches, and the gates were run again from a **fresh clone** of the fixed commit — the only run
+    that can see this class of mistake, because it is the only one that has nothing but what was committed.
 
 ## 6. Limitations and what was not verified
 
@@ -254,7 +262,8 @@ The thirteen criteria with their evidence are in [RISKS_AND_TESTING.md §4D](RIS
 - **From earlier phases, still true:** the 3D models are code-built stand-ins; the sound was measured and never listened to;
   the pronunciation is the browser's own voice; the Thai captions were written by me and no Thai teacher has read them; the
   picture-quiz images are generated samples; the repository is public, so only sample questions are in it (R11).
-- **CI:** the new job's first GitHub run is the delivering pull request. A job that is red there is a finding, not noise.
+- **CI:** the new job's first GitHub run failed before any scenario started (§5.12); whether the scenarios themselves pass on a
+  GitHub runner is decided by the re-run on the pull request. A job that is red there is a finding, not noise.
 - `npm audit` covers production dependencies at *high* and above only.
 
 ## 7. For the project owner

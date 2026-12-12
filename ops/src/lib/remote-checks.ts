@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { PROTOCOL_VERSION } from '@reindeer/shared';
-import { apiOrigins } from '../../../apps/web/build/deployment';
+import { apiOrigins } from '../../../apps/web/build-tools/deployment';
 import type { Api } from './classroom';
 
 /**
@@ -169,7 +169,7 @@ export function decodeEntities(text: string): string {
 
 /**
  * The page was built to talk to THIS game server: its second policy, in a <meta> tag, names exactly this API's origin
- * (apps/web/build/deployment.ts). A page built without `VITE_API_URL`, or against another server, fails here — which is
+ * (apps/web/build-tools/deployment.ts). A page built without `VITE_API_URL`, or against another server, fails here — which is
  * the mistake that would otherwise show up in front of a class as "cannot connect".
  */
 export function checkPageTargetsApi(html: string, apiUrl: string): void {

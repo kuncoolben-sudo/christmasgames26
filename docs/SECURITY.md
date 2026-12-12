@@ -115,7 +115,7 @@ Device tokens live in `localStorage` (so a refreshed projector tab stays paired)
 
   **`connect-src` is narrowed to the one game server at build time (Phase 6).** The header above cannot name the game
   server — a static header knows no environment variables, and the Render address is only known when the web app is built —
-  so it allows `https:` and `wss:` as a whole. The build (`apps/web/build/deployment.ts`) therefore also writes a second policy
+  so it allows `https:` and `wss:` as a whole. The build (`apps/web/build-tools/deployment.ts`) therefore also writes a second policy
   into the page, as the first element of `<head>`:
   `<meta http-equiv="Content-Security-Policy" content="connect-src 'self' https://<api> wss://<api>">` (Safari does not let the
   `https:` origin stand for `wss:`, so both are listed; Vite writes the quotes as `&#39;`, which the browser reads back as
