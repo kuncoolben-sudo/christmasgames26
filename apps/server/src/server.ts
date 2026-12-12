@@ -4,6 +4,14 @@ import { createApp, type AppOptions } from './app';
 import type { ServerContext } from './context';
 import { createRealtime, type Realtime } from './realtime/gateway';
 
+/**
+ * How long a shutdown may spend writing the pending changes BEFORE it disconnects any device. The whole shutdown has
+ * to fit the 10 s the process is given (index.ts), and the second flush in `ctx.close()` takes up to 5 s.
+ */
+const HANDOVER_FLUSH_MS = 3_000;
+/** What is left for the second flush when the first one already found the database unreachable. */
+const SECOND_FLUSH_AFTER_FAILURE_MS = 1_000;
+
 export interface StartOptions {
   /** Defaults to `config.port`; use 0 for a random free port (tests). */
   port?: number;
@@ -16,7 +24,10 @@ export interface RunningServer {
   realtime: Realtime;
   port: number;
   url: string;
-  /** Stops accepting connections, disconnects sockets, flushes pending writes and releases the database. */
+  /**
+   * Flushes pending writes, THEN disconnects the devices, then flushes what arrived meanwhile and releases the
+   * database. Resolves `false` when something could not be written.
+   */
   close(): Promise<boolean>;
 }
 
@@ -47,9 +58,15 @@ export async function startServer(
     port: address.port,
     url: `http://${urlHost}:${address.port}`,
     close: async () => {
+      // Write first, disconnect second. A cut-off device reconnects at once, to whichever instance is serving by
+      // then — during a rolling deploy that is the NEW one, which reads the lesson from the database. If this
+      // instance disconnected the devices first, the new one could read a state that is a few commands old and the
+      // class would watch the lesson jump backwards (docs/DEPLOYMENT.md §6, "Deploying").
+      const flushed = await ctx.queue.drain(HANDOVER_FLUSH_MS);
       httpServer.closeIdleConnections();
       await realtime.close();
-      return ctx.close();
+      // Anything accepted while the sockets were closing is written by this second flush.
+      return ctx.close(flushed ? undefined : { drainTimeoutMs: SECOND_FLUSH_AFTER_FAILURE_MS });
     },
   };
 }

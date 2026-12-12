@@ -155,6 +155,13 @@ debugging a lesson after the fact and to show a recent-activity feed on the dash
   (`DATABASE_URL`). That role bypasses RLS by design. The string is a server secret and never reaches the browser; the web
   app contains **no** Supabase client and **no** Supabase keys.
 * Supabase's advisor will report "RLS enabled, no policy" (INFO). This is intentional.
+* **Which pooler string:** use the **session-mode** pooler (port **5432**) or the direct connection — **not** the
+  transaction-mode pooler (port 6543). The server sets `statement_timeout` once on each new connection, which a
+  transaction-mode pooler does not keep for the next transaction, and the migration runner uses a transaction-level advisory
+  lock. The setting is made *after* connecting (`pg-pool`'s `onConnect`), not as a start-up parameter, because a strict
+  PgBouncer-style pooler refuses an unknown start-up parameter outright ("unsupported startup parameter") and the server
+  could not start at all (found in Phase 6 with a pooler stand-in, `ops/src/lib/pg-proxy.ts`). Supavisor itself has **not**
+  been tried — the first deploy is its test ([Deployment §9.3](DEPLOYMENT.md)).
 
 ## 4. Migrations
 
@@ -165,7 +172,15 @@ debugging a lesson after the fact and to show a recent-activity feed on the dash
 | Immutability | an applied migration is never edited; fix forward with a new file |
 | Testing | the whole migration set is applied to **PGlite** on every `npm test` and to a **native PostgreSQL 16** database when `TEST_DATABASE_URL` is set (CI always sets it, using a service container). The same constraint suite (10 teams, duplicate answers, cascade/restrict rules, RLS flags, privileges) and the same store-contract suite run on both |
 
-Migration set (Phases 1–3 — **Phase 3 needed no new migration**: the `answers` table, its partial unique index and the void columns were designed in Phase 1):
+**Running them in a deploy (Phase 6).** `render.yaml` runs `node apps/server/dist/migrate.js` as Render's pre-deploy command:
+after the build and before the new version starts. A failing migration stops the deploy and the old version keeps serving. The
+old version is still serving *while* the migration runs, and a rollback runs the old version against the migrated database, so
+every migration has to work with the version before it and the version after it: **add** a column, table or index in one release,
+stop using something in the next, **drop** it in a later one — never rename or drop in the same release that stops using it.
+`smoke:prod` (*migrate*) proves the built command applies the set once, in one transaction, does nothing the second time and
+refuses to run without `DATABASE_URL`.
+
+Migration set (Phases 1–3 — **Phases 3 to 6 needed no new migration**: the `answers` table, its partial unique index and the void columns were designed in Phase 1):
 
 1. `20261210000000_init_schema.sql` — tables, constraints, indexes, triggers.
 2. `20261210000100_enable_rls.sql` — RLS + privilege revocation.
@@ -218,6 +233,20 @@ the first place; the loader check is the second line of defence for data that wa
 * The snapshot write is guarded by `where version <= :new`, so a late retry can never overwrite newer data; such a
   write is reported as *stale* and skipped. Audit events are appended in the same transaction either way.
 * While the queue is failing or backlogged the dashboard shows **"persistence degraded"**. The game keeps running.
+  A connection that goes **silent** (a half-open TCP connection after a network change, which never answers and never
+  errors) used to wedge the queue without the dashboard ever saying so; each query now has a client-side `query_timeout`
+  (the statement timeout plus 5 s), connections use TCP keep-alive, a broken connection is discarded instead of returned to
+  the pool, and `/api/ready` answers within 5 s however the database behaves (Phase 6, `pg-db.test.ts`, `smoke:prod`
+  *db-outage*).
+* **Writes the database refuses for good are dropped one by one, not retried for ever.** During a rolling deploy two instances
+  can overlap; the second one's copy of an answer meets the unique index (`23505`), which a retry can never cure. The queue
+  tells a *permanent* refusal (SQLSTATE class 22 *data exception* or 23 *integrity constraint violation*, or an explicit
+  `PersistRefused` for an unknown team, question or void) from an environment problem (a lost connection, a timeout, a
+  deadlock, a full pool, a missing table or privilege — all waited out, never dropped). When a batch fails permanently the
+  queue writes the snapshot and events first, then each answer write on its own, drops only the ones refused for good (logging
+  the ids, never the chosen letter, at error level), keeps the rest, and stays healthy; the audit events are never sent twice.
+  `apps/server/test/persistence-queue-refusals.test.ts` has 27 tests, and the store contract proves that the in-memory,
+  PGlite and native PostgreSQL stores refuse the same things the same way.
 * **Audit events are at-least-once.** A failed transaction is rolled back as a whole and the batch is retried, so
   nothing is lost or half-written. The one ambiguous case is a commit that succeeded but whose acknowledgement was
   lost (for example the connection dropped right after `COMMIT`): the retry then appends the same events again.
@@ -226,4 +255,9 @@ the first place; the loader check is the second line of defence for data that wa
 * **Durability guarantee:** on a hard crash at most the mutations that were still in the queue (normally < 1 s of
   activity) can be lost. After a restart the server rehydrates from the last snapshot and the clients resync; the teacher
   sees the previous step and can repeat it.
-* Graceful shutdown (`SIGTERM`) flushes the queue before exiting.
+* Graceful shutdown (`SIGTERM`) flushes the queue **before the devices are told to go** (≤ 3 s; if the database is down it gives
+  up and exits in about 4 s), so a device that reconnects to the next instance reads the final state of the lesson.
+* **Memory is not unbounded.** A lesson stays in memory while a device is connected to it; one that nobody is connected to is
+  freed after 2 hours without a change (a finished or aborted one after 30 minutes) — never while the database does not yet
+  hold everything of it and never while persistence is failing — and is loaded again, unchanged, from the database when a device
+  next connects (`SessionManager.evictIdle`). Measured: a kept lesson costs ≈ 0.6 MB.

@@ -61,6 +61,55 @@ jobs:
       - run: npm test
       - run: npm run build
 
+  integration:
+    name: Production-mode integration (built server, real PostgreSQL, built web app)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: reindeer
+          POSTGRES_PASSWORD: reindeer_dev
+          POSTGRES_DB: reindeer_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U reindeer -d reindeer_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      # A role that may CREATE DATABASE: every scenario makes and drops its own databases.
+      TEST_DATABASE_URL: postgresql://reindeer:reindeer_dev@localhost:5432/reindeer_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Create the Supabase API roles the migrations refer to
+        env:
+          PGPASSWORD: reindeer_dev
+        run: >-
+          psql -h localhost -U reindeer -d reindeer_test -v ON_ERROR_STOP=1
+          -c "create role anon nologin"
+          -c "create role authenticated nologin"
+      # Builds the server, then runs it the way Render does: refusal of unsafe settings, migrations, sign-in, a whole
+      # lesson, a deploy and a crash mid-question, a database that refuses and goes silent, two instances overlapping,
+      # networks without WebSockets, and the deployed-site checks against a production web build.
+      - run: npm run smoke:prod
+      - name: A small classroom load (three classes at once, a reconnect storm, memory)
+        run: npm run load -- --quick --skip-build
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: integration-reports
+          path: ops/artifacts/*.json
+          if-no-files-found: ignore
+          retention-days: 7
+
   audit:
     name: Dependency audit (production)
     runs-on: ubuntu-latest

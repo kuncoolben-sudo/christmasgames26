@@ -216,7 +216,7 @@ export class RealtimeClient<V extends { version: number }> {
     }
     const socket = this.createSocket(`${this.options.baseUrl}${NAMESPACES[this.options.role]}`, {
       path: SOCKET_PATH,
-      transports: ['websocket', 'polling'],
+      transports: [...SOCKET_TUNING.transports],
       auth: (callback) => callback(this.options.getAuth() ?? {}),
       reconnection: true,
       reconnectionDelay: SOCKET_TUNING.reconnectionDelayMs,

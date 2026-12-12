@@ -10,7 +10,8 @@
   "workspaces": [
     "packages/*",
     "apps/*",
-    "e2e"
+    "e2e",
+    "ops"
   ],
   "scripts": {
     "dev": "concurrently -k -n server,web -c blue,green \"npm run dev -w @reindeer/server\" \"npm run dev -w @reindeer/web\"",
@@ -27,7 +28,10 @@
     "cards:verify": "npm run verify-print -w @reindeer/vision",
     "audio:build": "npm run build:audio -w @reindeer/sound",
     "audio:verify": "npm run verify:audio -w @reindeer/sound",
-    "images:samples": "node scripts/make-sample-images.mjs"
+    "images:samples": "node scripts/make-sample-images.mjs",
+    "smoke:prod": "npm run smoke:prod -w @reindeer/ops --",
+    "smoke:remote": "npm run smoke:remote -w @reindeer/ops --",
+    "load": "npm run load -w @reindeer/ops --"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

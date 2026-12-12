@@ -34,3 +34,4 @@ e2e/artifacts/
 
 # stand-alone Scanner Lab build
 dist-lab/
+ops/artifacts/

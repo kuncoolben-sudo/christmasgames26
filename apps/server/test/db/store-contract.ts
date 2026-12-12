@@ -1,13 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import type { ActivityId, OptionKey } from '@reindeer/shared';
-import type {
-  AnswerRecord,
-  AnswerWrite,
-  AuditEventRecord,
-  SessionSnapshot,
-  Store,
-  StoredSession,
+import {
+  isPermanentWriteError,
+  type AnswerRecord,
+  type AnswerWrite,
+  type AuditEventRecord,
+  type SessionSnapshot,
+  type Store,
+  type StoredSession,
 } from '../../src/db/repositories/types';
 import { QuestionManager } from '../../src/game/question-manager';
 import { toSessionSnapshot, toStoredSession } from '../../src/game/snapshot';
@@ -15,6 +16,16 @@ import { createInitialState, type EngineState } from '../../src/game/state';
 import { createTeams } from '../../src/game/team-manager';
 import { randomIds } from '../../src/util/clock';
 import { sampleContent, TestClock } from '../helpers';
+
+/** The error a refused write fails with (the assertion fails when the write is accepted). */
+async function refusedWith(write: Promise<unknown>): Promise<unknown> {
+  try {
+    await write;
+  } catch (error) {
+    return error;
+  }
+  throw new Error('expected the store to refuse this write');
+}
 
 /**
  * The behaviour every `Store` implementation must have. It runs against the in-memory store, PGlite and — when
@@ -476,14 +487,16 @@ export function describeStoreContract(
 
         const elsewhere = answerRecord(stored, 5, 'emoji_challenge', 1, 'C');
         const clash = answerRecord(stored, 1, 'emoji_challenge', 1, 'B'); // same team, same question
-        await expect(
+        const refusal = await refusedWith(
           store.sessions.persist({
             sessionId: state.sessionId,
             snapshot: toSessionSnapshot({ ...state, version: 9 }),
             events: [event(9, 'must_not_be_stored')],
             answerWrites: [insertOf(elsewhere), insertOf(clash)],
           }),
-        ).rejects.toThrow();
+        );
+        // ...and the write-behind queue can tell it will never succeed (it drops that one answer instead of retrying)
+        expect(isPermanentWriteError(refusal)).toBe(true);
 
         // all or nothing: not the neighbour, not the snapshot, not the event
         const loaded = (await store.sessions.load(state.sessionId))!;
@@ -503,21 +516,23 @@ export function describeStoreContract(
           teamId: randomUUID(),
         });
         for (const bad of [noSuchQuestion, noSuchBossQuestion, noSuchTeam]) {
-          await expect(
+          const refusal = await refusedWith(
             store.sessions.persist({
               sessionId: state.sessionId,
               events: [],
               answerWrites: [insertOf(good), insertOf(bad)],
             }),
-          ).rejects.toThrow();
+          );
+          expect(isPermanentWriteError(refusal)).toBe(true);
         }
-        await expect(
+        const voidRefusal = await refusedWith(
           store.sessions.persist({
             sessionId: state.sessionId,
             events: [],
             answerWrites: [insertOf(good), voidOf(randomUUID(), teacherId)],
           }),
-        ).rejects.toThrow();
+        );
+        expect(isPermanentWriteError(voidRefusal)).toBe(true);
         expect((await store.sessions.load(state.sessionId))!.answers).toEqual([]);
       }));
 

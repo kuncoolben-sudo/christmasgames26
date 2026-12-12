@@ -1,0 +1,25 @@
+{
+  "name": "@reindeer/ops",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Production-mode integration tests, the deployed-site smoke test and the load test: they drive the BUILT server over real sockets, the way a classroom does.",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "smoke:prod": "tsx src/smoke-prod.ts",
+    "smoke:remote": "tsx src/smoke-remote.ts",
+    "load": "tsx src/load.ts"
+  },
+  "dependencies": {
+    "@reindeer/shared": "*",
+    "pg": "^8.23.1",
+    "socket.io-client": "^4.8.4"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "@types/pg": "^8.23.1",
+    "tsx": "^4.23.15",
+    "vitest": "^5.1.2"
+  }
+}

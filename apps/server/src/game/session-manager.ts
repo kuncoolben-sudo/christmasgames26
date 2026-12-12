@@ -55,6 +55,15 @@ function summarizeRecord(record: SessionRecord): SessionSummary {
   };
 }
 
+export interface EvictionPolicy {
+  /** How long a finished or aborted session may go without a change before its memory is freed. */
+  closedIdleMs: number;
+  /** The same for an active session, which is only ever freed while no device of it is connected. */
+  activeIdleMs: number;
+  /** True while a teacher, projector or phone of the session is connected. */
+  inUse(sessionId: string): boolean;
+}
+
 /**
  * Game Session Manager — owns the live engines of the process.
  *
@@ -147,16 +156,25 @@ export class SessionManager {
   }
 
   /**
-   * Drops finished/aborted sessions that have been idle for `idleMs` and have nothing left to write.
-   * They are rehydrated on demand, so this only frees memory. Active sessions are never evicted.
+   * Frees the memory of sessions nobody is using. Everything a session holds is also in the database, so an evicted
+   * one is simply loaded again when a device next connects (that is what a server restart does too).
+   *
+   *  - a finished or aborted session goes after `closedIdleMs` without a change;
+   *  - an ACTIVE session goes after `activeIdleMs` without a change, but only while no device of it is connected: a
+   *    teacher who made a game and never played it, or closed the laptop for the day, must not keep ~0.6 MB of the
+   *    server's memory until the next deploy (measured by `npm run load`; docs/DEPLOYMENT.md §6);
+   *  - never while the session has changes the database has not seen yet, and never while persistence is failing: then
+   *    the memory may hold the only copy of what happened in the class.
    */
-  evictClosed(idleMs: number): number {
+  evictIdle(policy: EvictionPolicy): number {
+    if (this.deps.queue.health() !== 'ok') return 0;
     const now = this.deps.clock.now().getTime();
     let evicted = 0;
     for (const [id, entry] of this.live) {
       const state = entry.engine.state;
-      if (state.status === 'active') continue;
+      const idleMs = state.status === 'active' ? policy.activeIdleMs : policy.closedIdleMs;
       if (now - Date.parse(state.updatedAt) < idleMs) continue;
+      if (policy.inUse(id)) continue;
       if (this.deps.queue.isPending(id)) continue;
       entry.unsubscribe();
       this.live.delete(id);

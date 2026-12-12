@@ -1,9 +1,10 @@
-import type {
-  AnswerWrite,
-  AuditEventRecord,
-  PersistInput,
-  SessionRepository,
-  SessionSnapshot,
+import {
+  isPermanentWriteError,
+  type AnswerWrite,
+  type AuditEventRecord,
+  type PersistInput,
+  type SessionRepository,
+  type SessionSnapshot,
 } from '../db/repositories/types';
 import type { Logger } from '../logging/logger';
 
@@ -16,6 +17,9 @@ import type { Logger } from '../logging/logger';
  *  - A session's snapshot and events are written in one transaction.
  *  - A failed write is retried with exponential back-off + jitter and never blocks the game; while anything is
  *    failing the queue reports `degraded` (shown on the teacher's dashboard).
+ *  - A write the database REFUSES (it contradicts what is stored) is not retried: retrying would fail the same way
+ *    for ever and hold back the snapshot, the events and every other answer queued behind it. It is split off,
+ *    logged as an error and dropped; everything else in the batch is written (see `writeAroundRefusals`).
  *  - `drain()` flushes on graceful shutdown.
  */
 
@@ -156,12 +160,26 @@ export class PersistenceQueue {
             );
           }
         } catch (error) {
-          failed = true;
-          this.pending.set(sessionId, mergePending(entry, this.pending.get(sessionId)));
-          this.logger.warn(
-            { err: error, sessionId, failedRounds: this.failedRounds + 1 },
-            'persisting session failed; will retry',
-          );
+          let remainder: Pending = entry;
+          if (entry.answerWrites.length > 0 && isPermanentWriteError(error)) {
+            this.logger.error(
+              { err: error, sessionId, answerWrites: entry.answerWrites.length },
+              'the database refuses part of this batch; writing it piece by piece',
+            );
+            remainder = await this.writeAroundRefusals(sessionId, entry);
+          }
+          if (
+            remainder.snapshot ||
+            remainder.events.length > 0 ||
+            remainder.answerWrites.length > 0
+          ) {
+            failed = true;
+            this.pending.set(sessionId, mergePending(remainder, this.pending.get(sessionId)));
+            this.logger.warn(
+              { err: error, sessionId, failedRounds: this.failedRounds + 1 },
+              'persisting session failed; will retry',
+            );
+          }
         }
       }
 
@@ -174,6 +192,50 @@ export class PersistenceQueue {
       this.failedRounds = 0;
     }
     this.setHealth('ok');
+  }
+
+  /**
+   * The batch was refused for what it contains, so the same batch can never be written. Write it in pieces: the
+   * snapshot and the events first (they are what the dashboard and the next start read), then each answer change in
+   * a transaction of its own, dropping the ones the database refuses. Returns what is still to write — nothing when
+   * every piece was written or dropped; the unwritten rest when the database goes away part-way (a connection
+   * error is NOT a refusal, so the rest is tried again later, in order).
+   *
+   * Events are appended, not upserted, so once they are written they must not be sent again: the remainder never
+   * carries them.
+   */
+  private async writeAroundRefusals(sessionId: string, entry: Pending): Promise<Pending> {
+    try {
+      await this.sessions.persist({
+        sessionId,
+        snapshot: entry.snapshot,
+        events: entry.events,
+        answerWrites: [],
+      });
+    } catch {
+      // Nothing was written: keep the whole entry and take the ordinary retry path.
+      return entry;
+    }
+    for (const [index, write] of entry.answerWrites.entries()) {
+      try {
+        await this.sessions.persist({
+          sessionId,
+          snapshot: undefined,
+          events: [],
+          answerWrites: [write],
+        });
+      } catch (error) {
+        if (isPermanentWriteError(error)) {
+          this.logger.error(
+            { err: error, sessionId, answerWrite: describeWrite(write) },
+            'dropped an answer change the database refuses: it contradicts what is stored',
+          );
+          continue;
+        }
+        return { snapshot: undefined, events: [], answerWrites: entry.answerWrites.slice(index) };
+      }
+    }
+    return { snapshot: undefined, events: [], answerWrites: [] };
   }
 
   private armRetry(): void {
@@ -214,4 +276,11 @@ function mergePending(older: Pending | undefined, newer: QueuedChange | undefine
     events: [...(older?.events ?? []), ...(newer?.events ?? [])],
     answerWrites: [...(older?.answerWrites ?? []), ...(newer?.answerWrites ?? [])],
   };
+}
+
+/** Ids only — never the option a team chose or anything else about the answer. */
+function describeWrite(write: AnswerWrite): { kind: string; answerId: string } {
+  return write.kind === 'insert'
+    ? { kind: 'insert', answerId: write.answer.id }
+    : { kind: 'void', answerId: write.answerId };
 }

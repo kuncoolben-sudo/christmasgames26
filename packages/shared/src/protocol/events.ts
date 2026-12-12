@@ -61,6 +61,15 @@ export const ALLOWED_CLIENT_EVENTS = {
 
 /** Connection parameters shared by server and client (docs/REALTIME_PROTOCOL.md §6, §7). */
 export const SOCKET_TUNING = {
+  /**
+   * Long-polling first, then an upgrade to WebSocket where the network allows it. NOT `['websocket', 'polling']`:
+   * Socket.IO does not move on to the second transport when the first one fails to open (`tryAllTransports` is off
+   * by default), so a network that refuses WebSocket connections — or silently drops them — would keep a device from
+   * ever connecting, retrying the same blocked transport for ever. Starting on plain HTTP works everywhere and the
+   * upgrade is best effort. Found and tested in Phase 6 (`npm run smoke:prod`, scenario "a network that blocks
+   * WebSockets"); see docs/REALTIME_PROTOCOL.md §6.
+   */
+  transports: ['polling', 'websocket'],
   pingIntervalMs: 10_000,
   pingTimeoutMs: 8_000,
   reconnectionDelayMs: 500,

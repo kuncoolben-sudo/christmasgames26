@@ -6,6 +6,8 @@ import { ContentError } from './content/loader';
 
 const EVICTION_INTERVAL_MS = 10 * 60_000;
 const CLOSED_SESSION_IDLE_MS = 30 * 60_000;
+/** A lesson is under an hour; a session nobody is connected to for two hours after its last change is not coming back today. */
+const ACTIVE_SESSION_IDLE_MS = 2 * 60 * 60_000;
 const FORCE_EXIT_AFTER_MS = 10_000;
 
 async function main(): Promise<void> {
@@ -26,10 +28,14 @@ async function main(): Promise<void> {
     'Christmas Reindeer Race server listening',
   );
 
-  // Finished/aborted sessions only need memory until nobody looks at them any more; they reload on demand.
+  // A session only needs memory while somebody is using it; it reloads from the database on demand.
   const eviction = setInterval(() => {
-    const evicted = ctx.sessions.evictClosed(CLOSED_SESSION_IDLE_MS);
-    if (evicted > 0) logger.debug({ evicted }, 'evicted idle closed sessions');
+    const evicted = ctx.sessions.evictIdle({
+      closedIdleMs: CLOSED_SESSION_IDLE_MS,
+      activeIdleMs: ACTIVE_SESSION_IDLE_MS,
+      inUse: (sessionId) => server.realtime.devicesConnected(sessionId) > 0,
+    });
+    if (evicted > 0) logger.debug({ evicted }, 'evicted idle sessions');
   }, EVICTION_INTERVAL_MS);
   eviction.unref();
 

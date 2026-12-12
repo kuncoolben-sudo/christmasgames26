@@ -49,7 +49,7 @@ After each activity teams advance by their correct answers. The ending: Santa fo
 | 3 | both quiz systems and scoring | **built and tested — see `docs/PHASE3_REPORT.md`; the picture-quiz images are generated samples and the pronunciation is the browser's voice** |
 | 4 | 3D race and shared boss battle | **built and tested — see `docs/PHASE4_REPORT.md`; the models are procedural stand-ins and the frame rate is not yet measured on a real classroom PC** |
 | 5 | 3D assets, animation, sound, opening and ending cinematics | **built and tested — see `docs/PHASE5_REPORT.md`; the models are still code-built stand-ins, the sound is synthesized and has never been listened to, and the pronunciation is still the browser's voice** |
-| 6 | integration testing and cloud deployment | not started |
+| 6 | integration testing and cloud deployment | **built and tested — see `docs/PHASE6_REPORT.md`; nothing has been deployed (no Supabase, Render or Vercel project exists), and no real iPhone, projector computer or school Wi-Fi has been tried** |
 
 Do not start the next phase until the previous one is tested and documented, and the owner has asked for it.
 
@@ -62,6 +62,9 @@ npm run check          # typecheck + lint + all tests, no browser (run before ev
 npm run build          # server bundle + web build
 npm run e2e            # builds both apps, then drives real Chromium contexts, camera included (needs Chromium; not part of check)
 npm run audit:prod     # npm audit, production dependencies, high and above
+npm run smoke:prod     # the BUILT server in production mode against a real PostgreSQL: refusal, migrate, lesson, restart, DB outage, overlap, transports, deployed-site checks (needs TEST_DATABASE_URL; part of CI)
+npm run smoke:remote -- --api <url> --web <url>   # checks a DEPLOYED web app + game server (SMOKE_TEACHER_USERNAME/_PASSWORD in the environment, or --no-login); also a manual workflow
+npm run load           # whole classes at once, a reconnect storm and memory rounds against the built server (needs TEST_DATABASE_URL; --quick in CI)
 npm run db:migrate     # apply supabase/migrations to DATABASE_URL
 npm run cards:build    # regenerate print/cards (PDF) from content/teams.json (needs Chromium)
 npm run cards:verify   # read the real print PDFs back like a camera (needs poppler-utils)

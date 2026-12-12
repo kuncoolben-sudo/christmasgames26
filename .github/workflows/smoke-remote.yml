@@ -1,0 +1,62 @@
+# Smoke test of the DEPLOYED game: the web app on Vercel and the game server on Render (docs/DEPLOYMENT.md §9).
+# Run it by hand from the Actions tab after a deploy and before a lesson. It only reads the two sites, except that —
+# with the sign-in on — it signs in as the teacher, creates ONE session titled "[smoke test] …", plays a few questions
+# with a scripted projector and phone, and ends that session.
+name: Smoke test of the deployed game
+
+on:
+  workflow_dispatch:
+    inputs:
+      api_url:
+        description: 'Game server address, e.g. https://reindeer-race-api.onrender.com'
+        required: true
+        type: string
+      web_url:
+        description: 'Web app address, e.g. https://reindeer-race.vercel.app'
+        required: true
+        type: string
+      login:
+        description: 'Also sign in and play a few questions (needs the two repository secrets below)'
+        required: true
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  smoke-remote:
+    name: Smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+      - name: Check the deployed web app and game server
+        # The inputs reach the script through the environment, never through the shell's own text, so an address that
+        # contains shell syntax is only ever an argument. The password is read from the environment by the script.
+        env:
+          API_URL: ${{ inputs.api_url }}
+          WEB_URL: ${{ inputs.web_url }}
+          WITH_LOGIN: ${{ inputs.login }}
+          SMOKE_TEACHER_USERNAME: ${{ secrets.SMOKE_TEACHER_USERNAME }}
+          SMOKE_TEACHER_PASSWORD: ${{ secrets.SMOKE_TEACHER_PASSWORD }}
+        run: |
+          if [ "$WITH_LOGIN" = "true" ]; then
+            npm run smoke:remote -- --api "$API_URL" --web "$WEB_URL"
+          else
+            npm run smoke:remote -- --api "$API_URL" --web "$WEB_URL" --no-login
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke-remote
+          path: ops/artifacts/smoke-remote.json
+          if-no-files-found: ignore
+          retention-days: 14

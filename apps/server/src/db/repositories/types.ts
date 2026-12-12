@@ -173,6 +173,41 @@ export interface SessionRepository {
   recentEvents(sessionId: string, limit: number): Promise<StoredAuditEvent[]>;
 }
 
+/**
+ * A write the store refuses because it contradicts what is stored (a team or question that is not in the session, a
+ * second live answer for one team and question, a void of an answer that was never written). Retrying cannot help.
+ */
+export class PersistRefused extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'PersistRefused';
+  }
+}
+
+/**
+ * SQLSTATE classes that say "THIS DATA is wrong": a data exception (22: a value out of range, text that is not a
+ * uuid) and an integrity violation (23: unique, foreign key, not null, check). Everything else — a lost connection
+ * (08), a restart (57P01), a cancelled query (57014), a serialization failure (40001), and also a missing table or
+ * column or a missing privilege (42: a migration that has not run, a wrong role) — is about the ENVIRONMENT and is
+ * fixed without touching the answer, so it is waited out, never dropped.
+ */
+const PERMANENT_SQLSTATE_CLASSES = new Set(['22', '23']);
+
+/**
+ * True when a failed write can never succeed by being tried again: the store refused it on purpose, or PostgreSQL
+ * rejected it for what it contains. A dead connection, a timeout, a restart or a schema that is not ready is NOT
+ * permanent.
+ */
+export function isPermanentWriteError(error: unknown): boolean {
+  if (error instanceof PersistRefused) return true;
+  const code = (error as { code?: unknown } | null | undefined)?.code;
+  return (
+    typeof code === 'string' &&
+    /^[0-9A-Z]{5}$/.test(code) &&
+    PERMANENT_SQLSTATE_CLASSES.has(code.slice(0, 2))
+  );
+}
+
 export interface Store {
   kind: 'postgres' | 'memory';
   teachers: TeacherRepository;

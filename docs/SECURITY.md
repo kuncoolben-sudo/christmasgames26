@@ -87,6 +87,9 @@ Device tokens live in `localStorage` (so a refreshed projector tab stays paired)
 | T22 | The teacher's *Enter answer* is used to answer twice, or to put a letter in for a team after the window | it is the same code path as a scanned answer: one per team, only while `open` or for a reopened team; the answer is stored with source `teacher` and written to the audit log, so a typed-in answer is always distinguishable | **P3 (built)** |
 | T23 | Stored scores or boss HP edited by hand, or a bug that writes them inconsistently | scores and boss HP are **derived** from the active answers (never kept as a second counter); loading a session recomputes them and **refuses** one whose stored totals, answers or reopened list disagree (`SnapshotError`), instead of quietly picking one | **P3 (built)** |
 | T24 | A picture file or a question text carries script | pictures are static WebP files served from our own origin and shown with `<img>` (`img-src 'self'`); question text is data rendered by React (escaped); no `dangerouslySetInnerHTML`; the sample-picture test checks every file is a real 512×512 WebP of ≤ 60 KB | **P3 (built)** |
+| T25 | A page script that got in (T5) sends what it reads to a host the attacker controls | the header's `connect-src` has to allow `https:`/`wss:` (a static header cannot name the game server), so the **build writes a second policy into the page** that allows only the game server; a browser enforces both (§6); the Vercel build fails without a valid `VITE_API_URL`; proved in a real browser by `npm run e2e` and on the deployed page by `npm run smoke:remote` | **P6** |
+| T26 | A second game server on the production database (an old `.env` on a laptop, a "staging" service) or a deploy in the middle of a lesson shows a class an old state or loses a step | the database refuses a second answer for a team and question (unique index), and an instance whose write is refused drops only that write and logs it — it no longer retries it for ever and reports the database as unwritable; the shutdown writes the final state before it disconnects anyone; the instance that loaded a lesson during an overlap can still go stale, so this is **an operational rule** (`docs/DEPLOYMENT.md` §6.1), not a guarantee | **P6** |
+| T27 | The smoke-test password leaks, or a workflow input runs as shell | the password is read from the environment, never from the command line, and never printed; the manual workflow has a read-only token, takes the addresses through `env:` and passes them as quoted arguments; `--no-login` needs no account (§10) | **P6** |
 
 ## 6. Transport, browser hardening and abuse limits
 
@@ -108,8 +111,24 @@ Device tokens live in `localStorage` (so a refreshed projector tab stays paired)
   fonts are self-hosted. **It is tested, not assumed:** `npm run e2e` serves the production build with exactly these headers
   (the only change is adding the loopback API origin to `connect-src`) and fails on any console error, so a violation — the
   QR images (`data:`), the WebGL scene (`blob:`), the fonts, the cross-origin WebSocket, and since Phase 2 the card reader's
-  worker and WebAssembly — breaks the run. Known follow-up: `connect-src https: wss:` is deliberately broader than necessary
-  until the API host exists — tighten it to the Render URL in Phase 6.
+  worker and WebAssembly — breaks the run.
+
+  **`connect-src` is narrowed to the one game server at build time (Phase 6).** The header above cannot name the game
+  server — a static header knows no environment variables, and the Render address is only known when the web app is built —
+  so it allows `https:` and `wss:` as a whole. The build (`apps/web/build-tools/deployment.ts`) therefore also writes a second policy
+  into the page, as the first element of `<head>`:
+  `<meta http-equiv="Content-Security-Policy" content="connect-src 'self' https://<api> wss://<api>">` (Safari does not let the
+  `https:` origin stand for `wss:`, so both are listed; Vite writes the quotes as `&#39;`, which the browser reads back as
+  quotes). A browser enforces **every** policy it is given, and a `<meta>` policy can only narrow, never widen, so the page may
+  talk to itself and to the game server and to nothing else: script that got in could not send what it reads anywhere. The
+  build **fails on Vercel** when `VITE_API_URL` is missing or is not `https://…`, instead of shipping a site that cannot find
+  its server. Proved three ways: unit tests of the tag and the guard (`apps/web/test/deployment.test.ts`); `npm run e2e`
+  reads the built page's tag and then, in the real browser under the production headers, makes the page `fetch` and open a
+  WebSocket to an unrelated host — both are blocked (`securitypolicyviolation`, `connect-src`) while a request to the game
+  server succeeds (mutation-checked: build without the tag and the step fails); `npm run smoke:remote` reads the tag of the
+  *deployed* page and compares it with the server it was given. What it does not do: a `<meta>` policy cannot carry
+  `frame-ancestors`, `report-uri` or `sandbox` (the header does), and it protects nothing before the parser reaches it, which is
+  why it is first in `<head>`.
 
   **`'wasm-unsafe-eval'` (added in Phase 2).** The card reader (zxing-wasm) is WebAssembly that runs in a Web Worker. Compiling
   WebAssembly needs this keyword — and the header also applies to the worker's own script response, which is why it is in
@@ -193,7 +212,15 @@ verdict until the reveal, and the pictures loading under the CSP. **Phase 4 adds
 projector's public view. The race and the awards in that view are derived from the *published* answers (a leg is published
 when its race screen opens, never while a question is still unrevealed) and carry no key, no verdict and no per-team
 answer — tested on the wire, and in the real-browser run under the production policy, which also loads the scene code,
-the canvas and the fonts without any relaxation of the policy (no `unsafe-eval`, no extra origin). See
+the canvas and the fonts without any relaxation of the policy (no `unsafe-eval`, no extra origin). **Phase 6 adds**
+(`npm run smoke:prod`, on the built server in production mode with a real PostgreSQL): the refusal of every unsafe
+configuration with plain-text output that contains no secret; no secret (JWT secret, database password, the teacher's
+password or its hash, a teacher token) in the server's log after sign-in traffic, in any refusal message, or in the
+database-connection failure messages (a log that is read, not assumed: `assertNoSecrets`); the whole-lesson, crash, outage
+and overlap scenarios additionally fail on any log line at level `error` that they did not expect; CORS and
+Socket.IO origin checks in both directions; the login limits; the database connection refusing a certificate it should
+refuse (TLS modes) and working through a strict pooler; the deployed-site script against a production web build (headers,
+policy tag, `.wasm` type, deep links) and its own unit tests against deliberately broken sites. See
 [RISKS_AND_TESTING.md](RISKS_AND_TESTING.md).
 
 ## 10. Residual risks (accepted for now)
@@ -206,8 +233,20 @@ the canvas and the fonts without any relaxation of the policy (no `unsafe-eval`,
   device count on the dashboard, the audit log and *Reopen*. If a class needs stronger guarantees, the next step would be a
   per-session secret in each card's text, which would mean reprinting the cards.
 * In-memory rate-limit and pairing stores reset on restart and are per-instance (acceptable for one instance).
-* The CSP allows `connect-src https: wss:` (any HTTPS host) until the API origin is fixed in Phase 6; script injection is still blocked
-  by `script-src 'self'`.
+* The *header* still allows `connect-src https: wss:`; the narrowing to the game server is the page's own `<meta>` policy (§6).
+  A page served by something other than this build (a hand-made upload, another host) would not have it.
+* **A server that shares the production database is a hazard** (T26). Two game servers on one database each hold the lessons
+  they loaded in memory and know nothing of each other; the unique index on answers and the refuse-and-drop handling make the
+  recorded data safe, but one of them goes stale (`docs/DEPLOYMENT.md` §6). The rules are operational: no second server on the
+  production `DATABASE_URL` — never a laptop with the production string in its `.env`, never a "staging" service — and no
+  deploy during a lesson.
+* **The smoke-test credentials** (`SMOKE_TEACHER_USERNAME`/`SMOKE_TEACHER_PASSWORD`) are a teacher's real password stored as a
+  GitHub secret if the owner chooses to run `smoke:remote` from Actions. The workflow is manual, reads the repository with a
+  read-only token, passes the addresses to the script through the environment (never interpolated into a shell command), and
+  the script never prints the password. If the owner prefers not to store it, run the script on their own computer, or use
+  `--no-login`, which checks everything that needs no account.
+* The database pooler is trusted to keep a connection's session settings (`statement_timeout`); a transaction-mode pooler
+  would not, so the documentation says to use the session pooler (`docs/DEPLOYMENT.md` §2).
 * Anyone in the room who sees the pairing code during its 5-minute window could pair a rogue display (harmless) or
   scanner (hostile) — the dashboard shows the live device count so a surprise second scanner is visible, and devices can
   be revoked. Teachers should generate the scanner code only when ready to use it.
