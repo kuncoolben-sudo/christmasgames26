@@ -82,6 +82,9 @@ describe('starting and stopping', () => {
     expect(h.sockets.all).toHaveLength(1);
     expect(h.socket.url).toBe(`${BASE_URL}/display`);
     expect(h.socket.options.path).toBe('/socket.io');
+    // Long-polling first, then the upgrade: a network that refuses WebSocket must still get a connection
+    // (Socket.IO does not fall back from a first transport that fails; see SOCKET_TUNING.transports).
+    expect(h.socket.options.transports).toEqual(['polling', 'websocket']);
     expect(h.client.getSnapshot().status).toBe('connecting');
 
     const auth = h.socket.options.auth;

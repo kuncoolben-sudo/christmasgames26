@@ -14,7 +14,7 @@ import {
 } from '@reindeer/shared';
 import { TokenService } from '../src/auth/tokens';
 import { createMemoryStore } from '../src/db/repositories/memory';
-import type { Store } from '../src/db/repositories/types';
+import type { SessionRepository, Store } from '../src/db/repositories/types';
 import { createServerContext, type ServerContext } from '../src/context';
 import { createLogger, createSilentLogger, type Logger } from '../src/logging/logger';
 import { closeAllSockets, connectOk, openSocket, type Probe } from './socket-helpers';
@@ -377,6 +377,34 @@ describe('teacher commands over the socket', () => {
     expect(teacherView(teacher).recentEvents.map((e) => e.type)).toEqual(
       expect.arrayContaining(['session_created', 'phase_changed', 'game_started']),
     );
+  });
+
+  it('works over long-polling alone, for a network that does not let WebSockets through', async () => {
+    // The web app starts on long-polling and upgrades; behind a school proxy the upgrade never happens, and the
+    // lesson must go on exactly the same (Phase 6: this was the fallback the docs promised and nothing tested).
+    const teacher = await connectOk(
+      openSocket(w.t.url, 'teacher', {
+        token: w.teacherToken,
+        sessionId: w.sessionId,
+        transports: ['polling'],
+      }),
+    );
+    const display = await connectOk(
+      openSocket(w.t.url, 'display', { token: await w.device('display'), transports: ['polling'] }),
+    );
+    const scanner = await connectOk(
+      openSocket(w.t.url, 'scanner', { token: await w.device('scanner'), transports: ['polling'] }),
+    );
+    for (const p of [teacher, display, scanner]) {
+      expect(p.socket.io.engine.transport.name, `${p.role} transport`).toBe('polling');
+    }
+    expect(await teacher.command({ type: 'advance', expectedVersion: 0 })).toEqual({
+      ok: true,
+      version: 1,
+    });
+    await Promise.all([teacher, display, scanner].map((p) => p.waitForSyncVersion(1)));
+    for (const p of [teacher, display, scanner]) expect(p.latest.view.flow.phase).toBe('intro');
+    expect(await scanner.raw('scan:check', { payload: 'not a card' })).toMatchObject({ ok: false });
   });
 
   it('two teacher devices pressing "next" at once advance the game by exactly one step', async () => {
@@ -1108,6 +1136,25 @@ describe('presence and revocation', () => {
     await teacher.until(() => teacher.presence.at(-1)?.scanner === 0, 'scanner gone');
   });
 
+  it('counts the connected devices of a session for the server (an idle session is only freed when there are none)', async () => {
+    const realtime = w.t.server.realtime;
+    expect(realtime.devicesConnected(w.sessionId)).toBe(0);
+    const teacher = await connectOk(w.teacher());
+    expect(realtime.devicesConnected(w.sessionId)).toBe(1);
+    const display = await w.display();
+    const scanner = await w.scanner();
+    expect(realtime.devicesConnected(w.sessionId)).toBe(3);
+    display.close();
+    await teacher.until(
+      () => realtime.devicesConnected(w.sessionId) === 2,
+      'the projector to leave',
+    );
+    scanner.close();
+    teacher.close();
+    await teacher.until(() => realtime.devicesConnected(w.sessionId) === 0, 'everybody to leave');
+    expect(realtime.devicesConnected('00000000-0000-4000-8000-000000000000')).toBe(0);
+  });
+
   it('presence is per session: another lesson’s devices are invisible', async () => {
     const teacher = await connectOk(w.teacher());
     const { id: other } = await w.ctx.sessions.create(w.teacherId, 'Other lesson');
@@ -1293,6 +1340,92 @@ describe('reconnection and server restarts', () => {
       await teacher2.command({ type: 'advance', expectedVersion: before.version + 1 }),
     ).toMatchObject({ ok: true });
   });
+
+  it('writes the lesson to the database BEFORE it disconnects a single device (a rolling deploy hands the class over to an instance that reads it)', async () => {
+    const memory: Store = createMemoryStore();
+    let persisted = 0;
+    // a database that takes its time, so the write-behind queue is still busy when the shutdown starts
+    const sessions: SessionRepository = {
+      create: (stored) => memory.sessions.create(stored),
+      load: (id) => memory.sessions.load(id),
+      listByTeacher: (teacherId) => memory.sessions.listByTeacher(teacherId),
+      recentEvents: (id, limit) => memory.sessions.recentEvents(id, limit),
+      persist: async (input) => {
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        const outcome = await memory.sessions.persist(input);
+        persisted += 1;
+        return outcome;
+      },
+    };
+    const store: Store = { ...memory, sessions };
+    const ctx = await createServerContext({
+      config: testConfig(),
+      logger: createSilentLogger(),
+      store,
+      content: await sampleContent(),
+    });
+    const teacher = await seedTeacher(store, 'alice');
+    const t = await startTestServer({ ctx });
+    const { id: sessionId } = await ctx.sessions.create(teacher.id, 'Hand-over');
+    await ctx.sessions.flush();
+    persisted = 0;
+    const teacherToken = (await ctx.tokens.signTeacher(teacher.id)).token;
+
+    const t1 = await connectOk(openSocket(t.url, 'teacher', { token: teacherToken, sessionId }));
+    let writtenWhenCutOff = -1;
+    t1.socket.on('disconnect', () => {
+      writtenWhenCutOff = persisted;
+    });
+    expect(await t1.command({ type: 'advance', expectedVersion: 0 })).toMatchObject({ ok: true });
+    // the answer to the teacher is instant; the (slow) database has not finished writing the change yet
+    expect(persisted).toBe(0);
+
+    const flushed = await t.server.close();
+
+    expect(flushed).toBe(true);
+    await t1.until(() => t1.disconnects.length > 0, 'the device sees the cut-off');
+    // by the time the first device was cut off, the change was already in the database...
+    expect(writtenWhenCutOff).toBe(1);
+    // ...so an instance that starts reading now sees the state the class was looking at
+    expect((await store.sessions.load(sessionId))!.session.version).toBe(1);
+  });
+
+  it('still shuts down on time when the database cannot be reached: the devices are cut off and the failure is reported', async () => {
+    const memory: Store = createMemoryStore();
+    const sessions: SessionRepository = {
+      create: (stored) => memory.sessions.create(stored),
+      load: (id) => memory.sessions.load(id),
+      listByTeacher: (teacherId) => memory.sessions.listByTeacher(teacherId),
+      recentEvents: (id, limit) => memory.sessions.recentEvents(id, limit),
+      persist: (input) => memory.sessions.persist(input),
+    };
+    const store: Store = { ...memory, sessions };
+    const ctx = await createServerContext({
+      config: testConfig(),
+      logger: createSilentLogger(),
+      store,
+      content: await sampleContent(),
+    });
+    const teacher = await seedTeacher(store, 'alice');
+    const t = await startTestServer({ ctx });
+    const { id: sessionId } = await ctx.sessions.create(teacher.id, 'No database');
+    await ctx.sessions.flush();
+    const teacherToken = (await ctx.tokens.signTeacher(teacher.id)).token;
+    const t1 = await connectOk(openSocket(t.url, 'teacher', { token: teacherToken, sessionId }));
+
+    sessions.persist = () => Promise.reject(new Error('Connection terminated unexpectedly'));
+    expect(await t1.command({ type: 'advance', expectedVersion: 0 })).toMatchObject({ ok: true });
+
+    const started = Date.now();
+    const flushed = await t.server.close();
+    const took = Date.now() - started;
+
+    expect(flushed).toBe(false);
+    await t1.until(() => t1.disconnects.length > 0, 'the device sees the cut-off');
+    // 3 s to try the hand-over flush + 1 s for the second: far inside the 10 s the process is given
+    expect(took).toBeGreaterThanOrEqual(3_000);
+    expect(took).toBeLessThan(6_500);
+  }, 12_000);
 
   it('a restarted server remembers who answered, the scores and an answer the teacher reopened', async () => {
     const store: Store = createMemoryStore();

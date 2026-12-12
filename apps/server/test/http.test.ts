@@ -575,4 +575,39 @@ describe('transport hardening', () => {
     expect(log.toLowerCase()).not.toContain('authorization');
     expect(log).not.toMatch(/scrypt\$/);
   });
+
+  it('logs a request as method, path, status and time, with no response headers', async () => {
+    const lines: string[] = [];
+    const logger = createLogger({
+      level: 'trace',
+      destination: { write: (line: string) => void lines.push(line) },
+    });
+    const base = await createTestContext({ clock: new TestClock() });
+    const app = createApp({
+      ...base,
+      logger,
+      config: { ...base.config, webOrigins: ['https://web.example'] },
+    });
+
+    // A browser's preflight is where the response carries `Access-Control-Allow-Headers: Authorization,...`.
+    await request(app)
+      .options('/api/auth/login')
+      .set('Origin', 'https://web.example')
+      .set('Access-Control-Request-Method', 'POST')
+      .set('Access-Control-Request-Headers', 'authorization,content-type');
+    await request(app).get('/api/nope');
+
+    const records = lines.map((line) => JSON.parse(line) as Record<string, unknown>);
+    const requests = records.filter((r) => r['msg'] === 'request completed');
+    expect(requests).toHaveLength(2);
+    for (const record of requests) {
+      expect(Object.keys(record['res'] as object)).toEqual(['statusCode']);
+      expect(Object.keys(record['req'] as object).sort()).toEqual(['id', 'method', 'url']);
+    }
+    const log = lines.join('');
+    expect(log.toLowerCase()).not.toContain('authorization');
+    expect(log).not.toContain('content-security-policy');
+    expect(log).not.toContain('ratelimit');
+    expect(Math.max(...lines.map((line) => line.length))).toBeLessThan(400);
+  });
 });

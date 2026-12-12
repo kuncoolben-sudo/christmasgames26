@@ -103,6 +103,8 @@ export interface OpenOptions {
   auth?: unknown;
   headers?: Record<string, string>;
   reconnection?: boolean;
+  /** Defaults to WebSocket only (fast and deterministic); the long-polling tests ask for `['polling']`. */
+  transports?: Array<'websocket' | 'polling'>;
 }
 
 const open: Probe[] = [];
@@ -117,7 +119,7 @@ export function openSocket(url: string, role: Role, options: OpenOptions = {}): 
         };
   const socket = io(`${url}${NAMESPACES[role]}`, {
     auth: auth as Record<string, unknown>,
-    transports: ['websocket'],
+    transports: options.transports ?? ['websocket'],
     forceNew: true,
     autoConnect: false,
     reconnection: options.reconnection ?? false,

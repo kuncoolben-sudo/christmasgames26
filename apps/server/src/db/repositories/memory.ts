@@ -1,17 +1,18 @@
 import { randomUUID } from 'node:crypto';
-import type {
-  AnswerRecord,
-  AnswerWrite,
-  AuditEventRecord,
-  NewTeacher,
-  PersistInput,
-  SessionRecord,
-  SessionRepository,
-  Store,
-  StoredAuditEvent,
-  StoredSession,
-  TeacherRecord,
-  TeacherRepository,
+import {
+  PersistRefused,
+  type AnswerRecord,
+  type AnswerWrite,
+  type AuditEventRecord,
+  type NewTeacher,
+  type PersistInput,
+  type SessionRecord,
+  type SessionRepository,
+  type Store,
+  type StoredAuditEvent,
+  type StoredSession,
+  type TeacherRecord,
+  type TeacherRepository,
 } from './types';
 import { systemClock, type Clock } from '../../util/clock';
 
@@ -188,10 +189,12 @@ function applyAnswerWrites(
       const a = write.answer;
       if (rows.some((row) => row.record.id === a.id)) continue;
       if (!session.teams.some((team) => team.id === a.teamId)) {
-        throw new Error(`answer ${a.id}: team ${a.teamId} is not in this session`);
+        throw new PersistRefused(`answer ${a.id}: team ${a.teamId} is not in this session`);
       }
       if (!session.questions.some((q) => q.activity === a.activity && q.position === a.position)) {
-        throw new Error(`answer ${a.id}: no question ${a.activity} #${a.position} in this session`);
+        throw new PersistRefused(
+          `answer ${a.id}: no question ${a.activity} #${a.position} in this session`,
+        );
       }
       const clash = rows.some(
         (row) =>
@@ -201,12 +204,12 @@ function applyAnswerWrites(
           row.record.position === a.position,
       );
       if (clash) {
-        throw new Error('answers_one_active_per_team_question violated');
+        throw new PersistRefused('answers_one_active_per_team_question violated');
       }
       rows.push({ record: structuredClone(a), voided: null });
     } else {
       const row = rows.find((candidate) => candidate.record.id === write.answerId);
-      if (!row) throw new Error(`cannot void unknown answer ${write.answerId}`);
+      if (!row) throw new PersistRefused(`cannot void unknown answer ${write.answerId}`);
       row.voided ??= { at: write.voidedAt, by: write.voidedBy, reason: write.reason };
     }
   }

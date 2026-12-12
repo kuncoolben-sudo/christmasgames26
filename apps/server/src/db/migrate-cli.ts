@@ -4,6 +4,8 @@ import { createSilentLogger } from '../logging/logger';
 import { createPgDb } from './pg-db';
 import { loadMigrationFiles, runMigrations } from './migrate';
 
+const MIGRATION_STATEMENT_TIMEOUT_MS = 5 * 60_000;
+
 /** npm run db:migrate -w @reindeer/server   (needs DATABASE_URL; see .env.example) */
 async function main(): Promise<void> {
   // Only the database settings matter here, so validate with development rules.
@@ -17,7 +19,12 @@ async function main(): Promise<void> {
     process.exit(1);
   }
   const files = await loadMigrationFiles(config.migrationsDir);
-  const db = createPgDb({ ...config.database, logger: createSilentLogger() });
+  // A migration may legitimately run longer than the 15 s a game query is allowed (an index on a big table).
+  const db = createPgDb({
+    ...config.database,
+    logger: createSilentLogger(),
+    statementTimeoutMs: MIGRATION_STATEMENT_TIMEOUT_MS,
+  });
   try {
     const report = await runMigrations(db, files, (m) => console.log(m));
     console.log(

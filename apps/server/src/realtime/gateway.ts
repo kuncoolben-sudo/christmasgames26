@@ -90,6 +90,8 @@ function payloadAndAck(first: unknown, second: unknown): { payload: unknown; ack
 
 export interface Realtime {
   io: Server<DefaultEventsMap, DefaultEventsMap, DefaultEventsMap, SocketData>;
+  /** How many devices (teacher, projector, phone) of a session are connected to this instance right now. */
+  devicesConnected(sessionId: string): number;
   /** Disconnects every client and closes the underlying HTTP server. */
   close(): Promise<void>;
 }
@@ -113,6 +115,7 @@ export function createRealtime(httpServer: HttpServer, ctx: ServerContext): Real
         logger.warn({ origin }, 'socket connection from a disallowed origin was refused');
         callback('Origin not allowed', false);
       },
+      transports: [...SOCKET_TUNING.transports],
       pingInterval: SOCKET_TUNING.pingIntervalMs,
       pingTimeout: SOCKET_TUNING.pingTimeoutMs,
       maxHttpBufferSize: SOCKET_TUNING.maxPayloadBytes,
@@ -417,6 +420,10 @@ export function createRealtime(httpServer: HttpServer, ctx: ServerContext): Real
 
   return {
     io,
+    devicesConnected: (sessionId) => {
+      const counts = presence.get(sessionId);
+      return counts.display + counts.scanner + counts.teacher;
+    },
     close: async () => {
       stopChanges();
       stopHealth();

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { AppError } from '../src/errors';
 import { createMemoryStore } from '../src/db/repositories/memory';
 import type { Store } from '../src/db/repositories/types';
@@ -274,7 +274,13 @@ describe('SessionManager', () => {
     await expect(second.manager.get(id)).rejects.toMatchObject({ code: 'INTERNAL' });
   });
 
-  it('evicts only closed, idle, fully-written sessions', async () => {
+  const nobodyConnected = (closedIdleMs = 60_000, activeIdleMs = 3_600_000) => ({
+    closedIdleMs,
+    activeIdleMs,
+    inUse: () => false,
+  });
+
+  it('evicts a closed session once it has been idle long enough and is fully written', async () => {
     const store = createMemoryStore();
     const teacher = await seedTeacher(store);
     const { manager, clock } = await managerOver(store);
@@ -287,11 +293,11 @@ describe('SessionManager', () => {
     );
     await manager.flush();
 
-    expect(manager.evictClosed(60_000)).toBe(0); // not idle long enough
+    expect(manager.evictIdle(nobodyConnected())).toBe(0); // not idle long enough
     clock.advance(61_000);
-    expect(manager.evictClosed(60_000)).toBe(1);
+    expect(manager.evictIdle(nobodyConnected())).toBe(1);
     expect(manager.peek(closed.id)).toBeNull();
-    expect(manager.peek(active.id)).not.toBeNull(); // active sessions are never evicted
+    expect(manager.peek(active.id)).not.toBeNull(); // an active session has a longer allowance
     // an evicted session loads again on demand
     const again = await manager.get(closed.id);
     expect(again?.state.status).toBe('aborted');
@@ -307,9 +313,111 @@ describe('SessionManager', () => {
       { role: 'teacher', id: teacher.id },
     );
     clock.advance(10 * 60_000);
-    expect(manager.evictClosed(60_000)).toBe(0); // queue has not flushed yet
+    expect(manager.evictIdle(nobodyConnected())).toBe(0); // queue has not flushed yet
     await manager.flush();
-    expect(manager.evictClosed(60_000)).toBe(1);
+    expect(manager.evictIdle(nobodyConnected())).toBe(1);
+  });
+
+  it('frees an ACTIVE session nobody is connected to, after its own, longer allowance — and brings it back unchanged', async () => {
+    const store = createMemoryStore();
+    const teacher = await seedTeacher(store);
+    const { manager, clock } = await managerOver(store);
+    const { id } = await manager.create(teacher.id, 'Left behind');
+    const engine = (await manager.get(id))!;
+    engine.dispatch({ type: 'advance', expectedVersion: 0 }, { role: 'teacher', id: teacher.id });
+    await manager.flush();
+    const before = engine.state;
+
+    clock.advance(30 * 60_000);
+    expect(manager.evictIdle(nobodyConnected(60_000, 3_600_000))).toBe(0); // half an hour: the lesson may resume
+    clock.advance(31 * 60_000);
+    expect(manager.evictIdle(nobodyConnected(60_000, 3_600_000))).toBe(1); // over an hour, nobody there
+    expect(manager.peek(id)).toBeNull();
+
+    const back = await manager.get(id);
+    expect(back?.state.version).toBe(before.version);
+    expect(back?.state.phase).toBe(before.phase);
+    expect(back?.state.status).toBe('active');
+    expect(back?.state.teams.map((t) => t.score)).toEqual(before.teams.map((t) => t.score));
+  });
+
+  it('keeps an active session while any device of it is connected, however quiet the class is', async () => {
+    const store = createMemoryStore();
+    const teacher = await seedTeacher(store);
+    const { manager, clock } = await managerOver(store);
+    const quiet = await manager.create(teacher.id, 'Quiet class');
+    const gone = await manager.create(teacher.id, 'Gone');
+    await manager.flush();
+    clock.advance(5 * 3_600_000);
+    const evicted = manager.evictIdle({
+      closedIdleMs: 60_000,
+      activeIdleMs: 3_600_000,
+      inUse: (sessionId) => sessionId === quiet.id,
+    });
+    expect(evicted).toBe(1);
+    expect(manager.peek(quiet.id)).not.toBeNull();
+    expect(manager.peek(gone.id)).toBeNull();
+  });
+
+  it('keeps a closed session while a projector still shows its podium', async () => {
+    const store = createMemoryStore();
+    const teacher = await seedTeacher(store);
+    const { manager, clock } = await managerOver(store);
+    const { id } = await manager.create(teacher.id, 'Podium');
+    (await manager.get(id))!.dispatch(
+      { type: 'end_session', expectedVersion: 0 },
+      { role: 'teacher', id: teacher.id },
+    );
+    await manager.flush();
+    clock.advance(3 * 3_600_000);
+    expect(
+      manager.evictIdle({ closedIdleMs: 60_000, activeIdleMs: 60_000, inUse: () => true }),
+    ).toBe(0);
+    expect(manager.evictIdle(nobodyConnected())).toBe(1);
+  });
+
+  it('frees nothing while the database is failing: an evicted lesson could not be loaded back', async () => {
+    const store = createMemoryStore();
+    const teacher = await seedTeacher(store);
+    let down = false;
+    const flaky: Store = {
+      ...store,
+      sessions: {
+        create: (stored) => store.sessions.create(stored),
+        load: (sessionId) =>
+          down
+            ? Promise.reject(new Error('Connection terminated unexpectedly'))
+            : store.sessions.load(sessionId),
+        listByTeacher: (teacherId) => store.sessions.listByTeacher(teacherId),
+        recentEvents: (sessionId, limit) => store.sessions.recentEvents(sessionId, limit),
+        persist: (input) =>
+          down
+            ? Promise.reject(new Error('Connection terminated unexpectedly'))
+            : store.sessions.persist(input),
+      },
+    };
+    const { manager, queue, clock } = await managerOver(flaky);
+    const idle = await manager.create(teacher.id, 'Written long ago');
+    const busy = await manager.create(teacher.id, 'Being played');
+    await manager.flush();
+
+    down = true;
+    (await manager.get(busy.id))!.dispatch(
+      { type: 'advance', expectedVersion: 0 },
+      { role: 'teacher', id: teacher.id },
+    );
+    await vi.waitFor(() => expect(queue.health()).toBe('degraded'));
+    clock.advance(10 * 3_600_000);
+
+    expect(manager.evictIdle(nobodyConnected())).toBe(0);
+    expect(manager.peek(idle.id)).not.toBeNull(); // nothing to write for it, but it could not be read back now
+    expect(manager.peek(busy.id)).not.toBeNull();
+
+    down = false;
+    await manager.flush();
+    expect(queue.health()).toBe('ok');
+    expect(manager.evictIdle(nobodyConnected())).toBe(2); // the database is back: now they may go
+    queue.close();
   });
 
   it('notifies change listeners and survives a throwing one', async () => {

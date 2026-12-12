@@ -68,13 +68,16 @@ export function createApp(ctx: ServerContext, options: AppOptions = {}): Express
     pinoHttp({
       logger,
       autoLogging: { ignore: (req) => req.url === '/api/health' },
-      // Never log authorization headers, bodies or query strings that may carry secrets.
+      // Never log authorization headers, bodies or query strings that may carry secrets. The response is cut down the
+      // same way: pino-http's default writes every response header (the CSP, the rate-limit partition key, any future
+      // Set-Cookie) into every line, about 1 KB each, which is noise at best and a leak waiting to happen at worst.
       serializers: {
         req: (req: { method?: string; url?: string; id?: unknown }) => ({
           id: req.id,
           method: req.method,
           url: req.url?.split('?')[0],
         }),
+        res: (res: { statusCode?: number }) => ({ statusCode: res.statusCode }),
       },
     }),
   );

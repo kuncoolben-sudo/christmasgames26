@@ -7,23 +7,24 @@ import type {
   SessionStatus,
 } from '@reindeer/shared';
 import type { Db, Queryable } from '../db';
-import type {
-  ActorRole,
-  AnswerRecord,
-  AnswerWrite,
-  AuditEventRecord,
-  EventData,
-  NewTeacher,
-  PersistInput,
-  QuestionRecord,
-  SessionRecord,
-  SessionRepository,
-  Store,
-  StoredAuditEvent,
-  StoredSession,
-  TeacherRecord,
-  TeacherRepository,
-  TeamRecord,
+import {
+  PersistRefused,
+  type ActorRole,
+  type AnswerRecord,
+  type AnswerWrite,
+  type AuditEventRecord,
+  type EventData,
+  type NewTeacher,
+  type PersistInput,
+  type QuestionRecord,
+  type SessionRecord,
+  type SessionRepository,
+  type Store,
+  type StoredAuditEvent,
+  type StoredSession,
+  type TeacherRecord,
+  type TeacherRepository,
+  type TeamRecord,
 } from './types';
 
 type Timestamp = Date | string;
@@ -239,7 +240,7 @@ async function applyAnswerWrites(
         // Either the answer is already stored (a retried batch — fine) or the question does not exist (a bug).
         const known = await tx.query('select 1 from answers where id = $1', [a.id]);
         if (known.rowCount === 0) {
-          throw new Error(
+          throw new PersistRefused(
             `answer ${a.id}: no question ${a.activity} #${a.position} in this session`,
           );
         }
@@ -255,7 +256,8 @@ async function applyAnswerWrites(
           write.answerId,
           sessionId,
         ]);
-        if (known.rowCount === 0) throw new Error(`cannot void unknown answer ${write.answerId}`);
+        if (known.rowCount === 0)
+          throw new PersistRefused(`cannot void unknown answer ${write.answerId}`);
       }
     }
   }
