@@ -15,9 +15,22 @@ services:
     buildCommand: npm ci --include=dev && npm run build -w @reindeer/server
     startCommand: node apps/server/dist/index.js
     healthCheckPath: /api/health
-    # Migrations are forward-only SQL applied by hand in Phase 1 (`npm run db:migrate`, see docs/DEPLOYMENT.md §3).
-    # Phase 6 automates them before each deploy; when it does, uncomment:
-    # preDeployCommand: node apps/server/dist/migrate.js
+    # Migrations are forward-only SQL (supabase/migrations). Render runs this after the build and BEFORE the new
+    # version takes over, on plans that allow it (Starter does). A migration that fails stops the deploy and the old
+    # version keeps serving. It runs while that old version is still live, so a migration must work with both versions
+    # (add first, remove in a later release): docs/DEPLOYMENT.md §3.
+    preDeployCommand: node apps/server/dist/migrate.js
+    # Redeploy only when something the server is made of changes — not for the web app, the docs or the tests.
+    # (Keep Auto-Deploy off in the dashboard anyway and deploy between lessons: docs/DEPLOYMENT.md §6.)
+    buildFilter:
+      paths:
+        - apps/server/**
+        - packages/shared/**
+        - content/**
+        - supabase/migrations/**
+        - package.json
+        - package-lock.json
+        - tsconfig.base.json
     envVars:
       - key: NODE_VERSION
         value: '22'

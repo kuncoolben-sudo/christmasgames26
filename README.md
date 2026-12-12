@@ -60,6 +60,20 @@ art; the sound was checked by measuring it, nobody has listened to it yet; the w
 own voice (no recordings were provided); and frame rate has only been measured with software rendering, not on a real
 classroom PC.**
 
+**Phase 6 (integration testing and cloud deployment) is built and tested — and nothing has been deployed yet.** The
+**built** server now runs the way Render runs it, against a real PostgreSQL, in an automated suite
+(`npm run smoke:prod`, part of CI): refusing unsafe settings, applying the migrations before it starts, playing a whole
+lesson and checking it against the database, surviving a deploy and a crash in the middle of a question, a database that
+refuses and then goes silent, two instances overlapping on one database, and networks that block WebSockets. That work found
+and fixed real defects (the long-polling fallback did not exist; a deploy could hand the devices an older lesson; one refused
+write could mark the whole database as unwritable; a lesson nobody used was never freed), all with regression tests. A load
+script plays up to 40 classes at once (`npm run load`); the web build now locks the page to its own game server (the CSP
+`connect-src`); `render.yaml` runs the migrations before each deploy; and `npm run smoke:remote` — also a manual GitHub
+workflow — tells you in a minute whether a real Vercel + Render + Supabase deployment is connected correctly. **No Supabase
+project, Render service or Vercel project exists yet, and the first real deploy, a real iPhone, the classroom projector and
+the school's Wi-Fi have not been tried.** Evidence, numbers and the owner's list: [`docs/PHASE6_REPORT.md`](docs/PHASE6_REPORT.md);
+how to deploy and verify: [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
+
 <p>
   <img src="docs/screenshots/05-display-lobby.png" alt="Main game screen in the lobby" width="49%">
   <img src="docs/screenshots/12-teacher-panel-answers-open.png" alt="Teacher control panel while answers are open" width="49%">
@@ -93,6 +107,9 @@ goes through the Scanner Lab on an https page — see [`docs/CARDS.md` §8](docs
 npm run check        # typecheck + lint + all tests (no browser) — run before every push
 npm run build        # server bundle + web build
 npm run e2e          # builds both apps and drives real Chromium contexts, camera included (needs Chromium)
+npm run smoke:prod   # the BUILT server in production mode against a real PostgreSQL (needs TEST_DATABASE_URL)
+npm run load         # whole classes at once, reconnect storm, memory (needs TEST_DATABASE_URL)
+npm run smoke:remote -- --api <server URL> --web <web URL>   # checks a DEPLOYED site (docs/DEPLOYMENT.md §9)
 npm run db:migrate   # apply supabase/migrations to DATABASE_URL
 npm run cards:build  # regenerate the print-ready cards in print/ from content/teams.json (needs Chromium)
 npm run cards:verify # read the real print PDFs back like a camera would (needs poppler-utils)
@@ -115,6 +132,7 @@ content/        sample teams and questions (data, never hard-coded in components
 scripts/        helper scripts (the sample-picture generator)
 supabase/       forward-only SQL migrations
 e2e/            Playwright end-to-end run
+ops/            production-mode integration tests, the deployed-site smoke test and the load test (@reindeer/ops)
 docs/           game design + technical documentation
 ```
 
@@ -126,7 +144,8 @@ Start with [`CLAUDE.md`](CLAUDE.md) (frozen decisions and working rules) and
 [State machine](docs/STATE_MACHINE.md) · [Security](docs/SECURITY.md) · [Deployment](docs/DEPLOYMENT.md) ·
 [Risks & testing](docs/RISKS_AND_TESTING.md) · [Design system](docs/DESIGN_SYSTEM.md) ·
 [Answer cards](docs/CARDS.md) · [Phase 1 report](docs/PHASE1_REPORT.md) · [Phase 2 report](docs/PHASE2_REPORT.md) ·
-[Phase 3 report](docs/PHASE3_REPORT.md) · [Phase 4 report](docs/PHASE4_REPORT.md)
+[Phase 3 report](docs/PHASE3_REPORT.md) · [Phase 4 report](docs/PHASE4_REPORT.md) ·
+[Phase 5 report](docs/PHASE5_REPORT.md) · [Phase 6 report](docs/PHASE6_REPORT.md)
 
 ## Content and licence notes
 

@@ -197,6 +197,14 @@ christmasgames26/
 └─ e2e/                          # run-e2e.mjs: builds, boots API + fault-injecting proxy + static web,
                                  #   drives real Chromium contexts (teacher, projector, phone, Scanner Lab); the phone's
                                  #   camera is a video of a printed card, the Lab's a still one (packages/vision/scripts/make-fake-camera.ts)
+│
+└─ ops/                          # Phase 6: `@reindeer/ops` — drives the BUILT server and the deployed sites; never shipped
+   ├─ src/smoke-prod.ts          #   `npm run smoke:prod`: scenarios (refusal · migrate · boot · tls · lesson · restart · db-outage ·
+   │                             #   overlap · transport · remote) against the built server and a real PostgreSQL
+   ├─ src/smoke-remote.ts        #   `npm run smoke:remote`: the same checks against the real Vercel + Render (also a manual workflow)
+   ├─ src/load.ts                #   `npm run load`: whole classes at once, a reconnect storm, memory rounds, reconciled with the database
+   └─ src/lib/                   #   classroom clients (REST + Socket.IO devices), process control, a PostgreSQL proxy (latency, silence,
+                                 #   a strict pooler), a stand-in for Vercel that reads vercel.json, the remote checks and their tests
 ```
 
 ### Where each required module lives
@@ -335,6 +343,9 @@ tile. The first answer counts — the tile then reads *Answered*, whatever the c
 
 ### 5.3 Reconnection
 
+Every device starts on **long-polling and upgrades to WebSocket** when the network allows it
+(`SOCKET_TUNING.transports` in `@reindeer/shared`, used by the web client and the server alike), so a network that refuses or
+silently drops the upgrade costs latency, not the game ([REALTIME_PROTOCOL §6](REALTIME_PROTOCOL.md)).
 Every (re)connect is followed by a full `state:sync` snapshot. Snapshots are small (10 teams + flow state), so the
 protocol is *snapshot-per-change* rather than patch-based; there is nothing to replay and no way to drift.
 Details in [REALTIME_PROTOCOL §6](REALTIME_PROTOCOL.md).
@@ -383,6 +394,9 @@ npm run build               # server (esbuild) → web (vite)
 npm run db:migrate          # apply supabase/migrations to DATABASE_URL
 npm run e2e                 # builds both apps, boots them and drives 3 real Chromium contexts
 npm run audit:prod          # npm audit for production dependencies (high and above)
+npm run smoke:prod          # Phase 6: the BUILT server in production mode + a real PostgreSQL (TEST_DATABASE_URL); ≈ 1.5 min
+npm run smoke:remote -- --api <url> --web <url>   # Phase 6: checks a DEPLOYED site (SMOKE_TEACHER_USERNAME/_PASSWORD, or --no-login)
+npm run load -- --classes 20      # Phase 6: whole classes at once, reconnect storm, memory (needs TEST_DATABASE_URL)
 npm run cards:build         # regenerate print/cards (PDF) and print/previews from content/teams.json (needs Chromium)
 npm run cards:verify        # read the real PDFs back like a camera would (needs poppler-utils)
 npm run build:lab -w @reindeer/web   # the stand-alone Scanner Lab → apps/web/dist-lab/ (lab.html)
@@ -396,6 +410,19 @@ drops its own throw-away database) to run the same suites on native PostgreSQL a
 deliberately **not** part of `check`; see [Risks & testing](RISKS_AND_TESTING.md#5-test-data-and-tooling-notes).
 
 ## 9. Known limitations (documented on purpose)
+
+* **Phase 6 — nothing has been deployed.** There is no Supabase project, Render service or Vercel project; every deployment
+  behaviour was proved on this repository's CI and on one machine with the same artefacts (the built server, a PostgreSQL 16, a
+  stand-in host that reads `vercel.json`). What that leaves untested is listed in [Deployment §9.3](DEPLOYMENT.md), the
+  first of which is **the real pooler, the real hosts and the real iPhone**.
+* **Phase 6 — one instance, and no lease between instances.** An instance that loaded a lesson while another was still
+  running holds a copy that goes stale when the other exits. A deploy is safe (the old instance writes the final state before
+  it disconnects anyone, and a refused write is dropped, not retried for ever); a *second server kept alive on purpose* on the
+  same database is not, which is why [Deployment §6.1](DEPLOYMENT.md) makes it a rule (no deploy during a lesson, no other
+  server on the production `DATABASE_URL`).
+* **Phase 6 — the load figures are one machine's** (4 CPUs shared by the server, the database and the load generator; no
+  network). They say the server's own work for a class is small; they do not say what a school's Wi-Fi, Render's *Starter*
+  instance or Supabase's pooler will do ([Deployment §6.4](DEPLOYMENT.md)).
 
 * **3D (Phases 4 and 5): everything is procedural stand-in art.** The reindeer, Santa, the Grinch (four moods), the sleigh,
   the sack, the village, the heart, the fireworks, the arena, the Grinch's lair, the podium, the Christmas tree, the

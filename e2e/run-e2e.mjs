@@ -8,7 +8,8 @@
  *      really exercised.
  *   2. Starts the server (in-memory store, development teacher account), a tiny static file server with the
  *      single-page-app fallback for the web build, and a TCP proxy in front of the API that can sever the
- *      connections of one device on demand (a real network outage, not a mocked one).
+ *      connections of one device on demand (a real network outage, not a mocked one) and can answer every WebSocket
+ *      upgrade with 403 like a school proxy that filters them (the devices must then play on long-polling).
  *   3. Drives three devices like a classroom would: the teacher's laptop, the projector and the teacher's phone. The
  *      projector has a browser of its own — its 3D scene is drawn in software here, and a classroom projector is another
  *      computer, so it must not share a graphics process with the phone — while the laptop and the phone share one.
@@ -25,7 +26,10 @@
  *      performance budget (triangles and draw calls, read from the scene's own probe), and that what the scene says —
  *      the plates, the medals, the captions, the Grinch's strength, the podium and its awards — is exactly what the
  *      server computed from the answers.
- *   6. Checks every step against what a person sees (text, roles, `data-*` hooks), takes screenshots, and fails on
+ *   6. Checks the page's own lock-down: the build writes a policy tag that names the game server, and under the
+ *      production headers the browser blocks a request (or a WebSocket) to any other site while the game server's
+ *      own requests go through (apps/web/build/deployment.ts, docs/SECURITY.md).
+ *   7. Checks every step against what a person sees (text, roles, `data-*` hooks), takes screenshots, and fails on
  *      any unexpected console error or uncaught exception.
  *
  * What it cannot show: that a particular real phone's lens and sensor read the printed card. That is tried by hand
@@ -292,6 +296,9 @@ function startStaticServer(root, port) {
 function startCuttableProxy({ listenPort, targetPort }) {
   const open = new Set();
   const blocked = new Set();
+  /** WebSocket upgrade requests seen per device tag; a refused one is what a filtering school proxy answers. */
+  const upgrades = new Map();
+  let refuseUpgrades = false;
   const server = net.createServer((client) => {
     client.once('data', (firstChunk) => {
       const head = firstChunk.toString('latin1', 0, Math.min(firstChunk.length, 4096));
@@ -299,6 +306,16 @@ function startCuttableProxy({ listenPort, targetPort }) {
       if (blocked.has(tag)) {
         client.destroy();
         return;
+      }
+      if (/\r\nupgrade:\s*websocket/i.test(head)) {
+        const counts = upgrades.get(tag) ?? { refused: 0, passed: 0 };
+        upgrades.set(tag, counts);
+        if (refuseUpgrades) {
+          counts.refused += 1;
+          client.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
+          return;
+        }
+        counts.passed += 1;
       }
       const upstream = net.connect(targetPort, '127.0.0.1');
       const entry = { tag, client, upstream };
@@ -331,6 +348,13 @@ function startCuttableProxy({ listenPort, targetPort }) {
         },
         restore(tag) {
           blocked.delete(tag);
+        },
+        /** From now on every WebSocket upgrade is answered 403 (everything else, long-polling included, passes). */
+        refuseWebSockets(on) {
+          refuseUpgrades = on;
+        },
+        upgrades(tag) {
+          return { ...(upgrades.get(tag) ?? { refused: 0, passed: 0 }) };
         },
         close() {
           for (const entry of open) {
@@ -702,6 +726,68 @@ async function main() {
       }
       await shot(teacher, '01-landing');
     });
+
+    await step(
+      'the page is locked to this game server: its policy tag names it, and the browser blocks a request anywhere else',
+      async () => {
+        // What the build wrote (apps/web/build/deployment.ts): a second policy, first in <head>, that allows exactly
+        // this game server. Vite writes the quotes as character references; the browser reads them as quotes.
+        const html = readFileSync(path.join(WEB_DIST, 'index.html'), 'utf8');
+        const tag = /<meta http-equiv="Content-Security-Policy" content="([^"]*)">/.exec(html);
+        assert(tag, 'the built page has no policy tag: was it built without VITE_API_URL?');
+        const websocketOrigin = API_FOR_BROWSERS.replace('http:', 'ws:');
+        assert(
+          tag[1].replaceAll('&#39;', "'") ===
+            `connect-src 'self' ${API_FOR_BROWSERS} ${websocketOrigin}`,
+          `the policy tag reads "${tag[1]}"`,
+        );
+        assert(
+          html.indexOf(tag[0]) < html.indexOf('<script'),
+          'the policy tag comes after a script',
+        );
+
+        // The header Vercel sends allows any https/wss host (it cannot know the game server's address); the tag narrows
+        // it, and a browser enforces both. So a request to the game server goes through and one anywhere else does not.
+        // Chromium reports a blocked fetch twice ("Refused to connect…" and "Fetch API cannot load…") and a blocked
+        // WebSocket once. Only messages that name the probe's address are expected; any other violation still fails the run.
+        expectConsoleError(/elsewhere\.example\.test/, 5);
+        const outcome = await teacher.evaluate(async (api) => {
+          const violations = [];
+          document.addEventListener('securitypolicyviolation', (event) => {
+            violations.push({ directive: event.violatedDirective, blocked: event.blockedURI });
+          });
+          const elsewhere = await fetch('https://elsewhere.example.test/probe', {
+            mode: 'no-cors',
+          }).then(
+            () => 'sent',
+            () => 'refused',
+          );
+          await new Promise((resolve) => {
+            const socket = new WebSocket('wss://elsewhere.example.test/socket.io/');
+            socket.onerror = () => resolve(undefined);
+            socket.onclose = () => resolve(undefined);
+            setTimeout(resolve, 3_000);
+          });
+          const own = await fetch(`${api}/api/health`).then(
+            (response) => response.status,
+            () => 0,
+          );
+          return { elsewhere, own, violations };
+        }, API_FOR_BROWSERS);
+        assert(outcome.own === 200, `the page could not reach its own game server: ${outcome.own}`);
+        assert(outcome.elsewhere === 'refused', 'a request to another site was sent');
+        const blocked = outcome.violations.filter(
+          (violation) =>
+            violation.directive.startsWith('connect-src') &&
+            violation.blocked.includes('elsewhere.example.test'),
+        );
+        assert(
+          blocked.some((violation) => violation.blocked.startsWith('https://')) &&
+            blocked.some((violation) => violation.blocked.startsWith('wss://')),
+          `the policy did not block both the request and the WebSocket: ${JSON.stringify(outcome.violations)}`,
+        );
+      },
+    );
 
     await step('teacher: a wrong password is refused, the right one signs in', async () => {
       await teacher.goto(`${WEB_ORIGIN}/teacher`);
@@ -1435,6 +1521,61 @@ async function main() {
               async () => (await phoneState()) !== 'paused',
             ),
         });
+      },
+    );
+
+    await step(
+      'a network that blocks WebSockets: the projector and the phone reconnect over long-polling and still follow the game',
+      async () => {
+        outageNoiseUntil = Date.now() + 120_000; // the browser logs every refused upgrade as a console error
+        const before = { display: proxy.upgrades('display'), scanner: proxy.upgrades('scanner') };
+        proxy.refuseWebSockets(true);
+        for (const device of ['display', 'scanner']) proxy.cut(device); // drops the WebSockets they hold
+        await display.getByText(LOST_NOTICE).first().waitFor({ timeout: WAIT_MS });
+        await phone.getByText(LOST_NOTICE).first().waitFor({ timeout: WAIT_MS });
+        for (const device of ['display', 'scanner']) proxy.restore(device);
+        await display.getByText(LOST_NOTICE).first().waitFor({ state: 'hidden', timeout: 40_000 });
+        await phone.getByText(LOST_NOTICE).first().waitFor({ state: 'hidden', timeout: 40_000 });
+        await teacher.getByText('Main screen: Connected').waitFor({ timeout: WAIT_MS });
+        await teacher.getByText('Scanner phone: Connected').waitFor({ timeout: WAIT_MS });
+
+        // the proof that this really is the long-polling path: the browsers asked for WebSockets and were refused
+        for (const device of ['display', 'scanner']) {
+          const now = proxy.upgrades(device);
+          assert(
+            now.refused > before[device].refused,
+            `the ${device} never tried a WebSocket: ${JSON.stringify(now)}`,
+          );
+          assert(now.passed === before[device].passed, `a WebSocket got through to the ${device}`);
+        }
+
+        // and the class carries on: a pause reaches both devices, a resume releases them
+        await teacher.getByRole('button', { name: 'Pause game' }).click();
+        await display.getByTestId('pause-overlay').waitFor({ timeout: WAIT_MS });
+        await eventually(
+          'the phone to report "paused"',
+          async () => (await phoneState()) === 'paused',
+        );
+        await teacher.getByRole('button', { name: 'Resume game' }).click();
+        await display.getByTestId('pause-overlay').waitFor({ state: 'hidden', timeout: WAIT_MS });
+        await eventually(
+          'the phone to leave "paused"',
+          async () => (await phoneState()) !== 'paused',
+        );
+
+        // the network is fixed: the next reconnect upgrades to a WebSocket again, with nobody doing anything
+        proxy.refuseWebSockets(false);
+        const refusedBefore = proxy.upgrades('display').refused;
+        for (const device of ['display', 'scanner']) proxy.cut(device);
+        await display.getByText(LOST_NOTICE).first().waitFor({ timeout: WAIT_MS });
+        for (const device of ['display', 'scanner']) proxy.restore(device);
+        await display.getByText(LOST_NOTICE).first().waitFor({ state: 'hidden', timeout: 40_000 });
+        await phone.getByText(LOST_NOTICE).first().waitFor({ state: 'hidden', timeout: 40_000 });
+        await eventually(
+          'the projector to use a WebSocket again',
+          async () => proxy.upgrades('display').passed > before.display.passed,
+        );
+        assert(proxy.upgrades('display').refused === refusedBefore, 'nothing is refused any more');
       },
     );
 

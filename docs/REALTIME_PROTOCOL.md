@@ -234,7 +234,7 @@ event; a `cinematic:finished` event so that the dashboard can show "film done" w
 
 | Concern | Behaviour |
 | --- | --- |
-| Transport | WebSocket first, long-polling fallback (school firewalls); single server instance so no sticky sessions needed |
+| Transport | **Long-polling first, then an upgrade to WebSocket** where the network allows it (`SOCKET_TUNING.transports = ['polling', 'websocket']`, one constant for the web client and the server); single server instance so no sticky sessions needed. *Not* `['websocket', 'polling']`: Socket.IO does not move on to the second transport when the first one fails to open, so a network that refuses or silently drops WebSocket connections would keep a device from ever connecting — the "fallback" this table used to promise did not exist until Phase 6 put a filtering proxy in front of the server and watched the projector never connect. Cost: the first connection takes a couple of plain HTTP requests before it upgrades (a few tens of milliseconds on a good network). Tested: `npm run e2e` (a proxy answers every upgrade with 403), `smoke:prod` *transport*, `smoke:remote` (a projector allowed long-polling only), `client.test.ts` |
 | Heartbeat | `pingInterval 10 s`, `pingTimeout 8 s` — a dead phone socket is noticed within ~18 s |
 | Client back-off | Socket.IO's own reconnection for transport failures: `reconnectionDelay 500 ms → 5 s`, ±50 % jitter, unlimited attempts. When Socket.IO will *not* retry (the server closed the socket, or a non-fatal handshake error such as `RATE_LIMITED`/`INTERNAL`) the client schedules `connect()` itself on the same curve: 500, 1000, 2000, 4000, then 5000 ms (±50 %). Connection attempts time out after 10 s. |
 | After connect | server immediately emits `state:sync`; the client replaces its state with it |
@@ -242,7 +242,8 @@ event; a `cinematic:finished` event so that the dashboard can show "film done" w
 | Mobile suspend / network change | the web client force-reconnects on `visibilitychange` (tab visible again) and on the browser `online` event; `offline` flips the badge to "No internet" immediately |
 | Fatal errors | `UNAUTHENTICATED`, `TOKEN_EXPIRED`, `FORBIDDEN`, `NOT_FOUND`, `SESSION_CLOSED`, `DEVICE_REVOKED` (`FATAL_CONNECT_ERRORS` in `@reindeer/shared`) stop reconnection; the UI asks the user to log in / re-pair. `session:revoked` has the same effect for a device that is already connected. |
 | Lost ack | commands carry `expectedVersion`, so retrying after a lost ack is safe |
-| Server restart | session is rehydrated lazily from PostgreSQL on first connection; clients resync automatically |
+| Server restart | session is rehydrated lazily from PostgreSQL on first connection; clients resync automatically. On SIGTERM (a deploy) the server **first writes everything the database has not seen (≤ 3 s), then disconnects the sockets**, so a device that reconnects to the next instance reads the final state, not one a few versions behind (found in Phase 6; `realtime.test.ts` fails if the order is reversed). Measured with two real processes on one database and a slow link: old instance gone 1.7 s after SIGTERM, all three devices back at the final version 0.3 s later |
+| Idle lessons | a lesson that no device is connected to is freed from the server's memory after 2 h without a change (a finished or aborted one after 30 min) and loaded again, unchanged, when a device next connects; never while the database lacks anything of it |
 
 ## 7. Abuse protection
 
