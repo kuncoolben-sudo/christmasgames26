@@ -1,14 +1,11 @@
 import { INTRO_SCRIPT } from '../../cinematics/scripts/intro';
+import { INTRO_VIDEO_SHOT_STARTS, INTRO_VIDEO_SRC } from '../../cinematics/scripts/intro-video';
 
-/** The test video, in `apps/web/public/story/`. */
-export const TEST_VIDEO_SRC = '/story/intro-test.mp4';
+/** The video, as the opening the game tells (`cinematics/scripts/intro-video.ts` has its timing). */
+export const TEST_VIDEO_SRC = INTRO_VIDEO_SRC;
 
-/**
- * Where the seven shots of INTRO_SCRIPT begin in the test video, in seconds. The video was made by an AI video model, so its
- * cuts do not fall where the 3D film's do; these were measured on the file (scene detection, then looked at). A new video
- * needs new numbers.
- */
-export const TEST_SHOT_STARTS: readonly number[] = [0, 7.7, 16.2, 21.2, 30, 37.4, 43.4];
+/** Where the seven shots begin in the video, in seconds. */
+export const TEST_SHOT_STARTS: readonly number[] = INTRO_VIDEO_SHOT_STARTS;
 
 export interface VideoCue {
   /** Seconds into the video at which the line appears. */

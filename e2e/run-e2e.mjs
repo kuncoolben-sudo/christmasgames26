@@ -925,10 +925,11 @@ async function main() {
     const hearsMusic = (music) =>
       eventually(`the music "${music}"`, async () => (await soundState('music')) === music);
     /** A film has the whole stage: no strip of ten teams under it, unless the 3D could not be drawn and the strip stays. */
-    const checkFilmStage = async (what) => {
+    const checkFilmStage = async (what, { video = false } = {}) => {
       const chips = await display.getByTestId('team-chip').count();
       const plates = await display.getByTestId('race-plate').count();
-      if (sceneMode === 'webgl') {
+      // The opening is a video: it has the whole stage whether or not the 3D can be drawn.
+      if (sceneMode === 'webgl' || video) {
         assert(
           chips === 0 && plates === 0,
           `${what}: the film has the whole stage (${chips} team chips, ${plates} plates)`,
@@ -1118,7 +1119,7 @@ async function main() {
     });
 
     await step(
-      'projector: the opening film — its 3D picture, its words in two languages, its music',
+      'projector: the opening film — its video, its words in two languages, its own sound',
       async () => {
         trace.push(await where());
         assert((await nextLabel()).includes('Start the game'), 'the lobby leads into the story');
@@ -1127,7 +1128,7 @@ async function main() {
           .getByTestId('phase-headline')
           .filter({ hasText: 'The Grinch stole Christmas!' })
           .waitFor({ timeout: WAIT_MS });
-        // The film begins once its 3D picture is up (a slow runner needs a while to draw the first frame).
+        // The film begins once its video can play (a slow runner needs a while to load it).
         const first = await eventually(
           'the opening film to begin',
           async () => filmShot() || null,
@@ -1142,9 +1143,35 @@ async function main() {
           return english.length > 3 && /[\u0E00-\u0E7F]/.test(thai) ? { english, thai } : null;
         });
         log(`      first caption: ${words.english} / ${words.thai}`);
-        await checkFilmStage('the opening');
-        await checkScene('intro', 'the opening film');
-        await hearsMusic('music-lobby');
+        await checkFilmStage('the opening', { video: true });
+        // The picture is the video file itself, playing: its size is the file's, and its clock moves with the film's.
+        const film = display.getByTestId('intro-video').locator('video');
+        const reading = () =>
+          film.evaluate((element) => ({
+            ready: element.readyState,
+            paused: element.paused,
+            time: element.currentTime,
+            width: element.videoWidth,
+            height: element.videoHeight,
+            source: element.currentSrc,
+          }));
+        const before = await eventually('the video to play', async () => {
+          const now = await reading();
+          return now.ready >= 3 && !now.paused && now.time > 0.2 ? now : null;
+        });
+        assert(
+          before.width === 1280 && before.height >= 720,
+          `the video is the 720p file (${before.width} x ${before.height})`,
+        );
+        assert(before.source.endsWith('/story/intro.mp4'), `it is the opening (${before.source})`);
+        await display.waitForTimeout(1500);
+        const after = await reading();
+        assert(
+          after.time > before.time + 0.8,
+          `the video keeps playing (${before.time.toFixed(2)} s, then ${after.time.toFixed(2)} s)`,
+        );
+        // The video has its own music and noises; the game adds none over it.
+        await hearsMusic('none');
         await shot(display, '22-display-opening-film');
       },
     );

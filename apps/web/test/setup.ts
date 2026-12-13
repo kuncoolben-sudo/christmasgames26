@@ -43,8 +43,22 @@ function installDialog(): void {
   }
 }
 
+// `<video>` / `<audio>` playback: jsdom plays nothing and its `play()` returns no promise. A stand-in that says it played, so a
+// component that starts a video can be rendered; a test that cares what the video did replaces these on its element.
+function installMediaPlayback(): void {
+  if (typeof HTMLMediaElement === 'undefined') return;
+  const proto = HTMLMediaElement.prototype;
+  proto.play = function play(): Promise<void> {
+    return Promise.resolve();
+  };
+  proto.pause = function pause(): void {
+    return undefined;
+  };
+}
+
 installMatchMedia();
 installDialog();
+installMediaPlayback();
 
 afterEach(() => {
   cleanup();

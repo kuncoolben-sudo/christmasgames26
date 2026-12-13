@@ -6,6 +6,9 @@ import {
   endingScript,
   INTRO_SCRIPT,
   INTRO_SHOT_IDS,
+  INTRO_VIDEO_SCRIPT,
+  INTRO_VIDEO_SECONDS,
+  INTRO_VIDEO_SHOT_STARTS,
   scriptForView,
 } from './index';
 
@@ -68,6 +71,36 @@ describe('the opening', () => {
   });
 });
 
+describe('the opening as a video', () => {
+  it('passes every rule of a watchable film (every caption has time to be read)', () => {
+    expect(scriptProblems(INTRO_VIDEO_SCRIPT)).toEqual([]);
+  });
+
+  it('tells the same story as the 3D opening: the same shots and the same captions, in both languages', () => {
+    expect(INTRO_VIDEO_SCRIPT.shots.map((s) => s.id)).toEqual(INTRO_SCRIPT.shots.map((s) => s.id));
+    expect(INTRO_VIDEO_SCRIPT.shots.map((s) => s.captions)).toEqual(
+      INTRO_SCRIPT.shots.map((s) => s.captions),
+    );
+  });
+
+  it('puts each shot where the video cuts, and ends where the video ends', () => {
+    const starts: number[] = [];
+    let at = 0;
+    for (const shot of INTRO_VIDEO_SCRIPT.shots) {
+      starts.push(Math.round(at * 1000) / 1000);
+      at += shot.seconds;
+    }
+    expect(starts).toEqual([...INTRO_VIDEO_SHOT_STARTS]);
+    expect(scriptSeconds(INTRO_VIDEO_SCRIPT)).toBeCloseTo(INTRO_VIDEO_SECONDS, 2);
+  });
+
+  it('adds no music or noises of its own: only the lobby music is switched off as the video begins', () => {
+    expect(filmSounds(INTRO_VIDEO_SCRIPT)).toEqual([
+      { at: 0, action: { kind: 'music', id: null, fadeMs: 600 } },
+    ]);
+  });
+});
+
 describe('the ending', () => {
   it('has the shots the stage draws, in story order', () => {
     expect(endingScript('beaten').shots.map((s) => s.id)).toEqual([...ENDING_SHOT_IDS]);
@@ -100,6 +133,15 @@ describe('scriptForView', () => {
     );
     expect(scriptForView({ flow: flow('lobby'), boss: { hp: 100, maxHp: 100 } })).toBeNull();
     expect(scriptForView({ flow: flow('podium'), boss: { hp: 0, maxHp: 100 } })).toBeNull();
+  });
+
+  it('tells the opening with the video when asked to, and with the 3D film otherwise', () => {
+    const view = { flow: flow('intro'), boss: { hp: 100, maxHp: 100 } };
+    expect(scriptForView(view, { introVideo: true })).toBe(INTRO_VIDEO_SCRIPT);
+    expect(scriptForView(view, { introVideo: false })).toBe(INTRO_SCRIPT);
+    // The ending is the 3D film either way.
+    const ending = { flow: flow('ending'), boss: { hp: 0, maxHp: 100 } };
+    expect(scriptForView(ending, { introVideo: true })?.shots[0]?.id).toBe('beaten');
   });
 
   it('tells the beaten ending when the Grinch has no strength left, the worn-out one otherwise', () => {
