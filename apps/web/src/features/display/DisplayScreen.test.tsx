@@ -169,11 +169,11 @@ describe('DisplayScreen', () => {
         onUnpair={vi.fn()}
       />,
     );
-    expect(screen.getByTestId('phase-headline')).toHaveClass('text-hud-lg');
+    expect(screen.getByTestId('phase-headline')).toHaveClass('text-hud-md');
     unmount();
 
     renderScreen();
-    expect(screen.getByTestId('phase-headline')).toHaveClass('text-hud-xl');
+    expect(screen.getByTestId('phase-headline')).toHaveClass('text-hud-lg');
   });
 
   it('hides the Grinch meter outside the boss battle', () => {

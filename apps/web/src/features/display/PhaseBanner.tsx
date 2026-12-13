@@ -6,7 +6,7 @@ import type { Banner } from './banner';
 
 export interface PhaseBannerProps {
   banner: Banner;
-  /** A smaller headline, so the question on the screen gets the room. */
+  /** A smaller headline, so the question on the screen gets the room. Headline and detail are meant to fit one line each. */
   compact?: boolean;
 }
 
@@ -38,12 +38,12 @@ export function PhaseBanner({ banner, compact = false }: PhaseBannerProps) {
         data-testid="phase-headline"
         className={cx(
           'font-display font-bold text-balance text-white',
-          compact ? 'text-hud-lg' : 'text-hud-xl',
+          compact ? 'text-hud-md' : 'text-hud-lg',
         )}
       >
         {banner.headline}
       </h1>
-      <p data-banner-part data-testid="phase-detail" className="text-hud-md text-gold-400">
+      <p data-banner-part data-testid="phase-detail" className="text-hud-sm text-gold-400">
         {banner.detail}
       </p>
     </div>
