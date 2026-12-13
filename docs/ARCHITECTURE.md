@@ -411,6 +411,8 @@ deliberately **not** part of `check`; see [Risks & testing](RISKS_AND_TESTING.md
 
 ## 9. Known limitations (documented on purpose)
 
+* **A test page for an AI-made opening video (`/story-test`).** It plays `apps/web/public/story/intro-test.mp4` (720p, ≈ 8 MB) with the opening film's captions placed at the shot starts measured on that file (`features/story/video-test/cues.ts`). It is **not** wired into the game: the projector still plays the 3D opening. The video's villain is an original troll, while the captions and the game still call him the Grinch. The original 1080p file (≈ 80 MB) was committed once and stays in the git history.
+
 * **Phase 6 — nothing has been deployed.** There is no Supabase project, Render service or Vercel project; every deployment
   behaviour was proved on this repository's CI and on one machine with the same artefacts (the built server, a PostgreSQL 16, a
   stand-in host that reads `vercel.json`). What that leaves untested is listed in [Deployment §9.3](DEPLOYMENT.md), the

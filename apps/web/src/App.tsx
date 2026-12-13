@@ -12,6 +12,7 @@ const ScannerPage = lazy(() => import('./features/scanner/ScannerPage'));
 const LabPage = lazy(() => import('./features/lab/LabPage'));
 const SoundCheckPage = lazy(() => import('./features/sounds/SoundCheckPage'));
 const StoryPreviewPage = lazy(() => import('./features/story/StoryPreviewPage'));
+const VideoTestPage = lazy(() => import('./features/story/video-test/VideoTestPage'));
 
 export function App() {
   return (
@@ -26,6 +27,7 @@ export function App() {
             <Route path="/lab" element={<LabPage homeHref="/" />} />
             <Route path="/sounds" element={<SoundCheckPage />} />
             <Route path="/story" element={<StoryPreviewPage />} />
+            <Route path="/story-test" element={<VideoTestPage />} />
             <Route path="*" element={<NotFoundPage />} />
           </Routes>
         </Suspense>
