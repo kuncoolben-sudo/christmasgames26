@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import type { DisplayView, Phase } from '@reindeer/shared';
 import { BrandMark } from '../../components/BrandMark';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
@@ -7,6 +7,7 @@ import { Icon } from '../../components/Icon';
 import { Notice } from '../../components/Notice';
 import { cx } from '../../lib/cx';
 import type { RealtimeSnapshot } from '../../lib/realtime';
+import { IntroVideoFilm, type IntroVideoStatus } from '../cinematics/IntroVideoFilm';
 import { StoryCaptions } from '../cinematics/StoryCaptions';
 import { useStory } from '../cinematics/use-story';
 import { useBattle } from '../scene3d/boss/use-battle';
@@ -47,8 +48,19 @@ export function DisplayScreen({ state, onUnpair }: DisplayScreenProps) {
   // The opening and the ending are films: they begin once the picture is up (or the static one has taken its place), and
   // their sounds and words go on whatever happens to the 3D.
   const [sceneStatus, setSceneStatus] = useState<SceneStatus>('loading');
-  const story = useStory(view, { ready: sceneStatus !== 'loading' });
   const sceneId = view ? sceneForPhase(view.flow.phase) : null;
+  // The opening is the video, unless it cannot be loaded (then the 3D film tells it, as before).
+  const [videoStatus, setVideoStatus] = useState<IntroVideoStatus>('loading');
+  const [videoFailed, setVideoFailed] = useState(false);
+  const introVideo = sceneId === 'intro' && !videoFailed;
+  const handleVideoStatus = useCallback((status: IntroVideoStatus) => {
+    setVideoStatus(status);
+    if (status === 'failed') setVideoFailed(true);
+  }, []);
+  const story = useStory(view, {
+    ready: (introVideo ? videoStatus : sceneStatus) !== 'loading',
+    introVideo,
+  });
   const filmPlaying = story !== null && (sceneId === 'intro' || sceneId === 'ending');
   const question = view?.activeQuestion ?? null;
   // A boss question is shown beside the arena; any other question takes the place of the 3D scene.
@@ -99,7 +111,10 @@ export function DisplayScreen({ state, onUnpair }: DisplayScreenProps) {
       >
         {/* The scene keeps its place in this list, so the arena is not rebuilt when the question appears beside it. */}
         {question ? <QuestionStage question={question} /> : null}
-        {view && !questionOnly ? (
+        {view && !questionOnly && introVideo ? (
+          <IntroVideoFilm director={story} onStatusChange={handleVideoStatus} />
+        ) : null}
+        {view && !questionOnly && !introVideo ? (
           <SceneHost
             view={view}
             battle={director}

@@ -9,6 +9,8 @@ export interface UseStoryOptions {
   /** The picture is up (or it failed and the static one is shown): the film may begin. */
   ready: boolean;
   audio?: StoryAudio;
+  /** Tell the opening with the video (its timing, no sounds of its own) instead of the 3D film. */
+  introVideo?: boolean;
   /** The clock's source, in milliseconds (a test supplies its own). */
   now?: () => number;
   /** How often the sounds and the captions are brought up to date. */
@@ -41,6 +43,7 @@ export function useStory(view: DisplayView | null, options: UseStoryOptions): St
   const {
     ready,
     audio = audioManager,
+    introVideo = false,
     now,
     intervalMs = STORY_TICK_MS,
     maxWaitMs = STORY_MAX_WAIT_MS,
@@ -60,15 +63,16 @@ export function useStory(view: DisplayView | null, options: UseStoryOptions): St
     latest.current = { view, audio, now };
   });
 
-  // One film per visit to the opening or the ending, and a new one each time the teacher replays it.
+  // One film per visit to the opening or the ending, and a new one each time the teacher replays it (or the opening has to
+  // fall back from the video to the 3D film).
   useEffect(() => {
     if (!filmPhase) return;
     const { view: startView, audio: startAudio, now: startNow } = latest.current;
-    const script = scriptForView(startView);
+    const script = scriptForView(startView, { introVideo });
     if (!script) return;
     runner.enter(script, startAudio, startNow);
     return () => runner.leave();
-  }, [runner, filmPhase, replays]);
+  }, [runner, filmPhase, replays, introVideo]);
 
   useEffect(() => {
     director?.setPaused(paused);

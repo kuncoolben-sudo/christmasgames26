@@ -1,5 +1,5 @@
 import type { DisplayView } from '@reindeer/shared';
-import { act, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -13,7 +13,7 @@ import {
   snapshot,
 } from '../../../test/fixtures';
 import type { RealtimeSnapshot } from '../../lib/realtime';
-import { endingScript, INTRO_SCRIPT } from '../cinematics/scripts';
+import { endingScript, INTRO_SCRIPT, INTRO_VIDEO_SCRIPT } from '../cinematics/scripts';
 import { DisplayScreen } from './DisplayScreen';
 
 // The real scene needs WebGL; this file is about the HUD around it. The stand-in reports whether it "failed".
@@ -262,30 +262,54 @@ describe('DisplayScreen with the 3D race, battle and podium', () => {
     },
   );
 
-  it.each(['intro', 'ending'] as const)(
-    'gives the whole stage to the film on %s: its captions are there and the team strip is not',
-    (phase) => {
-      renderScreen({ view: displayView({ flow: flow({ phase }) }) });
-      expect(screen.getByTestId('scene')).toHaveAttribute('data-phase', phase);
-      expect(screen.getByTestId('story-captions')).toBeInTheDocument();
-      expect(screen.queryByTestId('team-chip')).not.toBeInTheDocument();
-    },
-  );
+  it('gives the whole stage to the ending film: its captions are there and the team strip is not', () => {
+    renderScreen({ view: displayView({ flow: flow({ phase: 'ending' }) }) });
+    expect(screen.getByTestId('scene')).toHaveAttribute('data-phase', 'ending');
+    expect(screen.getByTestId('story-captions')).toBeInTheDocument();
+    expect(screen.queryByTestId('team-chip')).not.toBeInTheDocument();
+  });
 
-  it.each(['intro', 'ending'] as const)(
-    'keeps the story going over the static picture on %s, with the team strip back, when the 3D cannot be drawn',
-    (phase) => {
-      scene.failed = true;
-      renderScreen({ view: displayView({ flow: flow({ phase }) }) });
-      expect(screen.getByTestId('story-captions')).toHaveAttribute(
-        'data-shot',
-        phase === 'intro'
-          ? (INTRO_SCRIPT.shots[0]?.id ?? '')
-          : (endingScript('beaten').shots[0]?.id ?? ''),
-      );
-      expect(screen.getAllByTestId('team-chip')).toHaveLength(10);
-    },
-  );
+  it('tells the opening with the video, over the whole stage and with no team strip', () => {
+    renderScreen({ view: displayView({ flow: flow({ phase: 'intro' }) }) });
+    expect(screen.getByTestId('intro-video')).toBeInTheDocument();
+    expect(screen.queryByTestId('scene')).not.toBeInTheDocument();
+    expect(screen.getByTestId('story-captions')).toBeInTheDocument();
+    expect(screen.queryByTestId('team-chip')).not.toBeInTheDocument();
+  });
+
+  it('keeps the story going over the static picture on the ending, with the team strip back, when the 3D cannot be drawn', () => {
+    scene.failed = true;
+    renderScreen({ view: displayView({ flow: flow({ phase: 'ending' }) }) });
+    expect(screen.getByTestId('story-captions')).toHaveAttribute(
+      'data-shot',
+      endingScript('beaten').shots[0]?.id ?? '',
+    );
+    expect(screen.getAllByTestId('team-chip')).toHaveLength(10);
+  });
+
+  it('keeps telling the opening when the 3D cannot be drawn: the video does not need it', () => {
+    scene.failed = true;
+    renderScreen({ view: displayView({ flow: flow({ phase: 'intro' }) }) });
+    fireEvent.canPlay(screen.getByLabelText(/./, { selector: 'video' }));
+    expect(screen.getByTestId('intro-video')).toBeInTheDocument();
+    expect(screen.getByTestId('story-captions')).toHaveAttribute(
+      'data-shot',
+      INTRO_VIDEO_SCRIPT.shots[0]?.id ?? '',
+    );
+  });
+
+  it('falls back to the 3D opening, with its own timing, when the video cannot be loaded', () => {
+    renderScreen({ view: displayView({ flow: flow({ phase: 'intro' }) }) });
+    act(() => {
+      fireEvent.error(screen.getByLabelText(/./, { selector: 'video' }));
+    });
+    expect(screen.queryByTestId('intro-video')).not.toBeInTheDocument();
+    expect(screen.getByTestId('scene')).toHaveAttribute('data-phase', 'intro');
+    expect(screen.getByTestId('story-captions')).toHaveAttribute(
+      'data-shot',
+      INTRO_SCRIPT.shots[0]?.id ?? '',
+    );
+  });
 
   it('has no story on the other screens', () => {
     for (const phase of ['lobby', 'emoji_race', 'boss_intro', 'podium'] as const) {
@@ -300,26 +324,37 @@ describe('DisplayScreen with the 3D race, battle and podium', () => {
     }
   });
 
-  it('starts the opening when the picture is up, not before', () => {
+  it('starts the opening when the video can play, not before', () => {
     vi.useFakeTimers();
-    scene.status = 'loading';
     renderScreen({ view: displayView({ flow: flow({ phase: 'intro' }) }) });
     expect(screen.getByTestId('story-captions')).toHaveAttribute('data-shot', '');
-    // A picture that never reports in does not hold the story back for ever.
+    act(() => {
+      fireEvent.canPlay(screen.getByLabelText(/./, { selector: 'video' }));
+    });
+    expect(screen.getByTestId('story-captions')).toHaveAttribute(
+      'data-shot',
+      INTRO_VIDEO_SCRIPT.shots[0]?.id ?? '',
+    );
+  });
+
+  it('does not let a slow download hold the opening back for ever', () => {
+    vi.useFakeTimers();
+    renderScreen({ view: displayView({ flow: flow({ phase: 'intro' }) }) });
+    expect(screen.getByTestId('story-captions')).toHaveAttribute('data-shot', '');
     act(() => {
       vi.advanceTimersByTime(5100);
     });
     expect(screen.getByTestId('story-captions')).toHaveAttribute(
       'data-shot',
-      INTRO_SCRIPT.shots[0]?.id ?? '',
+      INTRO_VIDEO_SCRIPT.shots[0]?.id ?? '',
     );
   });
 
-  it('starts the opening at once when the picture reports that it is up', () => {
-    renderScreen({ view: displayView({ flow: flow({ phase: 'intro' }) }) });
+  it('starts the ending at once when the picture reports that it is up', () => {
+    renderScreen({ view: displayView({ flow: flow({ phase: 'ending' }) }) });
     expect(screen.getByTestId('story-captions')).toHaveAttribute(
       'data-shot',
-      INTRO_SCRIPT.shots[0]?.id ?? '',
+      endingScript('beaten').shots[0]?.id ?? '',
     );
   });
 

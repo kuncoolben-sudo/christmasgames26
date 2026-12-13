@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DisplayView } from '@reindeer/shared';
 import { displayView, flow } from '../../../test/fixtures';
 import type { StoryAudio } from './director';
+import { INTRO_SCRIPT, INTRO_VIDEO_SCRIPT } from './scripts';
 import { useStory, useStorySnapshot } from './use-story';
 
 function fakeAudio() {
@@ -135,5 +136,17 @@ describe('useStory', () => {
     };
     expect(caption(0)).toMatch(/beaten/i);
     expect(caption(40)).toMatch(/worn out/i);
+  });
+  it('tells the opening with the video when asked, and goes back to the 3D film when that is no longer asked', () => {
+    const audio = fakeAudio();
+    const { result, rerender } = renderHook(
+      ({ introVideo }) =>
+        useStory(viewIn('intro'), { ready: true, audio, now, maxWaitMs: 60_000, introVideo }),
+      { initialProps: { introVideo: true } },
+    );
+    expect(result.current?.script).toBe(INTRO_VIDEO_SCRIPT);
+    // The video could not be loaded: the 3D film takes over, from its start.
+    rerender({ introVideo: false });
+    expect(result.current?.script).toBe(INTRO_SCRIPT);
   });
 });
