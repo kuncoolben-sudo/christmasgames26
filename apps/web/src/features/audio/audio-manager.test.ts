@@ -227,6 +227,32 @@ describe('pronunciation (the browser voice)', () => {
     expect(speech.spoken[0]?.volume).toBe(1);
   });
 
+  it('tells which word is being said, and that none is between words and at the end', async () => {
+    const { audio, speech } = speaking();
+    await audio.unlock();
+    const heard: (string | null)[] = [];
+
+    audio.pronounce(['Gift', 'Candle'], { onWord: (word) => heard.push(word) });
+    speech.start();
+    speech.finish();
+    speech.start();
+    speech.finish();
+
+    expect(heard).toEqual(['Gift', null, 'Candle', null, null]);
+  });
+
+  it('says nothing more about words that were cut off by the next request', async () => {
+    const { audio, speech } = speaking();
+    await audio.unlock();
+    const first: (string | null)[] = [];
+    audio.pronounce(['Gift', 'Candle'], { onWord: (word) => first.push(word) });
+    audio.pronounce(['Bell']);
+
+    speech.start(); // the browser reports a start and an end for the first request's words after the cut
+    speech.finishAll();
+    expect(first).toEqual([null]); // only the "nothing is said" from the cut itself
+  });
+
   it('cuts off what was being said before it starts, so words never pile up', async () => {
     const { audio, speech } = speaking();
     await audio.unlock();

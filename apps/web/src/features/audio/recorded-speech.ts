@@ -1,3 +1,4 @@
+import { Howler } from 'howler';
 import type { SpeechOptions, SpeechPort } from './audio-manager';
 
 /**
@@ -17,10 +18,43 @@ export function normalizeSpeechText(text: string): string {
 
 export type SpeechManifest = Readonly<Record<string, string>>;
 
+/**
+ * How much louder than the file the recorded voice is played (6 dB). An audio element cannot go past full volume, so the
+ * voice goes through Web Audio: a gain, then a limiter that stops the peaks the gain creates from distorting.
+ */
+export const RECORDED_VOICE_GAIN = 2;
+
+/**
+ * Routes `element` through a gain and a limiter on the game's audio context. Does nothing (the file plays as it is)
+ * where there is no running context. Call once per element: an element can be connected only once.
+ */
+export function amplifyElement(element: HTMLAudioElement): void {
+  const context = Howler.ctx as AudioContext | null | undefined;
+  if (!context || context.state !== 'running') return;
+  try {
+    const source = context.createMediaElementSource(element);
+    const gain = context.createGain();
+    gain.gain.value = RECORDED_VOICE_GAIN;
+    const limiter = context.createDynamicsCompressor();
+    limiter.threshold.value = -3;
+    limiter.knee.value = 0;
+    limiter.ratio.value = 20;
+    limiter.attack.value = 0.002;
+    limiter.release.value = 0.12;
+    source.connect(gain);
+    gain.connect(limiter);
+    limiter.connect(context.destination);
+  } catch {
+    // The element stays connected the plain way: quieter, but it still plays.
+  }
+}
+
 export interface RecordedSpeechDeps {
   /** Reads the manifest; a missing or unreadable one is an empty manifest. */
   loadManifest?: () => Promise<SpeechManifest>;
   createAudio?: () => HTMLAudioElement;
+  /** Makes a new element louder (see `amplifyElement`); a test passes its own. */
+  amplify?: (element: HTMLAudioElement) => void;
   /** Where the files are served from (ends with `/`). */
   baseUrl?: string;
 }
@@ -49,6 +83,7 @@ interface QueuedWord {
 export function recordedSpeech(fallback: SpeechPort, deps: RecordedSpeechDeps = {}): SpeechPort {
   const baseUrl = deps.baseUrl ?? `${import.meta.env.BASE_URL}speech/`;
   const createAudio = deps.createAudio ?? (() => new Audio());
+  const amplify = deps.amplify ?? amplifyElement;
   let manifest: SpeechManifest | null = null;
   (deps.loadManifest ?? (() => fetchManifest(baseUrl)))().then(
     (loaded) => {
@@ -98,14 +133,19 @@ export function recordedSpeech(fallback: SpeechPort, deps: RecordedSpeechDeps = 
       viaBrowserVoice();
       return;
     }
-    audio ??= createAudio();
+    if (!audio) {
+      audio = createAudio();
+      amplify(audio);
+    }
     const element = audio;
     element.onended = done;
     element.onerror = viaBrowserVoice;
     element.volume = word.options.volume;
     element.src = `${baseUrl}${file}`;
     element.currentTime = 0;
-    element.play().catch(viaBrowserVoice);
+    element.play().then(() => {
+      if (!settled && token === run) word.options.onStart?.();
+    }, viaBrowserVoice);
   };
 
   return {

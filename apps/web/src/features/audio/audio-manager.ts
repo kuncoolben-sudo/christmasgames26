@@ -70,6 +70,8 @@ export interface SpeechOptions {
   lang: string;
   volume: number;
   rate: number;
+  /** Called when this utterance starts being heard. */
+  onStart?: () => void;
   /** Called when this utterance has been spoken, failed or been cut off. */
   onEnd?: () => void;
 }
@@ -80,11 +82,12 @@ export function browserSpeech(): SpeechPort | null {
   const synth = window.speechSynthesis as SpeechSynthesis | undefined;
   if (!synth || typeof SpeechSynthesisUtterance === 'undefined') return null;
   return {
-    speak(text, { lang, volume, rate, onEnd }) {
+    speak(text, { lang, volume, rate, onStart, onEnd }) {
       const utterance = new SpeechSynthesisUtterance(text);
       utterance.lang = lang;
       utterance.volume = volume;
       utterance.rate = rate;
+      if (onStart) utterance.onstart = () => onStart();
       if (onEnd) {
         utterance.onend = () => onEnd();
         utterance.onerror = () => onEnd();
@@ -145,6 +148,8 @@ export class AudioManager {
   /** Counts `pronounce()` calls, so the end of a word that was cut off is not mistaken for the end of the new ones. */
   private speechRun = 0;
   private speechSafety: unknown = null;
+  /** Told which word is being said (`null` between words and at the end), by the latest `pronounce()`. */
+  private wordListener: ((word: string | null) => void) | null = null;
 
   constructor(
     prefs: KeyValueStore = resolveStore(() => window.localStorage),
@@ -306,12 +311,16 @@ export class AudioManager {
    * Reads the words aloud, one after the other, in the classroom speakers' volume. Whatever was being said is cut off
    * first, so pressing a button twice (or moving to the next question) never piles words up.
    */
-  pronounce(words: readonly string[], options: { lang?: string } = {}): PronounceResult {
+  pronounce(
+    words: readonly string[],
+    options: { lang?: string; onWord?: (word: string | null) => void } = {},
+  ): PronounceResult {
     if (!this.speech) return 'unsupported';
     if (!this.state.unlocked || this.state.muted) return 'sound-off';
     this.speech.cancel();
     this.endSpeech();
     const run = this.speechRun;
+    this.wordListener = options.onWord ?? null;
     const spoken = words.filter((word) => word.trim() !== '');
     let pending = spoken.length;
     for (const word of spoken) {
@@ -319,9 +328,13 @@ export class AudioManager {
         lang: options.lang ?? DEFAULT_SPEECH_LANG,
         volume: clamp01(this.state.volume * SPEECH_BOOST),
         rate: SPEECH_RATE,
+        onStart: () => {
+          if (run === this.speechRun) this.wordListener?.(word);
+        },
         onEnd: () => {
           // The end of a word that was cut off belongs to an earlier run and says nothing about this one.
           if (run !== this.speechRun) return;
+          this.wordListener?.(null);
           pending -= 1;
           if (pending <= 0) this.endSpeech();
         },
@@ -425,6 +438,8 @@ export class AudioManager {
   /** Whatever was being said is over (or cut off): later ends of that run no longer count, and the music comes back. */
   private endSpeech(): void {
     this.speechRun += 1;
+    this.wordListener?.(null);
+    this.wordListener = null;
     if (this.speechSafety !== null) {
       this.clearTimer(this.speechSafety);
       this.speechSafety = null;

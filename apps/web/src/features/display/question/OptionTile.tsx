@@ -27,17 +27,33 @@ export interface OptionTileProps {
   state: TileState;
   /** A control that belongs to this tile (the speaker). */
   aside?: ReactNode;
+  /** The word on this tile is being read aloud right now: the tile pops up. */
+  speaking?: boolean;
   children: ReactNode;
 }
 
 /** One answer made of words: the letter, the words, and — once revealed — the "Correct answer" tag. */
-export function OptionTile({ letter, label, state, aside, children }: OptionTileProps) {
+export function OptionTile({
+  letter,
+  label,
+  state,
+  aside,
+  speaking = false,
+  children,
+}: OptionTileProps) {
   return (
     <li
       aria-label={label}
       data-testid={`option-${letter}`}
       data-state={state}
-      className={cx('clay flex min-h-0 items-center gap-[1.2vw] p-[1vw]', TILE_FRAME[state])}
+      data-speaking={speaking ? 'true' : undefined}
+      className={cx(
+        'clay relative flex min-h-0 items-center gap-[1.2vw] p-[1vw] transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)]',
+        TILE_FRAME[state],
+        // Popped up while its word is read: bigger, on top of the others, and a gold outline (reduced motion: the outline only).
+        speaking &&
+          'z-10 scale-[1.07] outline-[0.35vw] outline-offset-2 outline-gold-400 outline-solid motion-reduce:scale-100',
+      )}
     >
       <LetterBadge letter={letter} />
       <div className="flex min-w-0 flex-1 flex-col justify-center gap-[0.3vw]">
