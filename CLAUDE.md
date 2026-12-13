@@ -39,6 +39,9 @@ After each activity teams advance by their correct answers. The ending: Santa fo
 * Never replace real 3D assets with unrelated visual placeholders without documenting the limitation
   (see `docs/ARCHITECTURE.md` §9 for the current ones).
 * Read and maintain the GDD and technical documentation in the same change as the behaviour they describe.
+* Thai copies of `README.md`, `docs/GDD.md`, `docs/CARDS.md`, `docs/DEPLOYMENT.md` and `docs/PHASE6_REPORT.md` live in
+  `README.th.md` and `docs/th/`. **English is authoritative**; when you change one of those five files, update its Thai copy in
+  the same change or say in the pull request that the Thai copy is now stale.
 
 ## Phases (build in order; do not skip ahead)
 
