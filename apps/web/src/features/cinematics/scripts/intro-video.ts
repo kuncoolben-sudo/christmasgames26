@@ -1,7 +1,7 @@
 import type { CinematicScript, Shot } from '../script';
 import { INTRO_SCRIPT, type IntroShotId } from './intro';
 
-/** The opening as a video (made with an AI video model), in `apps/web/public/story/`: 720p, about 8 MB, with its own sound. */
+/** The opening as a video (made with an AI video model), in `apps/web/public/story/`: 1080p, about 24 MB, with its own sound. */
 export const INTRO_VIDEO_SRC = '/story/intro.mp4';
 
 /** How long the video is, in seconds (the film stops here; the file itself is a few hundredths longer). */

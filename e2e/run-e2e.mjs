@@ -1160,8 +1160,8 @@ async function main() {
           return now.ready >= 3 && !now.paused && now.time > 0.2 ? now : null;
         });
         assert(
-          before.width === 1280 && before.height >= 720,
-          `the video is the 720p file (${before.width} x ${before.height})`,
+          before.width === 1920 && before.height >= 1080,
+          `the video is the 1080p file (${before.width} x ${before.height})`,
         );
         assert(before.source.endsWith('/story/intro.mp4'), `it is the opening (${before.source})`);
         await display.waitForTimeout(1500);
