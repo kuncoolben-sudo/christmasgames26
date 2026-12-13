@@ -83,6 +83,8 @@ takes exactly 110 presses of that button for 10 + 10 + 5 questions ([State machi
 ### Activity 3 — Battle of Christmas (5 questions, boss)
 
 * Review questions drawn from both earlier activities (text, four choices).
+* **The question and the four answers are read aloud** like the Emoji Challenge words (the question first, then A–D; each answer has a
+  speaker button and *Hear the words* repeats all five); whatever is being read pops up.
 * **All 10 teams attack the same boss**; the boss has **100 HP**; every **correct** team answer deals **10 damage**
   **[Confirmed]**. Teams still keep their individual scores.
 

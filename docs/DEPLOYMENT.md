@@ -347,7 +347,7 @@ production-mode server and serves it with `vercel.json`'s own headers and rewrit
 
 ## 11. A natural voice for the vocabulary (Azure Speech)
 
-By default the display reads the four English words of the Christmas Emoji Challenge with **the browser's own voice**: it
+By default the display reads the English words of the Christmas Emoji Challenge, and the question and answers of the Battle of Christmas, with **the browser's own voice**: it
 differs from computer to computer, can be quiet, and does not sound natural. The game can instead play **recorded neural-voice
 MP3 files** — the same voice, at the same loudness, on every computer — and it does so automatically once the files exist.
 
@@ -355,10 +355,10 @@ How it works ([`recorded-speech.ts`](../apps/web/src/features/audio/recorded-spe
 `/speech/manifest.json`; a word with a file is played from the file at the volume the teacher set; a word without one (or a file
 that cannot be played) is read by the browser's voice, exactly as before. With no `speech/` folder at all nothing changes.
 
-**Make the files once** (and again only when the words in `content/questions/emoji-challenge.json` change):
+**Make the files once** (and again only when the words in `content/questions/emoji-challenge.json` or `boss-battle.json` change):
 
 1. Create a free **Speech** resource in the Azure portal (region `southeastasia`; the free tier gives 0.5 million characters a
-   month — the 23 words are about 130 characters). Copy one of its two **Keys**. Never paste the key into a chat or commit it.
+   month — the 47 texts are about 435 characters). Copy one of its two **Keys**. Never paste the key into a chat or commit it.
 2. GitHub → *Settings → Secrets and variables → Actions → New repository secret*: `AZURE_SPEECH_KEY` (the key) and
    `AZURE_SPEECH_REGION` (`southeastasia`).
 3. *Actions → "Build the vocabulary voice (Azure Speech)" → Run workflow.* It makes the MP3 files, brings them to the same

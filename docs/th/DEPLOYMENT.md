@@ -349,7 +349,7 @@ JSON คือ `ops/artifacts/smoke-remote.json` (artifact ของการร
 
 ## 11. เสียงธรรมชาติสำหรับคำศัพท์ (Azure Speech)
 
-ค่าเริ่มต้นคือหน้าจอโปรเจกเตอร์อ่านคำศัพท์ภาษาอังกฤษ 4 คำของ Christmas Emoji Challenge ด้วย **เสียงของเบราว์เซอร์เอง** ซึ่งต่างกัน
+ค่าเริ่มต้นคือหน้าจอโปรเจกเตอร์อ่านคำศัพท์ภาษาอังกฤษของ Christmas Emoji Challenge และคำถามกับตัวเลือกของ Battle of Christmas ด้วย **เสียงของเบราว์เซอร์เอง** ซึ่งต่างกัน
 ไปตามเครื่อง อาจเบา และไม่เป็นธรรมชาติ เกมสามารถเล่น **ไฟล์ MP3 เสียงธรรมชาติที่อัดไว้ล่วงหน้า** แทนได้ เสียงเดียวกัน ความดังเท่ากันทุกเครื่อง
 และจะเล่นเองโดยอัตโนมัติทันทีที่มีไฟล์
 
@@ -357,10 +357,10 @@ JSON คือ `ops/artifacts/smoke-remote.json` (artifact ของการร
 คำที่มีไฟล์จะเล่นจากไฟล์ด้วยระดับเสียงที่ครูตั้งไว้ คำที่ไม่มีไฟล์ (หรือไฟล์เล่นไม่ได้) จะให้เสียงของเบราว์เซอร์อ่านเหมือนเดิมทุกประการ
 ถ้าไม่มีโฟลเดอร์ `speech/` เลย ไม่มีอะไรเปลี่ยน
 
-**สร้างไฟล์ครั้งเดียว** (และสร้างใหม่เฉพาะเมื่อคำใน `content/questions/emoji-challenge.json` เปลี่ยน):
+**สร้างไฟล์ครั้งเดียว** (และสร้างใหม่เฉพาะเมื่อคำใน `content/questions/emoji-challenge.json` หรือ `boss-battle.json` เปลี่ยน):
 
 1. สร้างทรัพยากร **Speech** แบบฟรีใน Azure portal (region `southeastasia` แผนฟรีให้ 0.5 ล้านตัวอักษรต่อเดือน
-   คำทั้ง 23 คำรวมประมาณ 130 ตัวอักษร) แล้วคัดลอก **Key** หนึ่งอัน ห้ามวาง key ในแชตหรือ commit
+   ข้อความทั้ง 47 ข้อความรวมประมาณ 435 ตัวอักษร) แล้วคัดลอก **Key** หนึ่งอัน ห้ามวาง key ในแชตหรือ commit
 2. GitHub → *Settings → Secrets and variables → Actions → New repository secret*: `AZURE_SPEECH_KEY` (ค่า key) และ
    `AZURE_SPEECH_REGION` (`southeastasia`)
 3. *Actions → "Build the vocabulary voice (Azure Speech)" → Run workflow* มันสร้างไฟล์ MP3 ปรับให้ดังเท่ากันด้วย `ffmpeg`

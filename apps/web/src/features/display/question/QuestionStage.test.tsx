@@ -199,14 +199,42 @@ describe('reading the words aloud', () => {
     expect(screen.queryByTestId('voice-problem')).not.toBeInTheDocument();
   });
 
-  it('is only for the emoji challenge: the other activities have no speaker buttons', () => {
+  it('is for the English activities: the picture quiz (Thai) has no speaker buttons and says nothing', () => {
     const pronounce = vi.spyOn(audioManager, 'pronounce').mockReturnValue('ok');
-    const { unmount } = stage(displayQuestion({ content: pictureContent() }));
-    expect(screen.queryByRole('button')).not.toBeInTheDocument();
-    unmount();
-    stage(displayQuestion({ content: bossContent() }));
+    stage(displayQuestion({ content: pictureContent() }));
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
     expect(pronounce).not.toHaveBeenCalled();
+  });
+
+  it('reads the boss question and its four answers, with a speaker button on each answer', async () => {
+    const pronounce = vi.spyOn(audioManager, 'pronounce').mockReturnValue('ok');
+    stage(displayQuestion({ content: bossContent() }));
+    expect(pronounce).toHaveBeenCalledExactlyOnceWith(
+      ['What does Santa say?', 'Ho ho ho!', 'Moo moo!', 'Quack quack!', 'Woof woof!'],
+      WITH_WORD_LISTENER,
+    );
+
+    pronounce.mockClear();
+    await userEvent.click(screen.getByRole('button', { name: 'Hear “Moo moo!”' }));
+    expect(pronounce).toHaveBeenCalledExactlyOnceWith(['Moo moo!'], WITH_WORD_LISTENER);
+    expect(screen.getByRole('button', { name: 'Hear the words' })).toBeInTheDocument();
+  });
+
+  it('pops up the boss question while it is read, then the answer being read', () => {
+    let onWord: ((word: string | null) => void) | undefined;
+    vi.spyOn(audioManager, 'pronounce').mockImplementation((_words, options) => {
+      onWord = options?.onWord;
+      return 'ok';
+    });
+    stage(displayQuestion({ content: bossContent() }));
+
+    act(() => onWord?.('What does Santa say?'));
+    expect(screen.getByTestId('question-prompt')).toHaveAttribute('data-speaking', 'true');
+    expect(tile('A')).not.toHaveAttribute('data-speaking');
+
+    act(() => onWord?.('Quack quack!'));
+    expect(screen.getByTestId('question-prompt')).not.toHaveAttribute('data-speaking');
+    expect(tile('C')).toHaveAttribute('data-speaking', 'true');
   });
 });
 
