@@ -200,7 +200,7 @@ describe('pronunciation (the browser voice)', () => {
     return { ...manager(store, speech), speech };
   }
 
-  it('says the words one after the other, slowly, in English, at the master volume', async () => {
+  it('says the words one after the other, slowly, in English, louder than the master volume (up to full)', async () => {
     const { audio, speech } = speaking();
     await audio.unlock();
     audio.setVolume(0.6);
@@ -213,8 +213,18 @@ describe('pronunciation (the browser voice)', () => {
       'Candle',
       'Stocking',
     ]);
-    expect(speech.spoken.every((s) => s.lang === 'en-US' && s.volume === 0.6)).toBe(true);
+    expect(speech.spoken.every((s) => s.lang === 'en-US' && Math.abs(s.volume - 0.9) < 1e-9)).toBe(
+      true,
+    );
     expect(speech.spoken.every((s) => s.rate < 1)).toBe(true);
+  });
+
+  it('never asks for more than full volume', async () => {
+    const { audio, speech } = speaking();
+    await audio.unlock();
+    audio.setVolume(1);
+    audio.pronounce(['Gift']);
+    expect(speech.spoken[0]?.volume).toBe(1);
   });
 
   it('cuts off what was being said before it starts, so words never pile up', async () => {

@@ -261,10 +261,10 @@ describe('ducking under speech', () => {
     const normal = CUES['music-quiz'].gain;
 
     audio.pronounce(['Gift', 'Candle']);
-    expect(level(howl('music-quiz'))).toBeCloseTo(normal * 0.3, 9);
+    expect(level(howl('music-quiz'))).toBeCloseTo(normal * 0.15, 9);
 
     speech.finish(1);
-    expect(level(howl('music-quiz'))).toBeCloseTo(normal * 0.3, 9); // one word still to come
+    expect(level(howl('music-quiz'))).toBeCloseTo(normal * 0.15, 9); // one word still to come
     speech.finish(1);
     expect(level(howl('music-quiz'))).toBeCloseTo(normal, 9);
   });
@@ -277,7 +277,7 @@ describe('ducking under speech', () => {
     audio.pronounce(['Gift', 'Candle']);
     audio.pronounce(['Bell']);
     speech.finish(2); // the browser reports the two that were cut off
-    expect(level(howl('music-quiz'))).toBeCloseTo(normal * 0.3, 9);
+    expect(level(howl('music-quiz'))).toBeCloseTo(normal * 0.15, 9);
     speech.finish(1); // and now the one that was really spoken
     expect(level(howl('music-quiz'))).toBeCloseTo(normal, 9);
   });
@@ -295,7 +295,7 @@ describe('ducking under speech', () => {
     audio.startMusic('music-quiz');
     audio.pronounce(['Gift', 'Candle']);
     timers.advance(1500 + 2 * 4000 - 1);
-    expect(level(howl('music-quiz'))).toBeCloseTo(CUES['music-quiz'].gain * 0.3, 9);
+    expect(level(howl('music-quiz'))).toBeCloseTo(CUES['music-quiz'].gain * 0.15, 9);
     timers.advance(2);
     expect(level(howl('music-quiz'))).toBeCloseTo(CUES['music-quiz'].gain, 9);
   });

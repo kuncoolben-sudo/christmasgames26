@@ -12,7 +12,7 @@
  *
  * Files that already exist are reused, so re-running only pays for new or changed words (about 25 words, under 200
  * characters: far inside Azure's free monthly allowance). When `ffmpeg` is installed every file is also brought to the same
- * loudness (-16 LUFS), so the voice is not quieter than the game's own sounds; without it the raw Azure files are kept.
+ * loudness (-12 LUFS, louder than usual speech so it carries in a classroom), so the voice is not quieter than the game's own sounds; without it the raw Azure files are kept.
  * The page plays these files first and falls back to the browser's voice for any word without one
  * (`apps/web/src/features/audio/recorded-speech.ts`).
  *
@@ -20,7 +20,15 @@
  */
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -35,7 +43,7 @@ const REGION = process.env.AZURE_SPEECH_REGION || 'southeastasia';
 const VOICE = process.env.AZURE_VOICE || 'en-GB-MaisieNeural'; // a British child's voice
 const RATE = process.env.AZURE_RATE || '-25%'; // slow and clear, for learners
 const PITCH = process.env.AZURE_PITCH || '0%';
-const LOUDNESS = 'loudnorm=I=-16:TP=-1.5:LRA=11';
+const LOUDNESS = 'loudnorm=I=-12:TP=-1.0:LRA=7';
 const ENDPOINT =
   process.env.AZURE_TTS_ENDPOINT ||
   `https://${REGION}.tts.speech.microsoft.com/cognitiveservices/v1`;
@@ -190,4 +198,14 @@ try {
   rmSync(scratch, { recursive: true, force: true });
 }
 writeFileSync(join(outDir, 'manifest.json'), `${JSON.stringify(manifest, null, 1)}\n`);
+// Files no longer in the manifest (an older voice, speed or loudness) are removed, so the folder holds only what is used.
+const used = new Set(Object.values(manifest));
+let removed = 0;
+for (const name of readdirSync(outDir)) {
+  if (name.endsWith('.mp3') && !used.has(name)) {
+    rmSync(join(outDir, name));
+    removed += 1;
+  }
+}
+if (removed > 0) console.log(`removed ${removed} stale files`);
 console.log(`done: ${made} new files, ${words.size - made} reused → apps/web/public/speech/`);
