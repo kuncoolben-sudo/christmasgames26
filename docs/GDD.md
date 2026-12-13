@@ -50,7 +50,7 @@ Default team roster (editable per session; stored in `content/teams.json`): 1 Ru
 
 The teacher drives everything with the dashboard's single **Next step** button (labels such as *Start the game*,
 *Open answers*, *Close answers*, *Reveal the answer*, *Next question*, *Show the race*), plus *Pause*, *Reopen answer*,
-*Enter answer* (the manual fallback, §6) and *End session*. There are no hidden timers: the teacher controls pace. The full walk from the lobby to the end
+*Enter answer* (the manual fallback, §6), *Replay story* (during the opening and the ending films) and *End session*. There are no hidden timers: the teacher controls pace. The full walk from the lobby to the end
 takes exactly 110 presses of that button for 10 + 10 + 5 questions ([State machine](STATE_MACHINE.md)).
 
 ## 4. The three activities
@@ -209,7 +209,7 @@ the gate becomes three buttons: *Mute*, *Stop music* and *Test sound*.
 The scenes only **draw the published view**; they never compute scores or positions. With `prefers-reduced-motion` the
 reindeer are shown where they finished, the battle is not played (the meter and the Grinch simply show the published
 state), the confetti and snow stay still, and each film shows one still picture per shot (its words and sounds go on).
-**The films are not timed to the lesson:** the teacher presses *Next step* to leave a film early, as for any phase, and the
+**The films are not timed to the lesson:** the teacher presses *Next step* to leave a film early, as for any phase, or *Replay story* to play it again from its first shot (as often as wanted), and the
 display begins a film when its picture is up. A canvas with no room (a window shrunk to nothing) draws nothing and starts
 again when the window has its size back. **If the 3D scene cannot be shown** (no WebGL on the school PC, a crash) the
 static winter picture appears and the ten-team strip comes back, so names and scores are never lost.
@@ -242,7 +242,7 @@ how big the squares looked, and gives a pass/fail verdict). Needs no teacher log
 
 ### Teacher dashboard (`/teacher`)
 Login → sessions list → **control panel**: device pairing (codes + QR), connection/persistence status, a phase stepper,
-the **Next step** button (the server says what the next step is; the web app words it), Pause/Resume, End session, team
+the **Next step** button (the server says what the next step is; the web app words it), Pause/Resume, *Replay story* in the films, End session, team
 roster with rename, recent-events feed.
 
 **Question panel (Phase 3)**, shown whenever a question is on: the question and its four options with the **answer key**
@@ -305,7 +305,7 @@ changes; see `packages/sound/README.md`). The MP3 copies of the loops are not ga
 
 Both films are told by the 3D scene itself, with a caption plate in **English and Thai** at the bottom, their own music
 and sounds, and a dip to black between shots. A film is a pure function of its clock: it can be paused, shown as one
-still per shot (reduced motion) and checked without a GPU. The teacher leaves a film with *Next step*.
+still per shot (reduced motion) and checked without a GPU. The teacher leaves a film with *Next step* and plays it again with *Replay story*.
 
 * **Opening (61 s, 7 shots):** (1) the village on Christmas Eve, a music-box tune and the wind (*"It is Christmas Eve.
   Every present is ready!"*) → (2) Santa's sleigh flies over the rooftops, sleigh bells → (3) the Grinch watches from his

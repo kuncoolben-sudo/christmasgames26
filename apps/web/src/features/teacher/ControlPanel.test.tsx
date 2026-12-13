@@ -132,6 +132,23 @@ describe('the next step', () => {
     expect(screen.getByRole('button', { name: 'End game' })).toBeInTheDocument();
   });
 
+  it('offers Replay story in a film and sends replay_story with the version', async () => {
+    const { sendCommand } = renderPanel({
+      view: teacherView({
+        version: 12,
+        flow: flow({ phase: 'intro' }),
+        allowedCommands: ['advance', 'pause', 'replay_story', 'rename_team', 'end_session'],
+      }),
+    });
+    await userEvent.click(screen.getByRole('button', { name: 'Replay story' }));
+    expect(sendCommand).toHaveBeenCalledWith({ type: 'replay_story', expectedVersion: 12 });
+  });
+
+  it('does not offer Replay story where the server does not allow it', () => {
+    renderPanel({ view: teacherView({ allowedCommands: ['advance', 'pause', 'end_session'] }) });
+    expect(screen.queryByRole('button', { name: 'Replay story' })).not.toBeInTheDocument();
+  });
+
   it('a finished game has nothing left to do', () => {
     renderPanel({
       view: teacherView({

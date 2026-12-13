@@ -48,6 +48,7 @@ export const TEACHER_COMMAND_TYPES = [
   'rename_team',
   'reopen_answer',
   'manual_answer',
+  'replay_story',
   'end_session',
 ] as const;
 export type TeacherCommandType = (typeof TEACHER_COMMAND_TYPES)[number];

@@ -45,6 +45,11 @@ export const flowViewSchema = z.object({
   paused: z.boolean(),
   status: z.enum(SESSION_STATUSES),
   question: questionCursorSchema.nullable(),
+  /**
+   * How many times the teacher has asked for the opening or the ending film to play again. The projector starts the film
+   * over whenever this number changes. Absent in views from a server older than this field, which reads as 0.
+   */
+  storyReplays: nonNegativeInt.default(0),
 });
 export type FlowView = z.infer<typeof flowViewSchema>;
 

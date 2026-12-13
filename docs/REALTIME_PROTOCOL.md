@@ -168,12 +168,15 @@ reach a client by accident; `apps/server/test/views.test.ts` and the socket test
 | `rename_team` | `teamId`, `name` (trimmed, 1–24 chars, no control characters, no `<` `>`), `expectedVersion?` | session active | renames a team |
 | `end_session` | `expectedVersion` (required) | session active | status → `aborted`; read-only afterwards |
 | `reopen_answer` | `teamId`, `expectedVersion?` | not paused; question open/closed/revealed; the team has an active answer to it | voids that answer (points and boss damage go with it) and lets the team answer once more — even when the question is closed or revealed |
+| `replay_story` | `expectedVersion?` | active, not paused (`GAME_PAUSED`), phase `intro` or `ending` (`INVALID_TRANSITION`) | plays the opening or ending film again from its first shot: `flow.storyReplays` goes up by one and the projector starts a new film whenever that number changes |
 | `manual_answer` | `teamId`, `option`, `expectedVersion?` | the same rules as a scanned answer: not paused, question `open` (or the team was reopened), the team has not answered | the teacher's fallback when a card cannot be scanned; recorded with source `teacher` |
 
 `expectedVersion` makes flow commands **idempotent against double-clicks and two teacher devices**: if the server is no
 longer at that version the command fails with `STALE_STATE` instead of skipping a step. The two answer commands do not need
 it — their own rules already make a repeat harmless (a second `manual_answer` is a `DUPLICATE_ANSWER`; a second
-`reopen_answer` finds no answer left to take back) — and the dashboard does not send it.
+`reopen_answer` finds no answer left to take back) — and the dashboard does not send it. `replay_story` is the same: a double click only plays the film again.
+
+**Additive field (no protocol version bump).** The flow view gained `storyReplays` (an integer, 0 at the start of a session). A client that does not know the field ignores it, and a view from a server that predates it parses as 0, so protocol version 3 is unchanged. The counter is not persisted: a restarted server begins again at 0 and the film plays once more.
 
 ### `/scanner`
 

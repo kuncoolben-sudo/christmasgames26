@@ -32,6 +32,7 @@ function flowView(state: EngineState): FlowView {
     phase: state.phase,
     paused: state.paused,
     status: state.status,
+    storyReplays: state.storyReplays,
     question: state.question
       ? {
           activity: state.question.activity,

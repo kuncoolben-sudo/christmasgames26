@@ -40,6 +40,11 @@ export const teacherCommandSchema = z.discriminatedUnion('type', [
     option: z.enum(OPTION_KEYS),
     expectedVersion: version.optional(),
   }),
+  /**
+   * Plays the opening or the ending film again from its first shot, on the projector. Needs no `expectedVersion`:
+   * a double click only plays it again.
+   */
+  z.strictObject({ type: z.literal('replay_story'), expectedVersion: version.optional() }),
   z.strictObject({ type: z.literal('end_session'), expectedVersion: version }),
 ]);
 export type TeacherCommand = z.infer<typeof teacherCommandSchema>;

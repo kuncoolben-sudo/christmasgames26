@@ -279,7 +279,13 @@ describe('role views', () => {
       question: engine.currentQuestion(),
     });
     expect(view.persistence).toBe('degraded');
-    expect(view.allowedCommands).toEqual(['advance', 'pause', 'rename_team', 'end_session']);
+    expect(view.allowedCommands).toEqual([
+      'advance',
+      'pause',
+      'replay_story',
+      'rename_team',
+      'end_session',
+    ]);
     expect(view.nextStep).toBe('continue');
     expect(view.recentEvents.map((e) => e.type)).toEqual(['phase_changed', 'game_started']);
   });

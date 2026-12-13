@@ -132,6 +132,7 @@ the real totals. The scanner's view says only who has answered (`answeredTeamIds
 | `resume` | `status=active`, `paused`; optional `expectedVersion` | `paused=false` |
 | `rename_team` | `status=active`, team exists, valid name; optional `expectedVersion` | team renamed (renaming to the current name is an accepted **no-op**: no version bump, no event) |
 | `reopen_answer` | the answer rules in §2: not paused, team known, question past `presenting`, the team has an active answer (`INVALID_TRANSITION` when there is nothing to reopen); optional `expectedVersion` (the dashboard sends none) | the answer is voided, points and boss damage reversed, team may answer once more |
+| `replay_story` | `status=active`, `!paused` (`GAME_PAUSED`), phase ∈ {`intro`,`ending`} (`INVALID_TRANSITION`); optional `expectedVersion` (the dashboard sends the one it shows) | `storyReplays` +1, phase and everything else unchanged, version +1, audit event `story_replayed`; the projector restarts the film |
 | `manual_answer` | the answer checks in §2 (the same as a scanned answer) with source `teacher`; optional `expectedVersion` (the dashboard sends none) | an answer is recorded for that team |
 | `end_session` | `status=active`, `expectedVersion = version` | `status=aborted`, `paused=false`, `finished_at` set |
 
@@ -145,7 +146,7 @@ event log without changing the version.
 `allowedCommands` and `nextStep` are computed by the same module and shipped in the `TeacherView`, so the dashboard
 only renders what the server will accept. `reopen_answer` is offered once the question is past `presenting` and at least
 one team has answered; `manual_answer` while the question is `open` (or a team is waiting to answer again). The server
-re-checks both **per team** — the list only tells the dashboard what to offer.
+re-checks both **per team** — the list only tells the dashboard what to offer. `replay_story` is offered in the `intro` and `ending` phases while the game is not paused.
 
 ### `nextStep` keys (UI label is chosen client-side)
 

@@ -105,6 +105,7 @@ export function ControlPanel({
               onAdvance={() => send({ type: 'advance', expectedVersion: version })}
               onPause={() => send({ type: 'pause', expectedVersion: version })}
               onResume={() => send({ type: 'resume', expectedVersion: version })}
+              onReplayStory={() => send({ type: 'replay_story', expectedVersion: version })}
               onEnd={() => send({ type: 'end_session', expectedVersion: version })}
             />
             {view.activeQuestion ? (

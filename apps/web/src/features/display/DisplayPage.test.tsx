@@ -94,7 +94,13 @@ describe('DisplayPage', () => {
       syncPayload(
         displayView({
           version: 6,
-          flow: { phase: 'intro', paused: false, status: 'active', question: null },
+          flow: {
+            phase: 'intro',
+            paused: false,
+            status: 'active',
+            question: null,
+            storyReplays: 0,
+          },
         }),
       ),
     );

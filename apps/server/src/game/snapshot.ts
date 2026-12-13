@@ -279,6 +279,7 @@ export function stateFromStored(stored: StoredSession, counts: QuestionCounts): 
     teams,
     answers,
     reopened,
+    storyReplays: 0,
     deviceEpoch: session.deviceEpoch,
     createdAt: session.createdAt,
     updatedAt: session.updatedAt,

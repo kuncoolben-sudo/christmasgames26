@@ -20,6 +20,16 @@ describe('teacherCommandSchema', () => {
     );
   });
 
+  it('accepts replay_story with or without expectedVersion, and nothing else on it', () => {
+    expect(teacherCommandSchema.safeParse({ type: 'replay_story' }).success).toBe(true);
+    expect(
+      teacherCommandSchema.safeParse({ type: 'replay_story', expectedVersion: 4 }).success,
+    ).toBe(true);
+    expect(teacherCommandSchema.safeParse({ type: 'replay_story', film: 'ending' }).success).toBe(
+      false,
+    );
+  });
+
   it('rejects unknown command types and unexpected keys', () => {
     expect(teacherCommandSchema.safeParse({ type: 'win_game' }).success).toBe(false);
     expect(
