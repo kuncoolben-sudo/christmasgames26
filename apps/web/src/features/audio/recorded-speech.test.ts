@@ -34,13 +34,15 @@ const OPTIONS: SpeechOptions = { lang: 'en-US', volume: 0.7, rate: 0.85 };
 async function setup(manifest: SpeechManifest = { gift: 'g1.mp3', 'christmas tree': 'ct.mp3' }) {
   const fallback = new FakeSpeech();
   const audio = new FakeAudio();
+  const amplify = vi.fn();
   const speech = recordedSpeech(fallback, {
     loadManifest: () => Promise.resolve(manifest),
     createAudio: () => audio as unknown as HTMLAudioElement,
+    amplify,
     baseUrl: '/speech/',
   });
   await Promise.resolve(); // the manifest has loaded
-  return { speech, fallback, audio };
+  return { speech, fallback, audio, amplify };
 }
 
 describe('normalizeSpeechText', () => {
@@ -59,6 +61,28 @@ describe('recordedSpeech', () => {
     expect(fallback.log).toEqual([]);
     audio.end();
     expect(onEnd).toHaveBeenCalledTimes(1);
+  });
+
+  it('tells when a recorded word starts to be heard, and makes the one audio element louder once', async () => {
+    const { speech, audio, amplify } = await setup();
+    const onStart = vi.fn();
+    speech.speak('Gift', { ...OPTIONS, onStart });
+    expect(onStart).not.toHaveBeenCalled(); // not until the browser has really started playing
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(onStart).toHaveBeenCalledTimes(1);
+
+    audio.end();
+    speech.speak('Christmas tree', OPTIONS);
+    expect(amplify).toHaveBeenCalledTimes(1);
+  });
+
+  it('passes the start of a word the browser voice says on to the caller', async () => {
+    const { speech, fallback } = await setup();
+    const onStart = vi.fn();
+    speech.speak('Candle', { ...OPTIONS, onStart });
+    fallback.start();
+    expect(onStart).toHaveBeenCalledTimes(1);
   });
 
   it('says a word without a recording with the browser voice', async () => {

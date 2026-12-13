@@ -10,6 +10,8 @@ export interface QuestionVoice {
   sayAll(): void;
   /** Why the last press could not be heard, so the screen can say so; `null` when nothing is wrong. */
   problem: VoiceProblem | null;
+  /** The word being said right now (so its tile can pop up), or `null` between words and when nothing is said. */
+  speaking: string | null;
 }
 
 /**
@@ -28,24 +30,30 @@ export function useQuestionVoice(
     key: questionKey,
     problem: null,
   });
+  const [speaking, setSpeaking] = useState<string | null>(null);
   const latest = useRef(words);
   useEffect(() => {
     latest.current = words;
   });
 
   useEffect(() => {
-    manager.pronounce(latest.current);
+    manager.pronounce(latest.current, { onWord: setSpeaking });
     return () => manager.cancelSpeech();
   }, [questionKey, manager]);
 
   const say = useCallback(
     (toSay: readonly string[]) => {
-      const result = manager.pronounce(toSay);
+      const result = manager.pronounce(toSay, { onWord: setSpeaking });
       setPressed({ key: questionKey, problem: result === 'ok' ? null : result });
     },
     [manager, questionKey],
   );
   const sayAll = useCallback(() => say(latest.current), [say]);
 
-  return { say, sayAll, problem: pressed.key === questionKey ? pressed.problem : null };
+  return {
+    say,
+    sayAll,
+    problem: pressed.key === questionKey ? pressed.problem : null,
+    speaking,
+  };
 }

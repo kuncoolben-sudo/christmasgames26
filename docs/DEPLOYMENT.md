@@ -366,7 +366,7 @@ that cannot be played) is read by the browser's voice, exactly as before. With n
    (Or on your own computer: `AZURE_SPEECH_KEY=… AZURE_SPEECH_REGION=… npm run speech:build`; `-- --dry` lists the words,
    `-- --voices` lists the voices your key can use.)
 
-The files are brought to a loud level (−12 LUFS) and the page plays the voice louder than the master volume says (the voice is at full volume at the default setting, and the music is turned well down under it), because a spoken word is thin in a classroom next to music and effects. The voice is `en-GB-MaisieNeural` (a British child's voice) at −25 % speed; change it with the environment variables
+The files are brought to a loud level (−12 LUFS) and the page plays the voice louder than the master volume says (the voice is at full volume at the default setting, and the music is turned well down under it), because a spoken word is thin in a classroom next to music and effects. A recorded word is also amplified 2x (+6 dB) through Web Audio behind a limiter (`RECORDED_VOICE_GAIN` in `recorded-speech.ts`), since an audio element cannot go past full volume; the browser's own voice cannot be amplified and stays at full volume. The voice is `en-GB-MaisieNeural` (a British child's voice) at −25 % speed; change it with the environment variables
 `AZURE_VOICE`, `AZURE_RATE` and `AZURE_PITCH`. **Not verified:** this pipeline has never been run against Azure (no key was
 available when it was written), and nobody has listened to the result; listen to it on the projector computer's speakers.
 The workflow pushes straight to `main`; if `main` is protected, run the script locally and open a pull request instead.

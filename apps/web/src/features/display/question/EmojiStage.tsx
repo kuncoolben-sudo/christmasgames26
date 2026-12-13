@@ -40,6 +40,7 @@ export function EmojiStage({ content, question }: StageProps<'emoji_challenge'>)
             letter={option.key}
             label={t('display.question.option', { letter: option.key, text: option.text })}
             state={tileStateOf(option.key, correct)}
+            speaking={voice.speaking === option.text}
             aside={
               <SpeakerButton
                 label={t('display.question.hearOne', { text: option.text })}

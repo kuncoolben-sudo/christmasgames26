@@ -1,5 +1,5 @@
 import type { DisplayQuestionView, PublicQuestion } from '@reindeer/shared';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import {
@@ -19,6 +19,9 @@ function stage(question: DisplayQuestionView) {
 function tile(letter: string): HTMLElement {
   return screen.getByTestId(`option-${letter}`);
 }
+
+/** What `pronounce()` is also given: the callback that says which word is being read. */
+const WITH_WORD_LISTENER = { onWord: expect.any(Function) as unknown };
 
 const SECOND_EMOJI: PublicQuestion = {
   id: 'emoji-02',
@@ -91,12 +94,10 @@ describe('reading the words aloud', () => {
   it('reads the four words when the question appears and not again when only the view changes', () => {
     const pronounce = vi.spyOn(audioManager, 'pronounce').mockReturnValue('ok');
     const { rerender } = stage(displayQuestion());
-    expect(pronounce).toHaveBeenCalledExactlyOnceWith([
-      'Gift',
-      'Christmas tree',
-      'Candle',
-      'Stocking',
-    ]);
+    expect(pronounce).toHaveBeenCalledExactlyOnceWith(
+      ['Gift', 'Christmas tree', 'Candle', 'Stocking'],
+      WITH_WORD_LISTENER,
+    );
 
     // Another team answers, then the answer is revealed: same question, nothing more is said.
     rerender(<QuestionStage question={displayQuestion({ answeredTeamNos: [1] })} />);
@@ -112,7 +113,10 @@ describe('reading the words aloud', () => {
 
     rerender(<QuestionStage question={displayQuestion({ content: SECOND_EMOJI })} />);
     expect(cancel).toHaveBeenCalled();
-    expect(pronounce).toHaveBeenLastCalledWith(['Gift', 'Bell', 'Star', 'Snowman']);
+    expect(pronounce).toHaveBeenLastCalledWith(
+      ['Gift', 'Bell', 'Star', 'Snowman'],
+      WITH_WORD_LISTENER,
+    );
     expect(pronounce).toHaveBeenCalledTimes(2);
   });
 
@@ -131,17 +135,36 @@ describe('reading the words aloud', () => {
     pronounce.mockClear();
 
     await userEvent.click(screen.getByRole('button', { name: 'Hear the words' }));
-    expect(pronounce).toHaveBeenCalledExactlyOnceWith([
-      'Gift',
-      'Christmas tree',
-      'Candle',
-      'Stocking',
-    ]);
+    expect(pronounce).toHaveBeenCalledExactlyOnceWith(
+      ['Gift', 'Christmas tree', 'Candle', 'Stocking'],
+      WITH_WORD_LISTENER,
+    );
 
     pronounce.mockClear();
     await userEvent.click(screen.getByRole('button', { name: 'Hear “Candle”' }));
-    expect(pronounce).toHaveBeenCalledExactlyOnceWith(['Candle']);
+    expect(pronounce).toHaveBeenCalledExactlyOnceWith(['Candle'], WITH_WORD_LISTENER);
     expect(screen.queryByTestId('voice-problem')).not.toBeInTheDocument();
+  });
+
+  it('pops up the tile of the word that is being read, and only that one', () => {
+    let onWord: ((word: string | null) => void) | undefined;
+    vi.spyOn(audioManager, 'pronounce').mockImplementation((_words, options) => {
+      onWord = options?.onWord;
+      return 'ok';
+    });
+    stage(displayQuestion());
+    const popped = () =>
+      ['A', 'B', 'C', 'D'].filter((letter) => tile(letter).dataset.speaking === 'true');
+    expect(popped()).toEqual([]);
+
+    act(() => onWord?.('Christmas tree'));
+    expect(popped()).toEqual(['B']);
+
+    act(() => onWord?.('Candle'));
+    expect(popped()).toEqual(['C']);
+
+    act(() => onWord?.(null));
+    expect(popped()).toEqual([]);
   });
 
   it('says to turn the sound on when nothing could be heard because it is off', async () => {

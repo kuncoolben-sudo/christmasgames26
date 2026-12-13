@@ -60,6 +60,8 @@ takes exactly 110 presses of that button for 10 + 10 + 5 questions ([State machi
 * **Prompt:** one to three emoji (e.g. 🎄) shown large. **Choices:** four **English vocabulary words** (A–D).
 * **Audio pronunciation:** the display says the four words in order when the question appears (once the teacher has
   pressed *Enable sound*), every choice has a speaker button to hear that one word again, and *Hear the words* repeats all four.
+  **While a word is being read, its tile pops up** (bigger, on top, with a gold outline; with reduced motion only the outline),
+  so the room can see which choice is being said.
   **Interim (Phase 3):** the voice is the browser's own speech synthesis, English, at a slow rate — it works without
   files but sounds different on every computer, and a computer with no English voice is silent (the screen then says
   so). **Recorded clips can replace it** behind the same `AudioManager.pronounce` call once somebody records them (Q7);

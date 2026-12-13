@@ -61,11 +61,18 @@ export class FakeSpeech implements SpeechPort {
   readonly log: string[] = [];
   readonly spoken: { text: string; lang: string; volume: number; rate: number }[] = [];
   private readonly ends: (() => void)[] = [];
+  private readonly starts: (() => void)[] = [];
 
-  speak(text: string, { onEnd, ...options }: SpeechOptions): void {
+  speak(text: string, { onStart, onEnd, ...options }: SpeechOptions): void {
     this.spoken.push({ text, ...options });
     this.log.push(`say:${text}`);
+    if (onStart) this.starts.push(onStart);
     if (onEnd) this.ends.push(onEnd);
+  }
+
+  /** The browser reports that the next word that was waiting has started to be heard. */
+  start(count = 1): void {
+    for (let i = 0; i < count; i += 1) this.starts.shift()?.();
   }
 
   cancel(): void {
