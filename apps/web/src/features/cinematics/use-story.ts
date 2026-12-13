@@ -48,6 +48,8 @@ export function useStory(view: DisplayView | null, options: UseStoryOptions): St
   const phase = view?.flow.phase;
   const filmPhase = phase === 'intro' || phase === 'ending' ? phase : null;
   const paused = view?.flow.paused ?? false;
+  // The teacher asked for the film again: a new number starts a new film.
+  const replays = view?.flow.storyReplays ?? 0;
   const [runner] = useState(() => new StoryRunner());
   const director = useSyncExternalStore(runner.subscribe, runner.getDirector, () => null);
 
@@ -58,7 +60,7 @@ export function useStory(view: DisplayView | null, options: UseStoryOptions): St
     latest.current = { view, audio, now };
   });
 
-  // One film per visit to the opening or the ending.
+  // One film per visit to the opening or the ending, and a new one each time the teacher replays it.
   useEffect(() => {
     if (!filmPhase) return;
     const { view: startView, audio: startAudio, now: startNow } = latest.current;
@@ -66,7 +68,7 @@ export function useStory(view: DisplayView | null, options: UseStoryOptions): St
     if (!script) return;
     runner.enter(script, startAudio, startNow);
     return () => runner.leave();
-  }, [runner, filmPhase]);
+  }, [runner, filmPhase, replays]);
 
   useEffect(() => {
     director?.setPaused(paused);

@@ -31,6 +31,7 @@ export function describeEvent(event: Pick<AuditEventView, 'type' | 'data'>): str
     case 'game_started':
     case 'paused':
     case 'resumed':
+    case 'story_replayed':
     case 'session_finished':
     case 'session_aborted':
     case 'devices_revoked':

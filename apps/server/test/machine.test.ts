@@ -246,6 +246,52 @@ describe('state machine — team renaming', () => {
   });
 });
 
+describe('replaying the story', () => {
+  async function stateAt(phase: Phase): Promise<EngineState> {
+    let state = await freshState();
+    for (let step = 0; step < 120 && state.phase !== phase; step += 1) state = advance(state);
+    expect(state.phase).toBe(phase);
+    return state;
+  }
+
+  it.each(['intro', 'ending'] as const)(
+    'counts a replay in the %s and keeps the phase, the version moves on',
+    async (phase) => {
+      const state = await stateAt(phase);
+      const result = reduce(state, { type: 'replay_story' }, ctx);
+      if (!result.ok) throw new Error(result.error.message);
+      expect(result.state.phase).toBe(phase);
+      expect(result.state.storyReplays).toBe(1);
+      expect(result.state.version).toBe(state.version + 1);
+      expect(result.events).toEqual([{ type: 'story_replayed', data: { phase } }]);
+      const again = apply(result.state, { type: 'replay_story' });
+      expect(again.storyReplays).toBe(2);
+    },
+  );
+
+  it('is refused on every live screen that is not a film', async () => {
+    for (const phase of PHASES.filter((p) => p !== 'intro' && p !== 'ending' && p !== 'finished')) {
+      const state = await stateAt(phase);
+      const result = reduce(state, { type: 'replay_story' }, ctx);
+      expect(result.ok, phase).toBe(false);
+      if (!result.ok) expect(result.error.code).toBe('INVALID_TRANSITION');
+      expect(allowedCommands(state)).not.toContain('replay_story');
+    }
+  });
+
+  it('waits for the teacher to resume when the game is paused', async () => {
+    const paused = apply(await stateAt('intro'), { type: 'pause' });
+    const result = reduce(paused, { type: 'replay_story' }, ctx);
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error.code).toBe('GAME_PAUSED');
+  });
+
+  it('is offered in the opening and the ending', async () => {
+    expect(allowedCommands(await stateAt('intro'))).toContain('replay_story');
+    expect(allowedCommands(await stateAt('ending'))).toContain('replay_story');
+  });
+});
+
 describe('allowedCommands and nextStep', () => {
   it('advertise exactly what the machine accepts (checked against reduce at every step)', async () => {
     let state = await freshState();
@@ -258,6 +304,7 @@ describe('allowedCommands and nextStep', () => {
         rename_team: { type: 'rename_team', teamId: state.teams[0]!.id, name: `Team ${step}` },
         reopen_answer: { type: 'reopen_answer', teamId: state.teams[0]!.id },
         manual_answer: { type: 'manual_answer', teamId: state.teams[0]!.id, option: 'A' },
+        replay_story: { type: 'replay_story' },
         end_session: { type: 'end_session', expectedVersion: state.version },
       };
       for (const type of TEACHER_COMMAND_TYPES) {

@@ -59,7 +59,14 @@ export function teacherTeams(scores: readonly number[] = []): TeacherTeamView[] 
 }
 
 export function flow(overrides: Partial<FlowView> = {}): FlowView {
-  return { phase: 'lobby', paused: false, status: 'active', question: null, ...overrides };
+  return {
+    phase: 'lobby',
+    paused: false,
+    status: 'active',
+    question: null,
+    storyReplays: 0,
+    ...overrides,
+  };
 }
 
 /** A flow that sits inside the first emoji question. */

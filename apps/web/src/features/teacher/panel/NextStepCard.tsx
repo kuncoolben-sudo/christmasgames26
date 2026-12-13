@@ -10,7 +10,7 @@ import type { CommandResult } from '../../../lib/realtime';
 import { t } from '../../../i18n';
 import { phaseLabel } from '../phase-groups';
 
-type Action = 'advance' | 'pause' | 'resume' | 'end';
+type Action = 'advance' | 'pause' | 'resume' | 'replay' | 'end';
 
 export interface NextStepCardProps {
   view: TeacherView;
@@ -19,6 +19,8 @@ export interface NextStepCardProps {
   onAdvance: () => Promise<CommandResult>;
   onPause: () => Promise<CommandResult>;
   onResume: () => Promise<CommandResult>;
+  /** Plays the opening or the ending film again on the projector. */
+  onReplayStory: () => Promise<CommandResult>;
   onEnd: () => Promise<CommandResult>;
 }
 
@@ -33,6 +35,7 @@ export function NextStepCard({
   onAdvance,
   onPause,
   onResume,
+  onReplayStory,
   onEnd,
 }: NextStepCardProps) {
   const [pending, setPending] = useState<Action | null>(null);
@@ -112,6 +115,18 @@ export function NextStepCard({
               onClick={() => void run('pause', onPause)}
             >
               {t('panel.pause')}
+            </Button>
+          ) : null}
+          {allowed.has('replay_story') ? (
+            <Button
+              variant="secondary"
+              icon="refresh"
+              data-testid="replay-story"
+              disabled={!connected}
+              loading={pending === 'replay'}
+              onClick={() => void run('replay', onReplayStory)}
+            >
+              {t('panel.replayStory')}
             </Button>
           ) : null}
           {allowed.has('resume') ? (

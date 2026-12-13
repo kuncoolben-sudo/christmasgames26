@@ -96,6 +96,30 @@ describe('useStory', () => {
     expect(audio.stopCue).toHaveBeenCalledWith('amb-wind', expect.anything());
   });
 
+  it('starts the film over from its first shot when the teacher replays it', () => {
+    const audio = fakeAudio();
+    const { result, rerender } = renderHook(
+      ({ replays }) =>
+        useStory(displayView({ flow: flow({ phase: 'intro', storyReplays: replays }) }), {
+          ready: true,
+          audio,
+          now,
+        }),
+      { initialProps: { replays: 0 } },
+    );
+    advance(10);
+    const first = result.current;
+    expect(first?.seconds).toBeGreaterThan(9);
+    rerender({ replays: 1 });
+    advance(1);
+    expect(result.current).not.toBe(first);
+    expect(result.current?.seconds).toBeLessThan(2);
+    // The same number again changes nothing.
+    const second = result.current;
+    rerender({ replays: 1 });
+    expect(result.current).toBe(second);
+  });
+
   it('tells the ending that fits the battle: beaten at 0 strength, worn out above it', () => {
     const caption = (hp: number) => {
       const { result } = renderHook(() => {

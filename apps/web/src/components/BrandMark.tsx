@@ -1,6 +1,5 @@
 import { cx } from '../lib/cx';
 import { t } from '../i18n';
-import { Icon } from './Icon';
 
 export interface BrandMarkProps {
   /** `night` is for the dark projector surface. */
@@ -13,14 +12,16 @@ export function BrandMark({ surface = 'snow', size = 'md', className }: BrandMar
   const large = size === 'lg';
   return (
     <div className={cx('flex items-center gap-3', className)}>
-      <span
+      <img
+        src="/images/school-logo.webp"
+        alt=""
+        width={640}
+        height={512}
         className={cx(
-          'grid shrink-0 place-items-center rounded-full border-3 border-cherry-800 bg-cherry-600 text-gold-400',
-          large ? 'size-16' : 'size-11',
+          'shrink-0 rounded-clay-sm border-3 border-cherry-800 bg-snow-50 object-cover',
+          large ? 'h-16 w-20' : 'h-11 w-14',
         )}
-      >
-        <Icon name="star" className={cx('fill-current', large ? 'size-9' : 'size-6')} />
-      </span>
+      />
       <span className="min-w-0">
         <span
           className={cx(

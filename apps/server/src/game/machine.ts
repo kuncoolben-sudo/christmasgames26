@@ -206,6 +206,16 @@ export function reduce(
     case 'submit_answer':
       return submitAnswer(state, command, ctx);
 
+    case 'replay_story':
+      if (state.phase !== 'intro' && state.phase !== 'ending')
+        return reject('INVALID_TRANSITION', 'There is no film to replay on this screen');
+      if (state.paused) return reject('GAME_PAUSED', 'The game is paused — resume first');
+      return {
+        ok: true,
+        state: touch(state, ctx, { storyReplays: state.storyReplays + 1 }),
+        events: [{ type: 'story_replayed', data: { phase: state.phase } }],
+      };
+
     case 'end_session':
       return {
         ok: true,
@@ -225,6 +235,7 @@ export function allowedCommands(state: EngineState): TeacherCommandType[] {
   if (state.paused) return ['resume', 'rename_team', 'end_session'];
   const commands: TeacherCommandType[] = ['advance'];
   if (state.phase !== 'lobby') commands.push('pause');
+  if (state.phase === 'intro' || state.phase === 'ending') commands.push('replay_story');
   commands.push('rename_team');
   const cursor = state.question;
   // Reopening needs an answer to take back; a manual answer needs a question that is taking answers (or a team

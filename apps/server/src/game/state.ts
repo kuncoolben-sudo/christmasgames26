@@ -81,6 +81,11 @@ export interface EngineState {
    * question closed. Cleared whenever the question changes.
    */
   reopened: string[];
+  /**
+   * How many times the teacher replayed the opening or ending film. Shipped in the flow view so the projector starts the
+   * film over; deliberately not persisted (a restarted server begins again at 0, and the film simply plays once more).
+   */
+  storyReplays: number;
   deviceEpoch: number;
   createdAt: string;
   updatedAt: string;
@@ -114,6 +119,7 @@ export function createInitialState(input: NewSessionInput): EngineState {
     teams: input.teams,
     answers: [],
     reopened: [],
+    storyReplays: 0,
     deviceEpoch: 0,
     createdAt: at,
     updatedAt: at,

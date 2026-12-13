@@ -49,6 +49,7 @@ describe('ScannerPage', () => {
               phase: 'emoji_question',
               paused: false,
               status: 'active',
+              storyReplays: 0,
               question: { activity: 'emoji_challenge', index: 0, total: 10, status: 'open' },
             },
           }),
