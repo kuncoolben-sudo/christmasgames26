@@ -1,5 +1,8 @@
 # Christmas Reindeer Race — Santa's Gift Rescue
 
+> 🇹🇭 **ภาษาไทย:** [README.th.md](README.th.md) (Thai translations of the README, GDD, card guide, deployment guide and Phase 6 report;
+> the English files stay authoritative).
+
 A web-based, full-3D-cartoon educational Christmas game for classrooms. The Grinch has beaten Santa and stolen every
 present; **ten teams of reindeer** help Santa chase him and win them back through three activities —
 a **Christmas Emoji Challenge** (English vocabulary with audio), **Santa's Picture Quiz** (Thai, four image choices) and
