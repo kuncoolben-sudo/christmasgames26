@@ -1,6 +1,6 @@
 /**
- * Pre-generates the natural voice of the vocabulary: one MP3 per English word the display reads aloud (the four answer
- * words of every Christmas Emoji Challenge question), made with Azure Speech.
+ * Pre-generates the natural voice of the vocabulary: one MP3 per English word or sentence the display reads aloud (the four answer
+ * words of every Christmas Emoji Challenge question, and the question and four answers of every Battle of Christmas question), made with Azure Speech.
  *
  *   AZURE_SPEECH_KEY=... AZURE_SPEECH_REGION=southeastasia npm run speech:build
  *   npm run speech:build -- --dry        list the words and the character count, no key needed
@@ -35,7 +35,10 @@ import { fileURLToPath } from 'node:url';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const outDir = join(repoRoot, 'apps', 'web', 'public', 'speech');
-const questionsFile = join(repoRoot, 'content', 'questions', 'emoji-challenge.json');
+/** The two activities in English: what the display reads aloud is the question (boss only) and the four answers. */
+const questionFiles = ['emoji-challenge.json', 'boss-battle.json'].map((name) =>
+  join(repoRoot, 'content', 'questions', name),
+);
 const args = new Set(process.argv.slice(2));
 
 const KEY = process.env.AZURE_SPEECH_KEY;
@@ -60,12 +63,15 @@ function hasFfmpeg() {
 const NORMALIZE_LOUDNESS = hasFfmpeg();
 
 function collectWords() {
-  const data = JSON.parse(readFileSync(questionsFile, 'utf8'));
   const words = new Map();
-  for (const question of data.questions) {
-    for (const option of question.options) {
-      if (option.text && option.text.trim() !== '')
-        words.set(normalize(option.text), option.text.trim());
+  const add = (text) => {
+    if (typeof text === 'string' && text.trim() !== '') words.set(normalize(text), text.trim());
+  };
+  for (const file of questionFiles) {
+    const data = JSON.parse(readFileSync(file, 'utf8'));
+    for (const question of data.questions) {
+      add(question.prompt.text); // the boss question; the emoji challenge has an emoji instead
+      for (const option of question.options) add(option.text);
     }
   }
   return words;
