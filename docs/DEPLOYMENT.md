@@ -344,3 +344,29 @@ production-mode server and serves it with `vercel.json`'s own headers and rewrit
 | After a deploy the lesson looks a step behind | someone deployed mid-lesson, or a second server shares the database (§6.1) | stop the extra server; reconnect every device (*Disconnect all devices* on the dashboard, then pair again) so they load the lesson fresh |
 | A `dropped an answer change` line at level `error` in the logs | two instances overlapped on a deploy and one answer was written by both | harmless by itself (the unique index protected the data); it is the signature of rule 1 or 2 of §6.1 being broken — look for what else was running |
 | You need to go back | a bad deploy | Vercel *Instant Rollback* / Render *Rollback* (§4); a migration is never rolled back, which is why it must work with the old version |
+
+## 11. A natural voice for the vocabulary (Azure Speech)
+
+By default the display reads the four English words of the Christmas Emoji Challenge with **the browser's own voice**: it
+differs from computer to computer, can be quiet, and does not sound natural. The game can instead play **recorded neural-voice
+MP3 files** — the same voice, at the same loudness, on every computer — and it does so automatically once the files exist.
+
+How it works ([`recorded-speech.ts`](../apps/web/src/features/audio/recorded-speech.ts)): for each word the page looks it up in
+`/speech/manifest.json`; a word with a file is played from the file at the volume the teacher set; a word without one (or a file
+that cannot be played) is read by the browser's voice, exactly as before. With no `speech/` folder at all nothing changes.
+
+**Make the files once** (and again only when the words in `content/questions/emoji-challenge.json` change):
+
+1. Create a free **Speech** resource in the Azure portal (region `southeastasia`; the free tier gives 0.5 million characters a
+   month — the 23 words are about 130 characters). Copy one of its two **Keys**. Never paste the key into a chat or commit it.
+2. GitHub → *Settings → Secrets and variables → Actions → New repository secret*: `AZURE_SPEECH_KEY` (the key) and
+   `AZURE_SPEECH_REGION` (`southeastasia`).
+3. *Actions → "Build the vocabulary voice (Azure Speech)" → Run workflow.* It makes the MP3 files, brings them to the same
+   loudness with `ffmpeg`, and commits them to `main` under `apps/web/public/speech/`; Vercel then publishes them.
+   (Or on your own computer: `AZURE_SPEECH_KEY=… AZURE_SPEECH_REGION=… npm run speech:build`; `-- --dry` lists the words,
+   `-- --voices` lists the voices your key can use.)
+
+The voice is `en-GB-MaisieNeural` (a British child's voice) at −25 % speed; change it with the environment variables
+`AZURE_VOICE`, `AZURE_RATE` and `AZURE_PITCH`. **Not verified:** this pipeline has never been run against Azure (no key was
+available when it was written), and nobody has listened to the result; listen to it on the projector computer's speakers.
+The workflow pushes straight to `main`; if `main` is protected, run the script locally and open a pull request instead.

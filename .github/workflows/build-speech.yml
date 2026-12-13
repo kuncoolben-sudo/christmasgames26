@@ -1,0 +1,39 @@
+name: Build the vocabulary voice (Azure Speech)
+
+# Run by hand from the Actions tab. Makes the MP3 files of the English vocabulary with Azure Speech, commits them to
+# main (apps/web/public/speech) and Vercel then publishes them. Only new or changed words are generated.
+# Needs the repository secrets AZURE_SPEECH_KEY and AZURE_SPEECH_REGION (docs/DEPLOYMENT.md §11).
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  speech:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install ffmpeg (brings every word to the same loudness)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - name: Generate the speech files
+        run: node scripts/build-speech.mjs
+        env:
+          AZURE_SPEECH_KEY: ${{ secrets.AZURE_SPEECH_KEY }}
+          AZURE_SPEECH_REGION: ${{ secrets.AZURE_SPEECH_REGION }}
+      - name: Commit the files
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add apps/web/public/speech
+          if git diff --cached --quiet; then
+            echo "No changes."
+          else
+            git commit -m "Update the generated vocabulary voice"
+            git push
+          fi

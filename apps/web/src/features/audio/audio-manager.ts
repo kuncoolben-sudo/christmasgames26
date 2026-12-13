@@ -3,6 +3,7 @@ import { CUES, type CueId, type MusicId, type SfxId } from '@reindeer/sound';
 import { resolveStore, type KeyValueStore } from '../../lib/storage';
 import { CueBank } from './cue-bank';
 import { MusicChannel, type MusicChannelOptions } from './music-channel';
+import { withRecordedVoice } from './recorded-speech';
 
 /**
  * Audio Manager (Howler.js).
@@ -142,7 +143,7 @@ export class AudioManager {
 
   constructor(
     prefs: KeyValueStore = resolveStore(() => window.localStorage),
-    speech: SpeechPort | null = browserSpeech(),
+    speech: SpeechPort | null = withRecordedVoice(browserSpeech()),
     options: AudioManagerOptions = {},
   ) {
     this.prefs = prefs;
