@@ -64,6 +64,14 @@ describe('VideoTestPage', () => {
     expect(screen.getByRole('button', { name: /^1\. / })).not.toHaveAttribute('aria-current');
   });
 
+  it('links to the 3D opening the game uses, to compare', () => {
+    setup();
+    expect(screen.getByRole('link', { name: 'the original 3D opening' })).toHaveAttribute(
+      'href',
+      '/story?film=intro&play=1',
+    );
+  });
+
   it('says so when the video cannot be loaded', () => {
     const { video } = setup();
     act(() => {

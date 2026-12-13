@@ -85,6 +85,17 @@ export default function VideoTestPage() {
         ) : null}
       </div>
 
+      <p className="text-lg text-ink-soft">
+        To compare, watch the opening the game uses now:{' '}
+        <a
+          href="/story?film=intro&play=1"
+          className="font-semibold text-holly-700 underline underline-offset-4"
+        >
+          the original 3D opening
+        </a>
+        .
+      </p>
+
       <label className="flex min-h-12 items-center gap-2 text-lg font-semibold text-ink">
         <input
           type="checkbox"
