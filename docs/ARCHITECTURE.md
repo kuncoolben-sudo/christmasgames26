@@ -460,7 +460,10 @@ deliberately **not** part of `check`; see [Risks & testing](RISKS_AND_TESTING.md
   the browser's own speech synthesis (`AudioManager.pronounce`, Web Speech). It needs no files, but the voice differs from
   computer to computer, a computer with no English voice stays silent (the screen then says so), and it follows the
   *Enable sound* gate like everything else. **Recorded clips were not made in Phase 5** (nobody has recorded them): they
-  would replace it behind the same call ([GDD Q7](GDD.md)).
+  replace it behind the same call ([GDD Q7](GDD.md)). Since then the page plays pre-generated neural-voice MP3 files
+  (`apps/web/public/speech`, `recorded-speech.ts`) for every word that has one and keeps the browser's voice for the rest;
+  **the files do not exist until the owner runs the Azure build** ([DEPLOYMENT §11](DEPLOYMENT.md)), so today the browser
+  voice is still what is heard.
 * **The films restart if the display reloads in the middle of one** (the film clock lives in the page, not on the server),
   and **their Thai captions have not been read by a Thai teacher**.
 * **Picture quiz images**: the 40 pictures in `apps/web/public/images/picture-quiz/` (512 × 512 WebP, ≈ 260 KB in total) are
