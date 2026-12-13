@@ -43,8 +43,8 @@ export const MUSIC_FADE_MS = 1200;
 const DUCK_FADE_MS = 250;
 /** … and returns a little more slowly, so it does not pump. */
 const RELEASE_FADE_MS = 700;
-/** The music's level while words are spoken, as a share of its normal level. */
-const SPEECH_DUCK = 0.3;
+/** The music's level while words are spoken, as a share of its normal level (low, so the words stand out in a classroom). */
+const SPEECH_DUCK = 0.15;
 /** If the browser never says a word has ended (it sometimes does not), the music returns after this long per word. */
 const SPEECH_SAFETY_MS_PER_WORD = 4000;
 const SPEECH_SAFETY_MS_BASE = 1500;
@@ -100,6 +100,11 @@ export function browserSpeech(): SpeechPort | null {
 /** A little slower than conversation: the words are for learners. */
 const SPEECH_RATE = 0.85;
 const DEFAULT_SPEECH_LANG = 'en-US';
+/**
+ * The voice is played louder than the master volume says: a spoken word is thin next to music and effects, and the
+ * browser's voice (and a recording) cannot be amplified past full volume. At the default level (0.8) the voice is at full.
+ */
+const SPEECH_BOOST = 1.5;
 
 function clamp01(value: number): number {
   return Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : DEFAULT_VOLUME;
@@ -312,7 +317,7 @@ export class AudioManager {
     for (const word of spoken) {
       this.speech.speak(word, {
         lang: options.lang ?? DEFAULT_SPEECH_LANG,
-        volume: this.state.volume,
+        volume: clamp01(this.state.volume * SPEECH_BOOST),
         rate: SPEECH_RATE,
         onEnd: () => {
           // The end of a word that was cut off belongs to an earlier run and says nothing about this one.
