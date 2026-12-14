@@ -49,6 +49,7 @@ function ScannerLive({
       onUnpair={() => onUnpair()}
       checkCard={(payload) => client.checkCard(payload)}
       submitAnswer={(request) => client.submitAnswer(request)}
+      sendCommand={(command) => client.sendCommand(command)}
     />
   );
 }

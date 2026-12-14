@@ -8,6 +8,7 @@ import {
   fail,
   scanCheckRequestSchema,
   scanSubmitRequestSchema,
+  scannerCommandSchema,
   teacherCommandSchema,
   type Ack,
   type Presence,
@@ -366,6 +367,31 @@ export function createRealtime(httpServer: HttpServer, ctx: ServerContext): Real
           } catch (error) {
             logger.error({ err: error, sessionId }, 'scan:submit failed');
             reply(ack, fail('INTERNAL', 'The answer could not be processed'));
+          }
+        })();
+      });
+
+      // The teacher's phone runs the lesson too: the next step and the end of the game, nothing else. The schema
+      // admits only those two; the engine checks the step is legal and `expectedVersion` is current, exactly as for
+      // the dashboard, and records the scanner as the actor (docs/SECURITY.md §3).
+      socket.on('scan:command', (first: unknown, second: unknown) => {
+        const { payload, ack } = payloadAndAck(first, second);
+        const parsed = scannerCommandSchema.safeParse(payload);
+        if (!parsed.success) {
+          reply(ack, fail('INVALID_PAYLOAD', 'That command is not valid'));
+          return;
+        }
+        void (async () => {
+          try {
+            const engine = sessions.peek(sessionId) ?? (await sessions.get(sessionId));
+            if (!engine) {
+              reply(ack, fail('NOT_FOUND', 'Session not found'));
+              return;
+            }
+            reply(ack, engine.dispatch(parsed.data, { role: 'scanner', id: actorId }));
+          } catch (error) {
+            logger.error({ err: error, sessionId }, 'scan:command failed');
+            reply(ack, fail('INTERNAL', 'The command could not be processed'));
           }
         })();
       });

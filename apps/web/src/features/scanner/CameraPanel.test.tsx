@@ -71,13 +71,17 @@ function mount(options: { view?: ScannerView; submit?: SubmitAnswer } = {}) {
     /** The teacher moves the game on: the phone gets a new view. */
     setView: (next: ScannerView) => utils.rerender(<CameraPanel {...props(next)} />),
     /** Taps "Start camera" and lets the camera and the card reader open. */
-    async startCamera() {
+    async startCamera(start: { showLetters?: boolean } = {}) {
       await userEvent.click(screen.getByRole('button', { name: 'Start camera' }));
       await act(async () => {
         await flush();
         worker().reply({ type: 'ready', decoder: 'zxing' });
         await flush();
       });
+      // The letters start hidden in the game; these tests are about which letter is sent, so they show them.
+      if (start.showLetters !== false) {
+        await userEvent.click(screen.getByRole('button', { name: 'Show answers' }));
+      }
     },
     /** One look at the picture, with what the camera "saw" in it. */
     async look(seen = analysis()) {
@@ -310,5 +314,41 @@ describe('between questions', () => {
     expect(s.submit).not.toHaveBeenCalled();
     expect(screen.getByLabelText('Team 7 Cupid: answer C')).toBeInTheDocument();
     expect(screen.queryByTestId('answered-summary')).not.toBeInTheDocument();
+  });
+});
+
+describe('the full-screen camera', () => {
+  it('fills the screen while live, and goes back into its card when stopped', async () => {
+    const panel = mount();
+    expect(screen.getByTestId('camera-stage')).toHaveAttribute('data-fullscreen', 'false');
+    await panel.startCamera();
+    expect(screen.getByTestId('camera-stage')).toHaveAttribute('data-fullscreen', 'true');
+    expect(screen.getAllByRole('button', { name: 'Stop camera' })).toHaveLength(1);
+    await userEvent.click(screen.getByRole('button', { name: 'Stop camera' }));
+    expect(screen.getByTestId('camera-stage')).toHaveAttribute('data-fullscreen', 'false');
+    expect(screen.getByRole('button', { name: 'Start camera' })).toBeInTheDocument();
+  });
+
+  it('hides the letters at first: a tile says a card is read and that it was sent, never which letter', async () => {
+    const panel = mount();
+    await panel.startCamera({ showLetters: false });
+    expect(screen.getByTestId('team-readings')).toHaveAttribute('data-letters', 'hidden');
+    await panel.hold('T07', 'C');
+    expect(panel.submit).toHaveBeenCalledTimes(1);
+    expect(await screen.findByTestId('answer-line-7')).toHaveTextContent('Answered');
+    expect(screen.getByTestId('answer-note')).toHaveTextContent('Team 7 Cupid: answer sent.');
+    const tile = screen.getByTestId('reading-7');
+    expect(tile).not.toHaveTextContent('C');
+    expect(tile.getAttribute('aria-label') ?? '').not.toMatch(/\bC\b/);
+    expect(screen.getByTestId('card-overlay')).not.toHaveTextContent('C');
+
+    // The teacher shows them; the same tile now names the letter, and the switch says it can hide them again.
+    await userEvent.click(screen.getByRole('button', { name: 'Show answers' }));
+    expect(screen.getByTestId('team-readings')).toHaveAttribute('data-letters', 'shown');
+    expect(screen.getByTestId('answer-line-7')).toHaveTextContent('Sent C');
+    expect(screen.getByRole('button', { name: 'Hide answers' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
   });
 });

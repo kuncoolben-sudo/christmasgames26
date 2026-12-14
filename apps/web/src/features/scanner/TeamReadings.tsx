@@ -33,6 +33,13 @@ export interface TeamReadingsProps {
   /** Teams whose card the game server has recognised (`scan:check`). */
   verified?: ReadonlySet<number>;
   answering?: AnswerTiles;
+  /**
+   * Hide the letters (Plickers style): a tile says that a card is read and that the team has answered, never which
+   * letter. The class may see the teacher's phone; the projector keeps the answers secret until the reveal too.
+   */
+  hideLetters?: boolean;
+  /** Five small tiles to a row, for the full-screen camera. */
+  compact?: boolean;
 }
 
 interface Look {
@@ -43,7 +50,7 @@ interface Look {
   spoken: string;
 }
 
-function lookOf(team: TeamInfo, card: TrackedCard | undefined): Look {
+function lookOf(team: TeamInfo, card: TrackedCard | undefined, hideLetters: boolean): Look {
   const params = { no: team.teamNo, name: team.name };
   if (!card) {
     return {
@@ -54,6 +61,14 @@ function lookOf(team: TeamInfo, card: TrackedCard | undefined): Look {
     };
   }
   const faded = card.visible ? '' : ' opacity-60';
+  if (card.state === 'steady' && card.option && hideLetters) {
+    return {
+      box: `bg-holly-100 border-holly-700 text-holly-800${faded}`,
+      text: '•',
+      label: t('scanner.team.seenShort'),
+      spoken: t('scanner.team.seen', params),
+    };
+  }
   if (card.state === 'steady' && card.option) {
     return {
       box: `bg-holly-100 border-holly-700 text-holly-800${faded}`,
@@ -65,7 +80,7 @@ function lookOf(team: TeamInfo, card: TrackedCard | undefined): Look {
   if (card.state === 'settling') {
     return {
       box: `bg-gold-100 border-gold-700 text-gold-700${faded}`,
-      text: card.latest ?? '…',
+      text: hideLetters ? '…' : (card.latest ?? '…'),
       label: t('scanner.team.readingShort'),
       spoken: t('scanner.team.reading', params),
     };
@@ -95,8 +110,21 @@ interface StatusLine {
   spoken: string;
 }
 
-function statusLine(team: TeamInfo, status: TileStatus, tappable: boolean): StatusLine | null {
+function statusLine(
+  team: TeamInfo,
+  status: TileStatus,
+  tappable: boolean,
+  hideLetters: boolean,
+): StatusLine | null {
   const params = { no: team.teamNo, name: team.name };
+  if (hideLetters && (status.kind === 'sent' || status.kind === 'already')) {
+    return {
+      tone: status.kind === 'sent' ? 'ok' : 'warn',
+      icon: 'check',
+      text: t('scanner.tile.answered'),
+      spoken: t('scanner.team.answeredSpoken', params),
+    };
+  }
   switch (status.kind) {
     case 'sending':
       return { tone: 'info', icon: 'loader', text: t('scanner.tile.sending'), spoken: '' };
@@ -170,15 +198,26 @@ function refusalSpoken(team: TeamInfo, submission: Submission | undefined): stri
 }
 
 /** Ten tiles, one per team, each showing the letter that team's card is turned to right now — and its answer. */
-export function TeamReadings({ teams, cards, verified, answering }: TeamReadingsProps) {
+export function TeamReadings({
+  teams,
+  cards,
+  verified,
+  answering,
+  hideLetters = false,
+  compact = false,
+}: TeamReadingsProps) {
   const byTeam = new Map(cards.map((card) => [card.teamNo, card]));
   return (
-    <ul className="grid grid-cols-2 gap-2" data-testid="team-readings">
+    <ul
+      className={cx('grid gap-2', compact ? 'grid-cols-5 gap-1.5' : 'grid-cols-2')}
+      data-testid="team-readings"
+      data-letters={hideLetters ? 'hidden' : 'shown'}
+    >
       {[...teams]
         .sort((a, b) => a.teamNo - b.teamNo)
         .map((team) => {
           const card = byTeam.get(team.teamNo);
-          const look = lookOf(team, card);
+          const look = lookOf(team, card, hideLetters);
           const checked = verified?.has(team.teamNo) === true;
           const submission = answering?.submissions.get(team.teamNo);
           const status = answering
@@ -197,7 +236,7 @@ export function TeamReadings({ teams, cards, verified, answering }: TeamReadings
             status.kind !== 'sending' &&
             !hasAnswer(status) &&
             answering.canAnswer.has(team.teamNo);
-          const line = statusLine(team, status, canTap);
+          const line = statusLine(team, status, canTap, hideLetters);
           const spoken =
             status.kind === 'refused'
               ? refusalSpoken(team, submission)
@@ -206,7 +245,37 @@ export function TeamReadings({ teams, cards, verified, answering }: TeamReadings
                 : look.spoken;
           const label = checked ? `${spoken} ${t('scanner.team.verified')}` : spoken;
 
-          const content = (
+          const content = compact ? (
+            <>
+              <span
+                aria-hidden="true"
+                className="flex items-center gap-0.5 text-xs font-bold text-ink"
+              >
+                {team.teamNo}
+                <span>{team.emoji}</span>
+                {checked ? <Icon name="check" className="size-3 text-holly-800" /> : null}
+              </span>
+              <span aria-hidden="true" className="font-display text-2xl leading-none font-bold">
+                {look.text}
+              </span>
+              {line ? (
+                <span
+                  aria-hidden="true"
+                  data-testid={`answer-line-${team.teamNo}`}
+                  className={cx(
+                    'flex max-w-full items-center gap-0.5 text-[0.7rem] leading-tight font-semibold',
+                    TONE[line.tone],
+                  )}
+                >
+                  <Icon
+                    name={line.icon}
+                    className={cx('size-3 shrink-0', status.kind === 'sending' && 'animate-spin')}
+                  />
+                  <span className="truncate">{line.text}</span>
+                </span>
+              ) : null}
+            </>
+          ) : (
             <>
               <span aria-hidden="true">{team.emoji}</span>
               <span aria-hidden="true" className="min-w-0 flex-1 text-left leading-tight">
@@ -234,7 +303,9 @@ export function TeamReadings({ teams, cards, verified, answering }: TeamReadings
             </>
           );
           const boxClass = cx(
-            'flex min-h-14 w-full items-center gap-2 rounded-clay-sm border-2 px-3 py-1',
+            compact
+              ? 'flex min-h-16 w-full flex-col items-center justify-center gap-0.5 rounded-clay-sm border-2 px-0.5 py-1'
+              : 'flex min-h-14 w-full items-center gap-2 rounded-clay-sm border-2 px-3 py-1',
             look.box,
           );
 
@@ -253,8 +324,12 @@ export function TeamReadings({ teams, cards, verified, answering }: TeamReadings
                   onClick={() => answering?.onSend(shown)}
                   aria-label={t(
                     status.kind === 'failed' || status.kind === 'refused'
-                      ? 'scanner.tile.retryLabel'
-                      : 'scanner.tile.sendLabel',
+                      ? hideLetters
+                        ? 'scanner.tile.retryLabelHidden'
+                        : 'scanner.tile.retryLabel'
+                      : hideLetters
+                        ? 'scanner.tile.sendLabelHidden'
+                        : 'scanner.tile.sendLabel',
                     { no: team.teamNo, name: team.name, letter: shown.option },
                   )}
                   className={cx(boxClass, 'clay-pressable cursor-pointer touch-manipulation')}

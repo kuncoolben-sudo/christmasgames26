@@ -54,6 +54,13 @@ export const TEACHER_COMMAND_TYPES = [
 export type TeacherCommandType = (typeof TEACHER_COMMAND_TYPES)[number];
 
 /**
+ * The teacher commands the paired scanner phone may also send (`scan:command`): the next step and the end of the game,
+ * so the teacher can run a lesson from the phone in their hand. Every other command stays on the dashboard.
+ */
+export const SCANNER_COMMAND_TYPES = ['advance', 'end_session'] as const;
+export type ScannerCommandType = (typeof SCANNER_COMMAND_TYPES)[number];
+
+/**
  * What the next `advance` will do. The server chooses the key, the web app chooses the (localised) label.
  */
 export const NEXT_STEP_KEYS = [

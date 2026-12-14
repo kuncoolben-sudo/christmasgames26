@@ -15,6 +15,7 @@ import { t, type MessageKey } from '../../i18n';
 import { bannerFor } from '../display/banner';
 import { answerStateOf, type AnswerState } from './answer-state';
 import { CameraPanel } from './CameraPanel';
+import { ScannerControls, type SendScannerCommand } from './ScannerControls';
 import type { SubmitAnswer } from './use-answer-submission';
 import type { CheckCard } from './use-card-verification';
 
@@ -43,13 +44,21 @@ export interface ScannerScreenProps {
   checkCard?: CheckCard;
   /** Sends the answer a card shows (`scan:submit`). */
   submitAnswer?: SubmitAnswer;
+  /** Sends the teacher's Next step or End game from the phone (`scan:command`). */
+  sendCommand?: SendScannerCommand;
 }
 
 /**
  * The teacher's phone: paired and connected, showing the live game status and, below it, the camera that reads the
  * team cards and sends each answer to the game server while answers are open.
  */
-export function ScannerScreen({ state, onUnpair, checkCard, submitAnswer }: ScannerScreenProps) {
+export function ScannerScreen({
+  state,
+  onUnpair,
+  checkCard,
+  submitAnswer,
+  sendCommand,
+}: ScannerScreenProps) {
   const [confirmingUnpair, setConfirmingUnpair] = useState(false);
   const [cameraLive, setCameraLive] = useState(false);
   const now = useNowMs(1000);
@@ -95,11 +104,31 @@ export function ScannerScreen({ state, onUnpair, checkCard, submitAnswer }: Scan
             <p className="mt-1 text-lg text-ink-soft">{bannerFor(view.flow).detail}</p>
           </Card>
 
+          {/* The lesson controls sit here, and inside the full-screen camera while it is on (never both at once). */}
+          {sendCommand && !cameraLive && view.controls.length > 0 ? (
+            <Card heading={t('scanner.controls.heading')} headingId="scanner-controls">
+              <ScannerControls
+                view={view}
+                connected={state.status === 'connected'}
+                send={sendCommand}
+              />
+            </Card>
+          ) : null}
+
           <CameraPanel
             teams={view.teams}
             checkCard={checkCard}
             answering={submitAnswer ? { view, submit: submitAnswer } : undefined}
             onLiveChange={setCameraLive}
+            controls={
+              sendCommand ? (
+                <ScannerControls
+                  view={view}
+                  connected={state.status === 'connected'}
+                  send={sendCommand}
+                />
+              ) : undefined
+            }
           />
 
           {/* While the camera is live the same ten teams are shown with their letters, inside the camera card. */}

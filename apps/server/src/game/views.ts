@@ -1,10 +1,13 @@
-import type {
-  AuditEventView,
-  DisplayView,
-  FlowView,
-  Question,
-  ScannerView,
-  TeacherView,
+import {
+  SCANNER_COMMAND_TYPES,
+  type AuditEventView,
+  type DisplayView,
+  type FlowView,
+  type Question,
+  type ScannerCommandType,
+  type ScannerView,
+  type TeacherCommandType,
+  type TeacherView,
 } from '@reindeer/shared';
 import { allowedCommands, nextStep } from './machine';
 import type { RecentEvent } from './engine';
@@ -188,5 +191,11 @@ export function buildScannerView(state: EngineState): ScannerView {
       state.status === 'active' && !state.paused && state.question?.status === 'open',
     answeredTeamIds: teamsWithAnswers(state),
     reopenedTeamIds: [...state.reopened],
+    nextStep: nextStep(state),
+    controls: allowedCommands(state).filter(isScannerCommandType),
   };
+}
+
+function isScannerCommandType(type: TeacherCommandType): type is ScannerCommandType {
+  return (SCANNER_COMMAND_TYPES as readonly string[]).includes(type);
 }
