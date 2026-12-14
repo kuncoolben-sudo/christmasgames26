@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
+import { readdirSync } from 'node:fs';
+import path from 'node:path';
 import { createScratchDatabase, withDatabase } from '../lib/pg-admin';
-import { runToExit } from '../lib/proc';
+import { ROOT, runToExit } from '../lib/proc';
 import type { Ctx } from './context';
 
 /**
@@ -8,8 +10,15 @@ import type { Ctx } from './context';
  * code decides whether the new version goes live, so it must: apply everything on a fresh database, do nothing the
  * second time, be safe when two deploys race, and FAIL (non-zero) when it cannot reach the database.
  */
+/** How many migration files ship, counted from the folder so a new migration needs no change here. */
+function migrationCount(): number {
+  return readdirSync(path.join(ROOT, 'supabase', 'migrations')).filter((f) => f.endsWith('.sql'))
+    .length;
+}
+
 export async function migrations(ctx: Ctx): Promise<void> {
   const { report } = ctx;
+  const total = migrationCount();
   const migrationEnv = (url: string) => ({ DATABASE_URL: url, NODE_ENV: 'production' });
 
   const fresh = await createScratchDatabase(ctx.adminUrl, 'reindeer_ops_migrate');
@@ -17,11 +26,11 @@ export async function migrations(ctx: Ctx): Promise<void> {
     await report.step('applies every migration to an empty database', async () => {
       const run = await runToExit('migrate.js', migrationEnv(fresh.url));
       assert.equal(run.code, 0, run.output);
-      assert.match(run.output, /Applied 2, already applied 0/, run.output);
+      assert.match(run.output, new RegExp(`Applied ${total}, already applied 0`), run.output);
       const rows = await fresh.query<{ version: string }>(
         'select version from supabase_migrations.schema_migrations order by version',
       );
-      assert.equal(rows.length, 2, 'two migration files are recorded');
+      assert.equal(rows.length, total, 'every migration file is recorded');
       const tables = await fresh.query<{ t: string | null }>(
         "select to_regclass('public.game_sessions')::text as t",
       );
@@ -31,7 +40,7 @@ export async function migrations(ctx: Ctx): Promise<void> {
     await report.step('a second run changes nothing', async () => {
       const run = await runToExit('migrate.js', migrationEnv(fresh.url));
       assert.equal(run.code, 0, run.output);
-      assert.match(run.output, /Applied 0, already applied 2/, run.output);
+      assert.match(run.output, new RegExp(`Applied 0, already applied ${total}`), run.output);
     });
 
     await report.step(
@@ -72,9 +81,13 @@ export async function migrations(ctx: Ctx): Promise<void> {
       assert.equal(a.code, 0, a.output);
       assert.equal(b.code, 0, b.output);
       const applied = [a, b].map((r) => /Applied (\d+)/.exec(r.output)?.[1]).map(Number);
-      assert.equal(applied[0]! + applied[1]!, 2, `files applied in total: ${applied.join(' + ')}`);
+      assert.equal(
+        applied[0]! + applied[1]!,
+        total,
+        `files applied in total: ${applied.join(' + ')}`,
+      );
       const rows = await racing.query('select version from supabase_migrations.schema_migrations');
-      assert.equal(rows.length, 2);
+      assert.equal(rows.length, total);
     } finally {
       await racing.drop();
     }
