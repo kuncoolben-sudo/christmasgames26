@@ -2070,7 +2070,13 @@ async function main() {
         (await teacher.getByText('E2E second game').count()) === 0,
         'the deleted game is still listed after a reload',
       );
+      // An old link to the deleted game now says it cannot be found, with a way back to the list.
       await teacher.goto(panelUrl);
+      await teacher.getByText('We could not find that.').waitFor({ timeout: WAIT_MS });
+      await teacher.goto(`${WEB_ORIGIN}/teacher`);
+      await teacher.getByRole('link', { name: 'Open' }).first().click();
+      await teacher.waitForURL(/\/teacher\/sessions\/[^/]+$/, { timeout: WAIT_MS });
+      await teacher.getByTestId('session-title').waitFor({ timeout: WAIT_MS });
     });
 
     await step('teacher signs out; the control panel link then asks for a sign-in', async () => {
