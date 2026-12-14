@@ -280,6 +280,48 @@ describe('SessionManager', () => {
     inUse: () => false,
   });
 
+  it('deleteClosed writes what is still queued, removes the game, tells the listeners, and refuses an active game', async () => {
+    const store = createMemoryStore();
+    const teacher = await seedTeacher(store);
+    const { manager, queue } = await managerOver(store);
+    const { id } = await manager.create(teacher.id, 'Done');
+    await expect(manager.deleteClosed(id, teacher.id)).rejects.toMatchObject({
+      code: 'INVALID_TRANSITION',
+    });
+
+    const engine = (await manager.get(id))!;
+    engine.dispatch(
+      { type: 'end_session', expectedVersion: 0 },
+      { role: 'teacher', id: teacher.id },
+    );
+    expect(queue.isPending(id)).toBe(true); // the end is not written yet
+
+    const deleted: string[] = [];
+    manager.onDelete((sessionId) => deleted.push(sessionId));
+    await manager.deleteClosed(id, teacher.id);
+    expect(deleted).toEqual([id]);
+    expect(manager.peek(id)).toBeNull();
+    expect(await manager.get(id)).toBeNull();
+    expect(await store.sessions.load(id)).toBeNull();
+    expect(queue.isPending(id)).toBe(false);
+  });
+
+  it('deleteClosed: another teacher gets NOT_FOUND and the game stays', async () => {
+    const store = createMemoryStore();
+    const teacher = await seedTeacher(store);
+    const { manager } = await managerOver(store);
+    const { id } = await manager.create(teacher.id, 'Mine');
+    (await manager.get(id))!.dispatch(
+      { type: 'end_session', expectedVersion: 0 },
+      { role: 'teacher', id: teacher.id },
+    );
+    await manager.flush();
+    await expect(manager.deleteClosed(id, randomIds.uuid())).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
+    expect(await store.sessions.load(id)).not.toBeNull();
+  });
+
   it('evicts a closed session once it has been idle long enough and is fully written', async () => {
     const store = createMemoryStore();
     const teacher = await seedTeacher(store);
@@ -390,6 +432,7 @@ describe('SessionManager', () => {
             : store.sessions.load(sessionId),
         listByTeacher: (teacherId) => store.sessions.listByTeacher(teacherId),
         recentEvents: (sessionId, limit) => store.sessions.recentEvents(sessionId, limit),
+        deleteClosed: (sessionId, teacherId) => store.sessions.deleteClosed(sessionId, teacherId),
         persist: (input) =>
           down
             ? Promise.reject(new Error('Connection terminated unexpectedly'))

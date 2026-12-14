@@ -110,6 +110,11 @@ export const en = {
   'teacher.sessions.open': 'Open',
   'teacher.sessions.updated': 'Updated {time}',
   'teacher.sessions.loadError': 'Could not load your games.',
+  'teacher.sessions.delete': 'Delete',
+  'teacher.sessions.deleteLabel': 'Delete the game {title}',
+  'teacher.sessions.deleteConfirm':
+    'Delete this game for good? Its scores, answers and history are removed and cannot be brought back.',
+  'teacher.sessions.deleteYes': 'Delete for good',
   'session.status.active': 'In progress',
   'session.status.finished': 'Finished',
   'session.status.aborted': 'Ended early',

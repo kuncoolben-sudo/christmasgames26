@@ -545,6 +545,25 @@ describe('teacher commands over the socket', () => {
       error: { code: 'SESSION_CLOSED' },
     });
   });
+
+  it('deleting an ended game cuts off every screen still on it, and nothing can join it again', async () => {
+    const teacher = await connectOk(w.teacher());
+    const display = await w.display();
+    const deviceToken = await w.device('display');
+    expect(await teacher.command({ type: 'end_session', expectedVersion: 0 })).toMatchObject({
+      ok: true,
+    });
+    await display.until(() => display.disconnects.length > 0, 'display disconnected at the end');
+
+    await w.ctx.sessions.deleteClosed(w.sessionId, w.teacherId);
+    await teacher.until(() => teacher.disconnects.length > 0, 'teacher disconnected');
+    expect(teacher.disconnects).toEqual(['io server disconnect']);
+
+    // a teacher tab or a projector that tries to come back is told the game does not exist
+    expect(await w.teacher().connect()).toMatchObject({ ok: false, code: 'NOT_FOUND' });
+    const again = await openSocket(w.t.url, 'display', { token: deviceToken }).connect();
+    expect(again).toMatchObject({ ok: false });
+  });
 });
 
 describe('scan:check (Phase 2 dry run)', () => {
@@ -1350,6 +1369,7 @@ describe('reconnection and server restarts', () => {
       load: (id) => memory.sessions.load(id),
       listByTeacher: (teacherId) => memory.sessions.listByTeacher(teacherId),
       recentEvents: (id, limit) => memory.sessions.recentEvents(id, limit),
+      deleteClosed: (id, teacherId) => memory.sessions.deleteClosed(id, teacherId),
       persist: async (input) => {
         await new Promise((resolve) => setTimeout(resolve, 200));
         const outcome = await memory.sessions.persist(input);
@@ -1397,6 +1417,7 @@ describe('reconnection and server restarts', () => {
       load: (id) => memory.sessions.load(id),
       listByTeacher: (teacherId) => memory.sessions.listByTeacher(teacherId),
       recentEvents: (id, limit) => memory.sessions.recentEvents(id, limit),
+      deleteClosed: (id, teacherId) => memory.sessions.deleteClosed(id, teacherId),
       persist: (input) => memory.sessions.persist(input),
     };
     const store: Store = { ...memory, sessions };

@@ -145,6 +145,7 @@ const SHAPES = {
     </>
   ),
   power: <path d="M12 3v8M6.4 6.6a8 8 0 1 0 11.2 0" />,
+  trash: <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />,
 } satisfies Record<string, ReactNode>;
 
 export type IconName = keyof typeof SHAPES;

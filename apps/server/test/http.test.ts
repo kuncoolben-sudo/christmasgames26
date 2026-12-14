@@ -323,6 +323,64 @@ describe('sessions', () => {
     expect(res.body.session.id).toBe(id);
   });
 
+  const end = (id: string): void => {
+    const engine = w.ctx.sessions.peek(id)!;
+    const result = engine.dispatch(
+      { type: 'end_session', expectedVersion: engine.state.version },
+      { role: 'teacher', id: 't' },
+    );
+    expect(result.ok).toBe(true);
+  };
+
+  it('DELETE /sessions/:id removes an ended game for good, and only an ended one', async () => {
+    const id = await create(alice, 'Old lesson');
+    const other = await create(alice, 'Still playing');
+
+    // an active game cannot be deleted: end it first
+    expectError(
+      await request(w.app).delete(`/api/sessions/${id}`).set(bearer(alice)),
+      409,
+      'INVALID_TRANSITION',
+    );
+
+    end(id);
+    const res = await request(w.app).delete(`/api/sessions/${id}`).set(bearer(alice));
+    expect(res.status).toBe(204);
+    expect(res.text).toBe('');
+
+    expectError(
+      await request(w.app).get(`/api/sessions/${id}`).set(bearer(alice)),
+      404,
+      'NOT_FOUND',
+    );
+    expect(w.ctx.sessions.peek(id)).toBeNull();
+    expect(await w.ctx.store.sessions.load(id)).toBeNull();
+    const list = await request(w.app).get('/api/sessions').set(bearer(alice));
+    expect((list.body.sessions as { id: string }[]).map((s) => s.id)).toEqual([other]);
+    // deleting twice is a plain 404
+    expectError(
+      await request(w.app).delete(`/api/sessions/${id}`).set(bearer(alice)),
+      404,
+      'NOT_FOUND',
+    );
+  });
+
+  it('DELETE /sessions/:id needs a signed-in teacher', async () => {
+    const id = await create(alice);
+    end(id);
+    expectError(await request(w.app).delete(`/api/sessions/${id}`), 401, 'UNAUTHENTICATED');
+    expect(await w.ctx.store.sessions.load(id)).not.toBeNull();
+  });
+
+  it('a browser on the web app may send DELETE (CORS preflight)', async () => {
+    const res = await request(w.app)
+      .options('/api/sessions/99999999-9999-4999-8999-999999999999')
+      .set('Origin', ORIGIN)
+      .set('Access-Control-Request-Method', 'DELETE');
+    expect(res.status).toBeLessThan(300);
+    expect(res.headers['access-control-allow-methods']).toContain('DELETE');
+  });
+
   it('another teacher gets 404 — never 403 — for every session endpoint (no probing of ids)', async () => {
     const id = await create(alice);
     const missing = '99999999-9999-4999-8999-999999999999';
@@ -333,6 +391,7 @@ describe('sessions', () => {
         .set(bearer(bob))
         .send({ role: 'display' }),
       request(w.app).post(`/api/sessions/${sid}/devices/revoke`).set(bearer(bob)),
+      request(w.app).delete(`/api/sessions/${sid}`).set(bearer(bob)),
     ];
     const foreign = await Promise.all(calls(id));
     const absent = await Promise.all(calls(missing));

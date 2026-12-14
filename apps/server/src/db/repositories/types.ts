@@ -171,6 +171,11 @@ export interface SessionRepository {
    */
   persist(input: PersistInput): Promise<'written' | 'stale'>;
   recentEvents(sessionId: string, limit: number): Promise<StoredAuditEvent[]>;
+  /**
+   * Deletes a finished or aborted session of this teacher with everything it holds (teams, questions, answers, events).
+   * `false` when there is no such session, it belongs to another teacher, or it is still active.
+   */
+  deleteClosed(sessionId: string, teacherId: string): Promise<boolean>;
 }
 
 /**

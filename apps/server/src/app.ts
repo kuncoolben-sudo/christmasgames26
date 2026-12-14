@@ -88,7 +88,7 @@ export function createApp(ctx: ServerContext, options: AppOptions = {}): Express
       origin: (origin, callback) => {
         callback(null, !origin || config.webOrigins.includes(origin));
       },
-      methods: ['GET', 'POST'],
+      methods: ['GET', 'POST', 'DELETE'],
       allowedHeaders: ['Authorization', 'Content-Type'],
       maxAge: 600,
     }),

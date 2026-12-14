@@ -1,5 +1,5 @@
 import type { SessionSummary } from '@reindeer/shared';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -8,7 +8,9 @@ import { api } from '../../lib/api-client';
 import { TeacherAuthContext, type TeacherAuthValue } from './auth-context';
 import SessionsPage from './SessionsPage';
 
-vi.mock('../../lib/api-client', () => ({ api: { listSessions: vi.fn(), createSession: vi.fn() } }));
+vi.mock('../../lib/api-client', () => ({
+  api: { listSessions: vi.fn(), createSession: vi.fn(), deleteSession: vi.fn() },
+}));
 
 const SESSION: SessionSummary = {
   id: 's1',
@@ -49,6 +51,7 @@ function renderPage() {
 beforeEach(() => {
   vi.mocked(api.listSessions).mockReset();
   vi.mocked(api.createSession).mockReset();
+  vi.mocked(api.deleteSession).mockReset();
 });
 
 describe('SessionsPage', () => {
@@ -127,5 +130,65 @@ describe('SessionsPage', () => {
     const { logout } = renderPage();
     await userEvent.click(screen.getByRole('button', { name: 'Sign out' }));
     expect(logout).toHaveBeenCalledWith();
+  });
+
+  describe('deleting a game', () => {
+    const ENDED: SessionSummary = { ...SESSION, id: 's2', title: 'Class 6/1', status: 'finished' };
+
+    it('offers Delete only on games that have ended', async () => {
+      vi.mocked(api.listSessions).mockResolvedValue([
+        SESSION,
+        ENDED,
+        { ...ENDED, id: 's3', title: 'Class 4/3', status: 'aborted' },
+      ]);
+      renderPage();
+      await screen.findByText('Class 5/2');
+
+      expect(screen.queryByRole('button', { name: 'Delete the game Class 5/2' })).toBeNull();
+      expect(screen.getByRole('button', { name: 'Delete the game Class 6/1' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Delete the game Class 4/3' })).toBeInTheDocument();
+    });
+
+    it('asks first, and Cancel keeps the game', async () => {
+      vi.mocked(api.listSessions).mockResolvedValue([ENDED]);
+      renderPage();
+      await userEvent.click(
+        await screen.findByRole('button', { name: 'Delete the game Class 6/1' }),
+      );
+
+      expect(screen.getByText(/cannot be brought back/)).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(screen.queryByText(/cannot be brought back/)).toBeNull();
+      expect(screen.getByText('Class 6/1')).toBeInTheDocument();
+      expect(api.deleteSession).not.toHaveBeenCalled();
+    });
+
+    it('deletes the game for good once confirmed and drops it from the list', async () => {
+      vi.mocked(api.listSessions).mockResolvedValue([SESSION, ENDED]);
+      vi.mocked(api.deleteSession).mockResolvedValue();
+      renderPage();
+      await userEvent.click(
+        await screen.findByRole('button', { name: 'Delete the game Class 6/1' }),
+      );
+      await userEvent.click(screen.getByRole('button', { name: 'Delete for good' }));
+
+      expect(api.deleteSession).toHaveBeenCalledWith('teacher-token', 's2');
+      await waitFor(() => expect(screen.queryByText('Class 6/1')).toBeNull());
+      expect(screen.getByText('Class 5/2')).toBeInTheDocument();
+    });
+
+    it('says why a game could not be deleted and keeps it', async () => {
+      vi.mocked(api.listSessions).mockResolvedValue([ENDED]);
+      vi.mocked(api.deleteSession).mockRejectedValue(new ApiClientError('NETWORK', 'offline'));
+      renderPage();
+      await userEvent.click(
+        await screen.findByRole('button', { name: 'Delete the game Class 6/1' }),
+      );
+      await userEvent.click(screen.getByRole('button', { name: 'Delete for good' }));
+
+      expect(await screen.findByRole('alert')).toBeInTheDocument();
+      expect(screen.getByText('Class 6/1')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Delete for good' })).toBeEnabled();
+    });
   });
 });

@@ -17,6 +17,7 @@ vi.mock('../../lib/api-client', () => ({
   api: {
     login: vi.fn(),
     listSessions: vi.fn(),
+    deleteSession: vi.fn(),
     createSession: vi.fn(),
     issuePairingCode: vi.fn(),
     revokeDevices: vi.fn(),
