@@ -189,8 +189,8 @@ export function CameraView({
           data-fullscreen={full}
         >
           {full ? (
-            <div className="flex shrink-0 flex-wrap items-center gap-2 px-3 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2">
-              <p className="mr-auto font-display text-xl text-snow">{t('scanner.camera.title')}</p>
+            <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 px-3 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2">
+              <h2 className="sr-only">{t('scanner.camera.title')}</h2>
               {onToggleLetters ? (
                 <Button
                   variant="secondary"
