@@ -21,6 +21,7 @@ import {
   type ScanSubmitRequest,
   type ScannedTeam,
   type ScannerView,
+  type ScannerCommand,
   type TeacherCommand,
   type TeacherView,
 } from '@reindeer/shared';
@@ -52,6 +53,7 @@ type CoreEmit = {
   'teacher:command': (command: TeacherCommand, ack: (result: unknown) => void) => void;
   'scan:check': (request: ScanCheckRequest, ack: (result: unknown) => void) => void;
   'scan:submit': (request: ScanSubmitRequest, ack: (result: unknown) => void) => void;
+  'scan:command': (command: ScannerCommand, ack: (result: unknown) => void) => void;
 };
 export type RealtimeSocket = Socket<CoreListen, CoreEmit>;
 export type SocketFactory = (
@@ -506,6 +508,41 @@ export class ScannerRealtimeClient extends RealtimeClient<ScannerView> {
         resolve(
           result.success
             ? result.data
+            : {
+                ok: false,
+                error: { code: 'BAD_RESPONSE', message: 'The server sent an unexpected answer' },
+              },
+        );
+      });
+    });
+  }
+
+  /**
+   * The teacher's next step or end of the game, sent from the phone (`scan:command`). Like a dashboard command it
+   * carries the version the phone is looking at, so a double tap can never skip a step.
+   */
+  sendCommand(command: ScannerCommand): Promise<CommandResult> {
+    const socket = this.socket;
+    if (!socket?.connected) {
+      return Promise.resolve({
+        ok: false,
+        error: { code: 'OFFLINE', message: 'Not connected to the game server' },
+      });
+    }
+    return new Promise((resolve) => {
+      socket.timeout(COMMAND_TIMEOUT_MS).emit('scan:command', command, (error, raw) => {
+        if (error) {
+          this.requestResync();
+          resolve({
+            ok: false,
+            error: { code: 'TIMEOUT', message: 'The server did not answer in time' },
+          });
+          return;
+        }
+        const ack = ackSchema.safeParse(raw);
+        resolve(
+          ack.success
+            ? ack.data
             : {
                 ok: false,
                 error: { code: 'BAD_RESPONSE', message: 'The server sent an unexpected answer' },

@@ -10,6 +10,7 @@ import {
 import { publicQuestionSchema } from '../content/schemas';
 import {
   NEXT_STEP_KEYS,
+  SCANNER_COMMAND_TYPES,
   PHASES,
   QUESTION_STATUSES,
   SESSION_STATUSES,
@@ -212,6 +213,13 @@ export const scannerViewSchema = z.object({
   answeredTeamIds: z.array(z.string()),
   /** Teams the teacher reopened: each may send one more answer even though answers are closed. */
   reopenedTeamIds: z.array(z.string()),
+  /**
+   * What the phone's Next step button does now (the dashboard's words), or null when there is no next step. The
+   * defaults keep a newer phone working with a server that does not send these yet: it shows no controls.
+   */
+  nextStep: z.enum(NEXT_STEP_KEYS).nullable().default(null),
+  /** The commands the phone may send right now (`scan:command`): a subset of the dashboard's `allowedCommands`. */
+  controls: z.array(z.enum(SCANNER_COMMAND_TYPES)).default([]),
 });
 export type ScannerView = z.infer<typeof scannerViewSchema>;
 

@@ -238,6 +238,17 @@ picture with an outline and letter badge on every card, ten team tiles, hints, t
 panel (Phase 2). **Phase 3:** while answers are open each tile also says what happened to that team's answer — *Sending…*, *Sent C*,
 *Already C* (the first answer stays), *Answered*, *Answer again* (reopened), *Tap to send*, *Not accepted* / *Not sent* — and a line counts *"N of 10 teams have
 answered"*. Designed for one-handed use; keeps the screen awake while the camera runs.
+**Full-screen camera and hidden answers (Plickers style):** once the camera is on, it fills the whole phone screen: a
+bar at the top (*Show answers* / *Hide answers*, *Stop camera*), the picture in the middle, and a panel at the bottom
+with ten small tiles (team number and emoji), the "N of 10" line and the lesson controls. **The letters start hidden**:
+a tile and the picture's badges say only that a card is read (•) and that the team has answered (*Answered*), never
+which letter, because the class can see the teacher's phone. *Show answers* brings the letters back (*Sent C*) until
+*Hide answers*; the setting stays while the page is open. Whether an answer is right is still never on the phone.
+**Lesson controls on the phone:** the dashboard's **Next step** button (the same words: *Start the game*, *Close
+answers*, *Reveal the answer*…) and **End game** (with a confirmation) are on the phone too, in their own card when the
+camera is off and in the bottom panel of the full-screen camera, so the teacher can scan and move the lesson on without
+going back to the laptop. Only these two: pause, rename, reopen, typing in an answer and replaying the film stay on the
+dashboard. The server checks a phone command exactly like a dashboard one (`scan:command`, docs/REALTIME_PROTOCOL.md).
 
 ### Scanner Lab (`/lab`, any phone, no game needed)
 A stand-alone page for trying the printed cards on a real phone: the same camera and card reader, plus a **distance test**

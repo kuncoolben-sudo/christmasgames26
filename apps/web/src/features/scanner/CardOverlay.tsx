@@ -5,6 +5,8 @@ export interface CardOverlayProps {
   cards: readonly TrackedCard[];
   /** Size of the analysed picture: the card positions are in its pixels. */
   frame: { width: number; height: number };
+  /** Badges show only that a card is read, not its letter (the phone may be seen by the class). */
+  hideLetters?: boolean;
 }
 
 const OUTLINE: Record<TrackedCard['state'], string> = {
@@ -19,7 +21,8 @@ const CHIP: Record<TrackedCard['state'], string> = {
   ambiguous: 'bg-cherry-600 text-white border-white',
 };
 
-function chipText(card: TrackedCard): string {
+function chipText(card: TrackedCard, hideLetters: boolean): string {
+  if (hideLetters) return card.state === 'ambiguous' ? '?' : '•';
   if (card.state === 'steady') return card.option ?? '?';
   if (card.state === 'settling') return card.latest ?? '…';
   return '?';
@@ -30,7 +33,7 @@ function chipText(card: TrackedCard): string {
  * badge with the letter it reads (green = steady, yellow = still settling, red = between two letters). The outline
  * and the badge are in step with the picture because both are placed in percent of the same box.
  */
-export function CardOverlay({ cards, frame }: CardOverlayProps) {
+export function CardOverlay({ cards, frame, hideLetters = false }: CardOverlayProps) {
   const visible = cards.filter((card) => card.visible);
   return (
     <div className="pointer-events-none absolute inset-0" data-testid="card-overlay">
@@ -77,7 +80,7 @@ export function CardOverlay({ cards, frame }: CardOverlayProps) {
               transform: 'translate(-50%, -50%)',
             }}
           >
-            {chipText(card)}
+            {chipText(card, hideLetters)}
           </span>
         );
       })}

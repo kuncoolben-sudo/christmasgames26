@@ -157,6 +157,8 @@ export function scannerView(overrides: Partial<ScannerView> = {}): ScannerView {
     acceptingAnswers: false,
     answeredTeamIds: [],
     reopenedTeamIds: [],
+    nextStep: null,
+    controls: [],
     ...overrides,
   };
 }

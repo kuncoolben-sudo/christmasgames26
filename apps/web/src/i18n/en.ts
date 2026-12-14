@@ -482,6 +482,11 @@ export const en = {
   'scanner.camera.start': 'Start camera',
   'scanner.camera.starting': 'Starting the camera…',
   'scanner.camera.stop': 'Stop camera',
+  'scanner.letters.show': 'Show answers',
+  'scanner.letters.hide': 'Hide answers',
+  'scanner.letters.hiddenNote':
+    'Answers are hidden: the tiles show who has answered, not which letter.',
+  'scanner.controls.heading': 'Lesson',
   'scanner.camera.retry': 'Try again',
   'scanner.camera.videoLabel': 'Live picture from the phone camera',
   'scanner.camera.error.denied.title': 'The camera is blocked',
@@ -525,6 +530,8 @@ export const en = {
   'scanner.readings.title': 'What the cards say',
   'scanner.team.answer': 'Team {no} {name}: answer {letter}',
   'scanner.team.reading': 'Team {no} {name}: reading',
+  'scanner.team.seen': 'Team {no} {name}: card read',
+  'scanner.team.seenShort': 'read',
   'scanner.team.between': 'Team {no} {name}: between two letters',
   'scanner.team.none': 'Team {no} {name}: no card seen',
   'scanner.team.verified': 'Checked with the game.',
@@ -540,7 +547,9 @@ export const en = {
   'scanner.tile.tap': 'Tap to send',
   'scanner.tile.reopened': 'Answer again',
   'scanner.tile.sendLabel': 'Team {no} {name}: send answer {letter}',
+  'scanner.tile.sendLabelHidden': 'Team {no} {name}: send the answer',
   'scanner.tile.retryLabel': 'Team {no} {name}: answer {letter} was not sent. Send it again',
+  'scanner.tile.retryLabelHidden': 'Team {no} {name}: the answer was not sent. Send it again',
   'scanner.team.answeredSpoken': 'Team {no} {name}: has answered.',
   'scanner.team.reopenedSpoken': 'Team {no} {name}: the teacher let them answer again.',
   'scanner.team.sentSpoken': 'Team {no} {name}: answer {letter} was sent.',
@@ -548,6 +557,7 @@ export const en = {
   'scanner.team.refusedSpoken': 'Team {no} {name}: not accepted. {message}',
   'scanner.team.failedSpoken': 'Team {no} {name}: not sent. Check the connection.',
   'scanner.submit.sent': 'Team {no} {name}: answer {letter} sent.',
+  'scanner.submit.sentHidden': 'Team {no} {name}: answer sent.',
   'scanner.submit.already':
     'Team {no} {name} has already answered ({letter}). The first answer counts.',
   'scanner.submit.alreadyNoLetter':

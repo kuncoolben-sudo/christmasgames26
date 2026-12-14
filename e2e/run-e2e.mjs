@@ -1011,6 +1011,16 @@ async function main() {
       'scanner phone: the camera reads a printed card turned to C and then to A, and the game knows the card',
       async () => {
         await phone.getByRole('button', { name: 'Start camera' }).click();
+        // The live camera fills the phone's screen, Plickers style, with the letters hidden at first.
+        await phone
+          .locator('[data-testid="camera-stage"][data-fullscreen="true"]')
+          .waitFor({ timeout: WAIT_MS });
+        assert(
+          (await phone.getByTestId('team-readings').getAttribute('data-letters')) === 'hidden',
+          'the tiles hide the letters until the teacher shows them',
+        );
+        await shot(phone, '08a-scanner-fullscreen-hidden');
+        await phone.getByRole('button', { name: 'Show answers' }).click();
         const tile = phone.getByTestId('reading-7');
         // The clip may be at either letter when the camera opens; both must be read, in whatever order.
         const seen = new Set();
@@ -1409,9 +1419,19 @@ async function main() {
     );
 
     await step(
-      'teacher closes the answers; the phone follows, the projector still shows no verdicts',
+      'the teacher closes the answers from the phone (Next step in the full-screen camera); the projector still shows no verdicts',
       async () => {
-        await advance();
+        const before = await where();
+        const button = phone.getByTestId('scanner-next-step');
+        assert(
+          (await button.innerText()).trim() === 'Close answers',
+          `the phone's Next step closes the answers (it says "${(await button.innerText()).trim()}")`,
+        );
+        await button.click();
+        await eventually('the dashboard to follow the phone', async () => {
+          if ((await nextLabel()) === 'Working…') return false;
+          return (await where()) !== before;
+        });
         await eventually(
           'the phone to report "closed"',
           async () => (await phoneState()) === 'closed',

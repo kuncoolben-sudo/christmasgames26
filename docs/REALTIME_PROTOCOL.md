@@ -116,6 +116,7 @@ with `PROTOCOL_MISMATCH` and the UI asks for a reload (a stale cached page after
 | `acceptingAnswers` (true only while a question is open and the game is not paused) | — | — | ✔ |
 | `answeredTeamIds` — teams with an answer to the current question, in team-number order | — | inside `activeQuestion` | ✔ |
 | `reopenedTeamIds` — teams the teacher let answer again | — | — | ✔ |
+| `nextStep` (what the phone's Next step button does, or `null`) and `controls` (which of `advance`, `end_session` the phone may send now) | — | — | ✔ |
 | `activeQuestion` — the question the game is on, `null` outside a question | ✔ `{content, correct, answers[10]}` | ✔ `{content, answeredTeamIds, reveal}` | — (the phone never receives question text) |
 
 `content` is the question as the audience sees it: the prompt, the four options (text, or the picture key and its Thai alt
@@ -189,9 +190,18 @@ it — their own rules already make a repeat harmless (a second `manual_answer` 
 | --- | --- |
 | `scan:check` | `{payload}` — the text the phone decoded from a card (at most 32 characters) → `{ok:true, team:{teamNo,name,emoji,color}}` or `{ok:false, error}` |
 | `scan:submit` | `{payload, option, meta?}` — the card text, the letter the phone read (`A`–`D`) and optionally `meta {confidence, angleDeg, frameId, capturedAt}` → `{ok:true, team, option}` or `{ok:false, error, team?, recordedOption?}` |
+| `scan:command` | `{type:'advance', expectedVersion}` or `{type:'end_session', expectedVersion}` — the teacher's Next step and End game, from the phone → `{ok:true, version}` or `{ok:false, error}` |
 
 The scanner namespace also carries the common events (state, presence, ping); its whitelist is exactly
-`state:request`, `client:ping`, `scan:check` and `scan:submit`.
+`state:request`, `client:ping`, `scan:check`, `scan:submit` and `scan:command`.
+
+**`scan:command` lets the teacher run the lesson from the phone in their hand.** It accepts exactly two commands, the
+dashboard's `advance` and `end_session`, with the same `expectedVersion` guard (a double tap, or the phone and the laptop
+pressing at once, gets `STALE_STATE` and changes nothing). Anything else, including the other teacher commands, is
+`INVALID_PAYLOAD`. The engine checks the step exactly as for the dashboard and records `actorRole: 'scanner'` in the
+audit log. Ending the game disconnects every device at once, the phone that asked included, so the phone's answer to
+`end_session` is the `session:revoked` notice (`session_closed`), not the acknowledgement. The phone parses `nextStep`
+and `controls` with defaults (`null`, `[]`), so a newer phone talking to an older server simply shows no controls.
 
 **`scan:check` (Phase 2) is a dry run: "whose card is this?"** The server parses the card text (`RR1-T07-Q`: format,
 card code, check character), looks the card code up in the **live session's roster** and answers with the team as the

@@ -1559,3 +1559,93 @@ describe('persistence health', () => {
     expect((await w.ctx.store.sessions.load(w.sessionId))!.session.version).toBe(2);
   });
 });
+
+describe('scan:command (the next step and the end of the game, from the phone)', () => {
+  let w: World;
+  beforeEach(async () => {
+    w = await setup();
+  });
+
+  const phoneView = (p: Probe): ScannerView => p.latest.view as ScannerView;
+  const serverState = () => w.ctx.sessions.peek(w.sessionId)!.state;
+
+  it('tells the phone what Next step does and which of the two commands it may send', async () => {
+    const scanner = await w.scanner();
+    expect(phoneView(scanner)).toMatchObject({
+      nextStep: 'start_game',
+      controls: ['advance', 'end_session'],
+    });
+  });
+
+  it('moves the game on like the dashboard does, guarded by the version the phone saw', async () => {
+    const teacher = await connectOk(w.teacher());
+    const scanner = await w.scanner();
+    expect(
+      await scanner.raw('scan:command', { type: 'advance', expectedVersion: 0 }),
+    ).toMatchObject({ ok: true, version: 1 });
+    await teacher.until(() => teacherView(teacher).version === 1, 'teacher sees v1');
+    expect(serverState().phase).not.toBe('lobby');
+    // The phone and the dashboard pressing at once: the second press is stale and changes nothing.
+    expect(
+      await scanner.raw('scan:command', { type: 'advance', expectedVersion: 0 }),
+    ).toMatchObject({ ok: false, error: { code: 'STALE_STATE' } });
+    expect(serverState().version).toBe(1);
+    // The audit trail says the phone did it.
+    await teacher.until(
+      () => teacherView(teacher).recentEvents.some((e) => e.actorRole === 'scanner'),
+      'event recorded with the scanner as actor',
+    );
+  });
+
+  it('ends the game for everyone, the phone included: it is told the game is closed', async () => {
+    const teacher = await connectOk(w.teacher());
+    const scanner = await w.scanner();
+    // Ending a game disconnects every device at once, the phone that asked too, so its acknowledgement is not
+    // waited for: the closing notice is the answer it gets.
+    scanner.socket.emit(
+      'scan:command',
+      { type: 'end_session', expectedVersion: 0 },
+      () => undefined,
+    );
+    await scanner.until(() => scanner.revoked.length > 0, 'phone told the game is closed');
+    expect(scanner.revoked).toEqual([{ reason: 'session_closed' }]);
+    expect(serverState().status).toBe('aborted');
+    await teacher.until(
+      () => teacherView(teacher).flow.status === 'aborted',
+      'teacher sees the end',
+    );
+  });
+
+  it('accepts nothing else: other commands and broken payloads are INVALID_PAYLOAD', async () => {
+    const scanner = await w.scanner();
+    const teamId = serverState().teams[0]!.id;
+    for (const attempt of [
+      { type: 'pause' },
+      { type: 'resume' },
+      { type: 'replay_story' },
+      { type: 'rename_team', teamId, name: 'Hacked' },
+      { type: 'reopen_answer', teamId },
+      { type: 'manual_answer', teamId, option: 'A' },
+      { type: 'advance' },
+      { type: 'advance', expectedVersion: 0, extra: true },
+      'advance',
+    ]) {
+      expect(await scanner.raw('scan:command', attempt), JSON.stringify(attempt)).toMatchObject({
+        ok: false,
+        error: { code: 'INVALID_PAYLOAD' },
+      });
+    }
+    expect(serverState()).toMatchObject({ version: 0, phase: 'lobby', status: 'active' });
+  });
+
+  it('only the scanner namespace has it: the teacher and the display get FORBIDDEN', async () => {
+    const teacher = await connectOk(w.teacher());
+    const display = await w.display();
+    for (const probe of [teacher, display]) {
+      expect(
+        await probe.raw('scan:command', { type: 'advance', expectedVersion: 0 }),
+      ).toMatchObject({ ok: false, error: { code: 'FORBIDDEN' } });
+    }
+    expect(serverState().version).toBe(0);
+  });
+});

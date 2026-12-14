@@ -41,6 +41,8 @@ export interface CameraPanelProps {
   onEvent?: (event: TrackerEvent) => void;
   /** More controls shown with the live camera (the Scanner Lab's distance test). */
   extra?: (scanner: CardScanner) => ReactNode;
+  /** The teacher's lesson controls (Next step, End game), shown with the live camera. */
+  controls?: ReactNode;
   /** Test hooks for the browser pieces (worker, camera environment). */
   scannerOptions?: Omit<CardScannerOptions, 'onEvent' | 'onSnapshot'>;
 }
@@ -57,8 +59,11 @@ export function CameraPanel({
   onLiveChange,
   onEvent,
   extra,
+  controls,
   scannerOptions,
 }: CameraPanelProps) {
+  // In the game the letters start hidden (the class may see the phone); the Lab always shows them.
+  const [hideLetters, setHideLetters] = useState(answering !== undefined);
   const verification = useCardVerification(checkCard);
   const answers = useAnswerSubmission(answering?.submit, answering?.view ?? null);
   // The reader's latest look at the picture: the details stored with an answer come from it.
@@ -135,7 +140,10 @@ export function CameraPanel({
               questionOnScreen: view.flow.question !== null,
               onSend: (card) =>
                 answers.send(card, scanMetaFor(card.cardCode, lastSnapshot.current, Date.now())),
-              note: latest && latestTeam ? describeSubmission(latestTeam, latest.submission) : null,
+              note:
+                latest && latestTeam
+                  ? describeSubmission(latestTeam, latest.submission, hideLetters)
+                  : null,
             }
           : undefined
       }
@@ -149,6 +157,10 @@ export function CameraPanel({
       onToggleCheck={() => setCheck((previous) => ({ ...previous, active: !previous.active }))}
       onResetCheck={() => setCheck({ active: true, state: EMPTY_CHECK })}
       extra={extra?.(scanner)}
+      fullScreen={answering !== undefined}
+      hideLetters={answering !== undefined && hideLetters}
+      onToggleLetters={answering ? () => setHideLetters((hidden) => !hidden) : undefined}
+      controls={controls}
     />
   );
 }

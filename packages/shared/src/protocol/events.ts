@@ -1,7 +1,7 @@
 import type { Ack } from '../errors';
 import type { StateSyncPayload } from '../domain/views';
 import type { DisplayView, Presence, ScannerView, TeacherView } from '../domain/views';
-import type { TeacherCommand } from './commands';
+import type { ScannerCommand, TeacherCommand } from './commands';
 import type {
   ScanCheckRequest,
   ScanCheckResult,
@@ -11,7 +11,8 @@ import type {
 
 /**
  * Typed Socket.IO event maps — one per role namespace. Used by BOTH the server and the web client so a
- * mismatch is a compile error. Phase 2 added `scan:check` to the scanner map; Phase 3 added `scan:submit`.
+ * mismatch is a compile error. Phase 2 added `scan:check` to the scanner map; Phase 3 added `scan:submit`;
+ * `scan:command` lets the phone send the next step and the end of the game.
  */
 
 export type RevokedReason = 'devices_revoked' | 'session_closed';
@@ -50,13 +51,18 @@ export interface ScannerClientToServer extends CommonClientToServer {
   'scan:check': (request: ScanCheckRequest, ack: (result: ScanCheckResult) => void) => void;
   /** The answer: "this card shows letter X". The server decides whether it counts. */
   'scan:submit': (request: ScanSubmitRequest, ack: (result: ScanSubmitResult) => void) => void;
+  /** The teacher, from the phone: the next step or the end of the game. The server checks it like a dashboard command. */
+  'scan:command': (
+    command: ScannerCommand,
+    ack: (result: Ack<{ version: number }>) => void,
+  ) => void;
 }
 
 /** Names accepted from each role — everything else is rejected and counted as abuse. */
 export const ALLOWED_CLIENT_EVENTS = {
   teacher: ['state:request', 'client:ping', 'teacher:command'],
   display: ['state:request', 'client:ping'],
-  scanner: ['state:request', 'client:ping', 'scan:check', 'scan:submit'],
+  scanner: ['state:request', 'client:ping', 'scan:check', 'scan:submit', 'scan:command'],
 } as const;
 
 /** Connection parameters shared by server and client (docs/REALTIME_PROTOCOL.md §6, §7). */

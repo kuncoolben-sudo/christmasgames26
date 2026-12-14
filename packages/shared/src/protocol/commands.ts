@@ -48,3 +48,14 @@ export const teacherCommandSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('end_session'), expectedVersion: version }),
 ]);
 export type TeacherCommand = z.infer<typeof teacherCommandSchema>;
+
+/**
+ * What the paired scanner phone may command (`scan:command`): the two flow commands of SCANNER_COMMAND_TYPES, with
+ * the same `expectedVersion` guard as on the dashboard, so a double tap or a phone and a laptop pressing at once can
+ * never skip a step.
+ */
+export const scannerCommandSchema = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('advance'), expectedVersion: version }),
+  z.strictObject({ type: z.literal('end_session'), expectedVersion: version }),
+]);
+export type ScannerCommand = z.infer<typeof scannerCommandSchema>;

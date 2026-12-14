@@ -6,15 +6,19 @@ import type { Submission } from './use-answer-submission';
 export function describeSubmission(
   team: { teamNo: number; name: string },
   submission: Submission,
+  /** Leave the letter out (the tiles' Hide answers switch is on). */
+  hideLetters = false,
 ): string | null {
   const params = { no: team.teamNo, name: team.name };
   switch (submission.status) {
     case 'sending':
       return null;
     case 'sent':
-      return t('scanner.submit.sent', { ...params, letter: submission.option });
+      return hideLetters
+        ? t('scanner.submit.sentHidden', params)
+        : t('scanner.submit.sent', { ...params, letter: submission.option });
     case 'already':
-      return submission.recorded
+      return submission.recorded && !hideLetters
         ? t('scanner.submit.already', { ...params, letter: submission.recorded })
         : t('scanner.submit.alreadyNoLetter', params);
     case 'refused':
