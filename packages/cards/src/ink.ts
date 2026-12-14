@@ -15,7 +15,7 @@ import { glyphAspect, glyphStrokes } from './glyphs';
  * browser and no fonts. It is the stand-in for a scan of the printed card used by the vision tests and benchmarks.
  *
  * What it models faithfully: the QR symbol, the quiet zone, the four badges (ring + a stroke letter), the marker dots
- * and the panels. What it only approximates: text other than the badge letters and the team number — emoji and names
+ * and the panels. What it only approximates: text other than the badge letters and the team number — the emoji
  * are drawn as flat grey blocks of the right size. That is enough: they sit well away from the symbol, and the real
  * artwork is checked separately (the print build decodes the actual PDF pages).
  */

@@ -30,9 +30,9 @@ portrait), so the QR symbol is large enough for the teacher's phone to read from
 | `print/cards/all-teams.pdf` | All ten teams, 40 pages (team N is on pages 4N−3 … 4N). |
 | `print/previews/team-NN-name.png` | The assembled card as one picture, for a quick look. |
 
-The cards contain **only the team number, name and an emoji** — no quiz content — so the files may live in the public
+The cards contain **only the team number and an emoji** — no team name (rename teams in the teacher dashboard; the same cards serve every class) and no quiz content — so the files may live in the public
 repository. The QR symbol holds the card code (for example `RR1-T07-Q`), nothing secret: the server looks the code up
-and the scanner never shows it. If `content/teams.json` changes (names, emoji, colours), rebuild and re-print:
+and the scanner never shows it. If `content/teams.json` changes emoji or colours, rebuild and re-print (a name change needs no re-print: names only set the file names):
 
 ```bash
 npm run cards:build      # regenerates print/cards and print/previews (needs Chromium; fonts are embedded)
@@ -72,7 +72,7 @@ sides that face the middle of the card** and **kept on the two outer sides**.
 * **Mount the card on a rigid board** (5 mm foam board, thick cardboard, a flat tray) with spray adhesive or
   double-sided tape. A card that bends or curls distorts the symbol and bends the reading. A student must be able to hold
   it by the board with both hands and turn it without it flexing.
-* Write the team name on the back, so cards never get mixed up (the cards also say it on the front).
+* Write the team number on the back, so cards never get mixed up (the front shows the number and the team emoji).
 
 ## 4. How teams use the card
 
@@ -152,7 +152,7 @@ assembly mistakes that no test can predict.
 | Seams (joins) | Vertical and horizontal lines through the card centre, falling **between modules 9 and 10** of the symbol |
 | Letter badges | Ring Ø 26 mm, letter 19 mm, centred on each edge, 4 mm from the artwork boundary |
 | Marker dots | Four 14 mm dots per edge, pitch 20 mm; A 1 filled, B 2, C 3, D 4 (16 dots) |
-| Identity panels | 268 × 80 mm above and below the quiet zone (team number, emoji, name — the lower one upside down) |
+| Identity panels | 268 × 80 mm above and below the quiet zone (team number and emoji — the lower one upside down; the right-hand part is left empty on purpose, see `packages/cards/src/drawing.ts`) |
 | Payload | `RR1-T07-Q` = format `RR1`, card code `T07`, check character `Q` |
 
 The numbers live in one file, `packages/cards/src/layout.ts`; the artwork, the synthetic test images and the phone's

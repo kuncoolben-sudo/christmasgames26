@@ -11,6 +11,7 @@ export interface CardSpec {
   teamNo: number;
   /** `T01`…`T10`. */
   cardCode: string;
+  /** The team's name: used for the file names only, never printed (a team can be renamed in the dashboard). */
   name: string;
   emoji: string;
   /** `#rrggbb`. */
@@ -25,7 +26,6 @@ export type ShapeRole =
   | 'panel'
   | 'panel-number'
   | 'panel-emoji'
-  | 'panel-name'
   | 'corner-emoji';
 
 export interface Stroke {
@@ -141,8 +141,9 @@ function pipShapes(option: OptionKey): Shape[] {
 }
 
 /**
- * Team number, emoji and name on a tinted panel. `rect` is where the panel goes; when `upsideDown` the content is
- * turned 180° so it reads upright when the card is held with C on top.
+ * Team number and emoji on a tinted panel. No name: teams are renamed in the dashboard, and one card set serves every
+ * class. `rect` is where the panel goes; when `upsideDown` the content is turned 180° so it reads upright when the card
+ * is held with C on top.
  */
 function panelShapes(
   spec: CardSpec,
@@ -158,8 +159,10 @@ function panelShapes(
 
   const twoDigits = spec.teamNo >= 10;
   const number = place(x + 46, midY + (twoDigits ? 20 : 25));
+  // The right-hand part of the panel stays empty where the team name used to be. Keep the number and the emoji where
+  // they were: the marker cross-check's wrong-way-round guesses land in that part, and a dark shape there would blur
+  // the difference between a well-made and a misassembled card (packages/vision/test/markers.test.ts).
   const emoji = place(x + w * 0.4, midY + 19);
-  const name = place(x + w - 14, midY + 7);
   return [
     {
       kind: 'rect',
@@ -198,20 +201,6 @@ function panelShapes(
       fill: TEXT_INK,
       family: 'emoji',
       upsideDown,
-    },
-    {
-      kind: 'text',
-      role: 'panel-name',
-      text: spec.name,
-      x: name.x,
-      y: name.y,
-      size: 21,
-      weight: 800,
-      anchor: 'end',
-      fill: TEXT_INK,
-      family: 'label',
-      upsideDown,
-      maxWidth: 100,
     },
   ];
 }

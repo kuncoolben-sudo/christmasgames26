@@ -83,9 +83,7 @@ describe('artwork shapes', () => {
                   x1: shape.cx + shape.r,
                   y1: shape.cy + shape.r,
                 }
-              : shape.role === 'panel-number' ||
-                  shape.role === 'panel-emoji' ||
-                  shape.role === 'panel-name'
+              : shape.role === 'panel-number' || shape.role === 'panel-emoji'
                 ? null // covered by its panel rectangle
                 : {
                     x0: shape.x - shape.size,
@@ -229,11 +227,15 @@ describe('SVG artwork', () => {
     expect(svg).not.toMatch(/NaN|undefined|Infinity/);
   });
 
-  it('escapes team names, so a name can never break out of the markup', () => {
-    const svg = renderCardSvg({ ...TEAMS[1]!, name: '<script>alert("x")</script> & co' });
-    expect(svg).not.toContain('<script>');
-    expect(svg).toContain('&lt;script&gt;');
-    expect(svg).toContain('&amp; co');
+  it('never prints the team name, on the card or in the margin (teams are renamed in the dashboard)', () => {
+    const spec = { ...TEAMS[1]!, name: 'Zebra <script>alert("x")</script> & co' };
+    for (const svg of [renderCardSvg(spec), ...TILES.map((tile) => renderSheetSvg(spec, tile))]) {
+      expect(svg).not.toContain('Zebra');
+      expect(svg).not.toContain('<script>');
+    }
+    expect(
+      cardShapes(spec).some((shape) => shape.kind === 'text' && shape.text.includes('Zebra')),
+    ).toBe(false);
   });
 
   it('prints each team on four A4 sheets with cut marks, a 100 mm ruler and a clip that includes the bleed', () => {
