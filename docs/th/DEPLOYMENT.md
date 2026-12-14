@@ -69,6 +69,9 @@ flowchart TB
 | `BOOTSTRAP_TEACHER_USERNAME` | ครั้งแรกที่เริ่ม | เช่น `teacher.ben`; แปลงเป็นตัวพิมพ์เล็ก ต้องตั้งคู่กับ hash ไม่เช่นนั้นเซิร์ฟเวอร์ปฏิเสธการเริ่ม |
 | `BOOTSTRAP_TEACHER_PASSWORD_HASH` | ครั้งแรกที่เริ่ม | ผลลัพธ์ของ `npm run teacher:hash -w @reindeer/server` (ช่องกรอกซ่อนตัวอักษร รหัสผ่านอย่างน้อย 10 ตัวอักษร พิมพ์ออกมาเป็น `scrypt$…`); บัญชีถูกสร้างเฉพาะเมื่อยังไม่มี username นั้น |
 | `BOOTSTRAP_TEACHER_NAME` | ไม่ | ชื่อที่แสดง |
+
+บัญชี bootstrap คือ **admin** บัญชีครูคนอื่นให้เพิ่มบนเว็บที่ `/teacher/accounts` (ล็อกอินเป็น admin แล้วกด *Teacher accounts* ในรายการเกม)
+ไม่ต้องสร้าง hash และไม่ต้องแก้ค่าใน Render
 | `TRUST_PROXY` | ไม่ | จำนวน hop ของ proxy; `1` บน Render (เป็นค่าเริ่มต้นใน production ด้วย) เพื่อให้ rate limit เห็น IP จริงของไคลเอนต์ |
 | `LOG_LEVEL` | ไม่ | `info` (`fatal`…`trace`, `silent`) |
 | `ALLOW_MEMORY_STORE` | ไม่ | `true` เฉพาะการสาธิตแบบทิ้ง; ไม่เช่นนั้นเซิร์ฟเวอร์ปฏิเสธการเริ่มใน production ถ้าไม่มี `DATABASE_URL` |

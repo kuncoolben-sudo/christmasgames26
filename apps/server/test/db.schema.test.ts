@@ -521,6 +521,8 @@ describe.each(backends)('Supabase API roles — $name', (backend) => {
   });
 });
 
+const ALL_VERSIONS = ['20261210000000', '20261210000100', '20261214000000'];
+
 describe.each(backends)('migration runner — $name', (backend) => {
   const open = async () => backend.open();
 
@@ -528,15 +530,15 @@ describe.each(backends)('migration runner — $name', (backend) => {
     const { db, close } = await open();
     try {
       const files = await loadMigrationFiles(migrationsDir);
-      expect(files.map((f) => f.version)).toEqual(['20261210000000', '20261210000100']);
+      expect(files.map((f) => f.version)).toEqual(ALL_VERSIONS);
       await expect(assertSchemaReady(db)).rejects.toThrow(/schema is missing/);
 
       const first = await runMigrations(db, files);
-      expect(first).toEqual({ applied: ['20261210000000', '20261210000100'], alreadyApplied: [] });
+      expect(first).toEqual({ applied: ALL_VERSIONS, alreadyApplied: [] });
       await expect(assertSchemaReady(db)).resolves.toBeUndefined();
 
       const second = await runMigrations(db, files);
-      expect(second).toEqual({ applied: [], alreadyApplied: ['20261210000000', '20261210000100'] });
+      expect(second).toEqual({ applied: [], alreadyApplied: ALL_VERSIONS });
 
       const { rows } = await db.query<{ version: string; name: string }>(
         'select version, name from supabase_migrations.schema_migrations order by version',
@@ -544,6 +546,7 @@ describe.each(backends)('migration runner — $name', (backend) => {
       expect(rows).toEqual([
         { version: '20261210000000', name: 'init_schema' },
         { version: '20261210000100', name: 'enable_rls' },
+        { version: '20261214000000', name: 'teacher_admin' },
       ]);
     } finally {
       await close();
@@ -556,7 +559,10 @@ describe.each(backends)('migration runner — $name', (backend) => {
       const files = await loadMigrationFiles(migrationsDir);
       await runMigrations(db, files.slice(0, 1));
       const report = await runMigrations(db, files);
-      expect(report).toEqual({ applied: ['20261210000100'], alreadyApplied: ['20261210000000'] });
+      expect(report).toEqual({
+        applied: ALL_VERSIONS.slice(1),
+        alreadyApplied: ['20261210000000'],
+      });
     } finally {
       await close();
     }
@@ -593,7 +599,7 @@ describe.each(backends)('migration runner — $name', (backend) => {
       const files = await loadMigrationFiles(migrationsDir);
       const reports = await Promise.all([runMigrations(db, files), runMigrations(db, files)]);
       const applied = reports.flatMap((r) => r.applied);
-      expect(applied.sort()).toEqual(['20261210000000', '20261210000100']);
+      expect(applied.sort()).toEqual(ALL_VERSIONS);
     } finally {
       await close();
     }

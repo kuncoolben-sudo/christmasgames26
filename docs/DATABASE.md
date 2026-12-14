@@ -23,6 +23,7 @@ erDiagram
     text display_name
     text password_hash "scrypt$N$r$p$salt$hash"
     boolean is_active
+    boolean is_admin "manages accounts"
     timestamptz created_at
     timestamptz last_login_at
   }
@@ -96,7 +97,10 @@ erDiagram
 Teacher accounts. No student personal data is stored anywhere in the system (team names only — see
 [SECURITY §8](SECURITY.md)). Passwords are stored as a self-describing scrypt string
 `scrypt$<N>$<r>$<p>$<salt b64>$<hash b64>`; parameters can be raised later without a migration because they travel with
-the hash. `username` is unique case-insensitively and constrained to `[a-z0-9._-]{3,40}`.
+the hash. `username` is unique case-insensitively and constrained to `[a-z0-9._-]{3,40}`. `is_admin` (migration
+`20261214000000_teacher_admin`, which made the oldest account the admin) marks a teacher who may manage the other
+accounts on the web; `is_active = false` turns an account's sign-in off. Accounts are never deleted (their games keep
+their owner).
 
 ### `game_sessions`
 One row per lesson/game. `engine_state` holds the *flow* snapshot (phase, paused flag, question cursor, boss HP);

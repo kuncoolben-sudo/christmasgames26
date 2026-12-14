@@ -51,6 +51,7 @@ class MemoryTeacherRepository implements TeacherRepository {
       displayName: input.displayName,
       passwordHash: input.passwordHash,
       isActive: true,
+      isAdmin: input.isAdmin ?? false,
       createdAt: this.clock.now().toISOString(),
       lastLoginAt: null,
     };
@@ -66,6 +67,24 @@ class MemoryTeacherRepository implements TeacherRepository {
 
   count(): Promise<number> {
     return Promise.resolve(this.byId.size);
+  }
+
+  list(): Promise<TeacherRecord[]> {
+    // Insertion order is creation order.
+    return Promise.resolve([...this.byId.values()].map((t) => ({ ...t })));
+  }
+
+  setPasswordHash(id: string, passwordHash: string): Promise<boolean> {
+    const t = this.byId.get(id);
+    if (t) t.passwordHash = passwordHash;
+    return Promise.resolve(t !== undefined);
+  }
+
+  setActive(id: string, active: boolean): Promise<TeacherRecord | null> {
+    const t = this.byId.get(id);
+    if (!t) return Promise.resolve(null);
+    t.isActive = active;
+    return Promise.resolve({ ...t });
   }
 }
 

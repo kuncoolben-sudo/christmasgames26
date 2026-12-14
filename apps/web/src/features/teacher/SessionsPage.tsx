@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useState, type FormEvent } from 'react';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { SESSION_TITLE_MAX_LENGTH, type SessionSummary } from '@reindeer/shared';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
@@ -99,6 +99,14 @@ export default function SessionsPage() {
           <p className="mt-1 text-lg text-ink-soft">
             {t('teacher.sessions.welcome', { name: teacher.displayName })}
           </p>
+          {teacher.isAdmin ? (
+            <Link
+              to="/teacher/accounts"
+              className="mt-2 inline-flex min-h-12 items-center rounded-clay-sm px-1 font-display text-lg font-semibold underline underline-offset-4"
+            >
+              {t('teacher.sessions.accounts')}
+            </Link>
+          ) : null}
         </div>
 
         <Card heading={t('teacher.sessions.new.heading')} headingId="new-session">

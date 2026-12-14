@@ -53,11 +53,13 @@ export async function seedTeacher(
   username = 'teacher',
   password = 'correct horse battery',
   displayName = 'Test Teacher',
+  isAdmin = false,
 ): Promise<TeacherRecord> {
   return store.teachers.create({
     username,
     displayName,
     passwordHash: await hashPassword(password, FAST_SCRYPT),
+    isAdmin,
   });
 }
 

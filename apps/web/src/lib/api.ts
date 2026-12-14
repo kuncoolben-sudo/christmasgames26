@@ -4,6 +4,8 @@ import {
   pairingResponseSchema,
   redeemResponseSchema,
   sessionSummarySchema,
+  teacherAccountSchema,
+  type CreateTeacherRequest,
   type DeviceRole,
   type ErrorCode,
   type HealthResponse,
@@ -12,6 +14,7 @@ import {
   type PairingResponse,
   type RedeemResponse,
   type SessionSummary,
+  type TeacherAccount,
 } from '@reindeer/shared';
 import { z } from 'zod';
 
@@ -51,6 +54,8 @@ const healthSchema = z.object({
 const sessionListSchema = z.object({ sessions: z.array(sessionSummarySchema) });
 const sessionOneSchema = z.object({ session: sessionSummarySchema });
 const revokeSchema = z.object({ deviceEpoch: z.number().int().min(0) });
+const teacherListSchema = z.object({ teachers: z.array(teacherAccountSchema) });
+const teacherOneSchema = z.object({ teacher: teacherAccountSchema });
 /** `204 No Content`: the body is empty. */
 const emptySchema = z.null();
 
@@ -64,6 +69,14 @@ export interface ApiClient {
   issuePairingCode(token: string, sessionId: string, role: DeviceRole): Promise<PairingResponse>;
   revokeDevices(token: string, sessionId: string): Promise<{ deviceEpoch: number }>;
   redeemPairingCode(code: string): Promise<RedeemResponse>;
+  /** Admin only: every teacher account, oldest first. */
+  listTeachers(token: string): Promise<TeacherAccount[]>;
+  /** Admin only: the server hashes the password. */
+  createTeacher(token: string, request: CreateTeacherRequest): Promise<TeacherAccount>;
+  /** Admin only. */
+  setTeacherPassword(token: string, teacherId: string, password: string): Promise<void>;
+  /** Admin only: turns the account's sign-in off or on. */
+  setTeacherActive(token: string, teacherId: string, active: boolean): Promise<TeacherAccount>;
 }
 
 export interface ApiClientOptions {
@@ -201,5 +214,30 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
         body: { code },
         schema: redeemResponseSchema,
       }),
+    listTeachers: async (token) =>
+      (await request({ method: 'GET', path: '/teachers', token, schema: teacherListSchema }))
+        .teachers,
+    createTeacher: async (token, body) =>
+      (await request({ method: 'POST', path: '/teachers', token, body, schema: teacherOneSchema }))
+        .teacher,
+    setTeacherPassword: async (token, teacherId, password) => {
+      await request({
+        method: 'POST',
+        path: `/teachers/${encodeURIComponent(teacherId)}/password`,
+        token,
+        body: { password },
+        schema: emptySchema,
+      });
+    },
+    setTeacherActive: async (token, teacherId, active) =>
+      (
+        await request({
+          method: 'POST',
+          path: `/teachers/${encodeURIComponent(teacherId)}/active`,
+          token,
+          body: { active },
+          schema: teacherOneSchema,
+        })
+      ).teacher,
   };
 }

@@ -29,7 +29,12 @@ export function authRouter(ctx: ServerContext, limiters: RouteLimiters): Router 
     const response: LoginResponse = {
       token,
       expiresAt: expiresAt.toISOString(),
-      teacher: { id: teacher.id, username: teacher.username, displayName: teacher.displayName },
+      teacher: {
+        id: teacher.id,
+        username: teacher.username,
+        displayName: teacher.displayName,
+        isAdmin: teacher.isAdmin,
+      },
     };
     ctx.logger.info({ teacherId: teacher.id }, 'teacher logged in');
     res.json(response);
@@ -41,6 +46,7 @@ export function authRouter(ctx: ServerContext, limiters: RouteLimiters): Router 
       id: teacher.id,
       username: teacher.username,
       displayName: teacher.displayName,
+      isAdmin: teacher.isAdmin,
     };
     res.json({ teacher: profile });
   });

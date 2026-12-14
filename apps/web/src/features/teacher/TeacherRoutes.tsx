@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Navigate, Route, Routes } from 'react-router';
 import { useTeacherAuth } from './auth-context';
+import AccountsPage from './accounts/AccountsPage';
 import ControlPanelPage from './ControlPanelPage';
 import LoginPage from './LoginPage';
 import SessionsPage from './SessionsPage';
@@ -27,6 +28,14 @@ export default function TeacherRoutes() {
           element={
             <RequireTeacher>
               <ControlPanelPage />
+            </RequireTeacher>
+          }
+        />
+        <Route
+          path="accounts"
+          element={
+            <RequireTeacher>
+              <AccountsPage />
             </RequireTeacher>
           }
         />
