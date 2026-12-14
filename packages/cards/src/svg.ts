@@ -164,7 +164,7 @@ const TILE_LABEL: Record<string, string> = {
 /** Label and a 100 mm ruler in the margin that is cut off, so a wrong print scale is easy to spot. */
 function sheetCaption(spec: CardSpec, tile: TileId, sheetNo: number): string {
   const y = tile.row === 0 ? 291 : 9;
-  const label = `${spec.cardCode} ${spec.name} ${sheetNo}/4 ${TILE_LABEL[tileName(tile)] ?? ''}`;
+  const label = `${spec.cardCode} ${sheetNo}/4 ${TILE_LABEL[tileName(tile)] ?? ''}`;
   const rulerY = y - 1.2;
   const ruler =
     `<line x1="70" y1="${n(rulerY)}" x2="170" y2="${n(rulerY)}" ${MARK}/>` +
