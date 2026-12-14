@@ -2087,6 +2087,38 @@ async function main() {
       await teacher.getByLabel('Username').waitFor({ timeout: WAIT_MS });
     });
 
+    await step(
+      'admin adds a second teacher on the web; that teacher signs in and sees no games of the first',
+      async () => {
+        const second = { username: 'kru.somsri', password: 'snowflake-2026' };
+        await teacher.goto(`${WEB_ORIGIN}/teacher`);
+        await teacher.getByLabel('Username').fill(TEACHER.username);
+        await teacher.getByLabel('Password').fill(TEACHER.password);
+        await teacher.getByRole('button', { name: 'Sign in' }).click();
+        await teacher.getByRole('link', { name: 'Teacher accounts' }).click();
+        await teacher.waitForURL(/\/teacher\/accounts$/, { timeout: WAIT_MS });
+        await teacher.getByLabel('Username').fill(second.username);
+        await teacher.getByLabel('Name shown on screen').fill('Kru Somsri');
+        await teacher.getByLabel('Password', { exact: true }).fill(second.password);
+        await teacher.getByRole('button', { name: 'Add teacher' }).click();
+        await teacher.getByText(`Account ${second.username} added.`).waitFor({ timeout: WAIT_MS });
+        await shot(teacher, '16-teacher-accounts');
+
+        await teacher.getByRole('button', { name: 'Sign out' }).click();
+        await teacher.getByLabel('Username').fill(second.username);
+        await teacher.getByLabel('Password').fill(second.password);
+        await teacher.getByRole('button', { name: 'Sign in' }).click();
+        await teacher.getByText('Hello, Kru Somsri!').waitFor({ timeout: WAIT_MS });
+        await teacher.getByText(/No games yet/).waitFor({ timeout: WAIT_MS });
+        assert(
+          (await teacher.getByRole('link', { name: 'Teacher accounts' }).count()) === 0,
+          'a teacher who is not an admin gets no accounts link',
+        );
+        await teacher.getByRole('button', { name: 'Sign out' }).click();
+        await teacher.getByLabel('Username').waitFor({ timeout: WAIT_MS });
+      },
+    );
+
     await step('no unexpected console errors or uncaught exceptions in any browser', async () => {
       assert(problems.length === 0, `\n${problems.join('\n')}`);
     });

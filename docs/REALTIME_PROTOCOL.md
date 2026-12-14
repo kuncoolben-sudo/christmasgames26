@@ -28,12 +28,16 @@ that matches the code (400, 401, 403, 404, 409, 429, 500, 503).
 | --- | --- | --- |
 | `GET /api/health` | none | liveness, no I/O → `{status:"ok", uptimeSec, protocol, version}` (`protocol` is the wire-protocol version; the web app refuses to run against a different one) |
 | `GET /api/ready` | none | readiness (includes a DB round-trip) → 200 `{status:"ready", store:"postgres"\|"memory", persistence:"ok"\|"degraded"}` / 503 `{status:"unavailable", store}` |
-| `POST /api/auth/login` | none, **rate-limited** | `{username, password}` → `{token, expiresAt, teacher:{id,username,displayName}}` |
+| `POST /api/auth/login` | none, **rate-limited** | `{username, password}` → `{token, expiresAt, teacher:{id,username,displayName,isAdmin}}` (`isAdmin` is optional on the wire, so a web app newer than its server still parses the answer) |
 | `GET /api/auth/me` | teacher | → `{teacher}` |
 | `GET /api/sessions` | teacher | own sessions, newest first → `{sessions: SessionSummary[]}` |
 | `POST /api/sessions` | teacher | `{title}` → 201 `{session: SessionSummary}` (creates 10 teams + 25-question snapshot) |
 | `GET /api/sessions/:id` | teacher (owner) | → `{session: SessionSummary}` (`NOT_FOUND` for a session that does not exist **or belongs to another teacher**) |
 | `DELETE /api/sessions/:id` | teacher (owner) | deletes an **ended** game (`finished` or `aborted`) with its teams, questions, answers and events (the foreign keys cascade) → 204; `INVALID_TRANSITION` (409) while it is still active, `NOT_FOUND` for a missing or foreign one. Any device or teacher dashboard still connected to it is disconnected (`session:revoked`, reason `session_closed`) and its unused pairing codes are cancelled |
+| `GET /api/teachers` | admin teacher | every account, oldest first → `{teachers: TeacherAccount[]}` (never a password hash); `FORBIDDEN` for a teacher who is not an admin |
+| `POST /api/teachers` | admin teacher | `{username, displayName, password}` (username lower-cased, `[a-z0-9._-]{3,40}`; password 10–256) → 201 `{teacher}`; the server hashes the password; `USERNAME_TAKEN` (409) |
+| `POST /api/teachers/:id/password` | admin teacher | `{password}` → 204 |
+| `POST /api/teachers/:id/active` | admin teacher | `{active}` → `{teacher}`; turning off your own account is `INVALID_TRANSITION` (409) |
 | `POST /api/sessions/:id/pairing` | teacher (owner) | `{role:"display"\|"scanner"}` → 201 `{code, role, expiresAt}` — single-use, 5 min |
 | `POST /api/sessions/:id/devices/revoke` | teacher (owner) | bumps `device_epoch`, disconnects every device → `{deviceEpoch}` |
 | `POST /api/pair/redeem` | none, **rate-limited** | `{code}` → `{token, role, sessionId, expiresAt}` |

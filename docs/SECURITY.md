@@ -21,7 +21,19 @@ hygiene because the application is cloud-hosted.
 * **Account provisioning:** there is no public sign-up. The first account is created from environment variables
   (`BOOTSTRAP_TEACHER_USERNAME` + `BOOTSTRAP_TEACHER_PASSWORD_HASH`; the hash is produced offline with
   `npm run teacher:hash`), so no plaintext password ever sits in a hosting dashboard. Existing usernames are never
-  overwritten. In `development` only, a documented default account is created when the store is empty.
+  overwritten. That first account is an **admin** (`teachers.is_admin`; the migration that added the flag made the
+  oldest existing account the admin). In `development` only, a documented default account is created when the store is
+  empty.
+* **More teachers, on the web:** the admin adds the other teachers at `/teacher/accounts` (a link on the games list,
+  shown to admins only). The admin types a username and a first password; the browser sends the password once over
+  HTTPS and the **server** hashes it (the same scrypt), so nobody has to run `teacher:hash`. The admin can also set a
+  new password for any account (a teacher who forgot theirs) and turn an account off or on. A turned-off account is
+  refused at once on every request and socket handshake (both re-read `is_active`), even with a token it already
+  holds; a dashboard already connected keeps its socket until it reconnects. The admin cannot turn off their own
+  account, so the school cannot lock itself out. Accounts are never deleted, because their games belong to them.
+  Every route checks `is_admin` on the server (`FORBIDDEN` otherwise); the web page only hides the link. Passwords are
+  10–256 characters, the same rule as `teacher:hash`. Setting a new password does not end sign-ins already made with
+  the old one (they expire with their token).
 * **Login hardening:** per-IP **and** per-(IP, username) rate limits; the same response time and message for "unknown
   user" and "wrong password" (a dummy hash is verified for unknown users); generic error text.
 * **Session token:** JWT (HS256) with `iss`, `aud`, `sub`, `role=teacher`, `iat`, `exp`. Secret from `JWT_SECRET`

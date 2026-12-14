@@ -15,6 +15,7 @@ export const ERROR_CODES = [
   'RATE_LIMITED',
   'PAIRING_INVALID',
   'DEVICE_REVOKED',
+  'USERNAME_TAKEN',
   'INTERNAL',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -44,6 +45,7 @@ export const HTTP_STATUS_BY_CODE: Record<ErrorCode, number> = {
   RATE_LIMITED: 429,
   PAIRING_INVALID: 400,
   DEVICE_REVOKED: 401,
+  USERNAME_TAKEN: 409,
   INTERNAL: 500,
 };
 

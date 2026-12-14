@@ -15,6 +15,11 @@ export const teacherProfileSchema = z.object({
   id: z.string(),
   username: z.string(),
   displayName: z.string(),
+  /**
+   * May manage teacher accounts (`/teacher/accounts`). Optional on the wire: a server from before accounts were
+   * managed on the web, or a sign-in saved by an older page, simply has no admin.
+   */
+  isAdmin: z.boolean().optional(),
 });
 export type TeacherProfile = z.infer<typeof teacherProfileSchema>;
 
@@ -69,6 +74,42 @@ export const redeemResponseSchema = z.object({
   expiresAt: z.string(),
 });
 export type RedeemResponse = z.infer<typeof redeemResponseSchema>;
+
+/** Teacher accounts, managed by an admin teacher on the web (docs/SECURITY.md §2). */
+export const TEACHER_USERNAME_PATTERN = /^[a-z0-9._-]{3,40}$/;
+export const TEACHER_DISPLAY_NAME_MAX_LENGTH = 80;
+export const TEACHER_PASSWORD_MIN_LENGTH = 10; // the same rule as `npm run teacher:hash`
+export const TEACHER_PASSWORD_MAX_LENGTH = 256;
+
+const teacherPasswordSchema = z
+  .string()
+  .min(TEACHER_PASSWORD_MIN_LENGTH)
+  .max(TEACHER_PASSWORD_MAX_LENGTH);
+
+export const teacherAccountSchema = z.object({
+  id: z.string(),
+  username: z.string(),
+  displayName: z.string(),
+  isAdmin: z.boolean(),
+  isActive: z.boolean(),
+  createdAt: z.string(),
+  lastLoginAt: z.string().nullable(),
+});
+export type TeacherAccount = z.infer<typeof teacherAccountSchema>;
+
+export const createTeacherRequestSchema = z.strictObject({
+  /** Lower-cased by the schema; letters, digits, `.`, `_` and `-`, 3 to 40 of them. */
+  username: z.string().trim().toLowerCase().regex(TEACHER_USERNAME_PATTERN),
+  displayName: z.string().trim().min(1).max(TEACHER_DISPLAY_NAME_MAX_LENGTH),
+  password: teacherPasswordSchema,
+});
+export type CreateTeacherRequest = z.infer<typeof createTeacherRequestSchema>;
+
+export const setTeacherPasswordRequestSchema = z.strictObject({ password: teacherPasswordSchema });
+export type SetTeacherPasswordRequest = z.infer<typeof setTeacherPasswordRequestSchema>;
+
+export const setTeacherActiveRequestSchema = z.strictObject({ active: z.boolean() });
+export type SetTeacherActiveRequest = z.infer<typeof setTeacherActiveRequestSchema>;
 
 export const apiErrorBodySchema = z.object({
   error: z.object({ code: z.enum(ERROR_CODES), message: z.string() }),

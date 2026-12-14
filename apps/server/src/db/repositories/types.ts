@@ -19,6 +19,8 @@ export interface TeacherRecord {
   displayName: string;
   passwordHash: string;
   isActive: boolean;
+  /** May manage teacher accounts on the web. */
+  isAdmin: boolean;
   createdAt: string;
   lastLoginAt: string | null;
 }
@@ -27,6 +29,8 @@ export interface NewTeacher {
   username: string;
   displayName: string;
   passwordHash: string;
+  /** Defaults to `false`. */
+  isAdmin?: boolean;
 }
 
 export interface TeacherRepository {
@@ -35,6 +39,12 @@ export interface TeacherRepository {
   create(input: NewTeacher): Promise<TeacherRecord>;
   touchLogin(id: string, at: Date): Promise<void>;
   count(): Promise<number>;
+  /** Every account, oldest first. */
+  list(): Promise<TeacherRecord[]>;
+  /** `false` when there is no such teacher. */
+  setPasswordHash(id: string, passwordHash: string): Promise<boolean>;
+  /** Turns sign-in on or off; `null` when there is no such teacher. */
+  setActive(id: string, active: boolean): Promise<TeacherRecord | null>;
 }
 
 export interface SessionRecord {

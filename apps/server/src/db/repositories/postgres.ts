@@ -37,6 +37,7 @@ interface TeacherRow {
   display_name: string;
   password_hash: string;
   is_active: boolean;
+  is_admin: boolean;
   created_at: Timestamp;
   last_login_at: Timestamp | null;
 }
@@ -47,6 +48,7 @@ const teacherFromRow = (r: TeacherRow): TeacherRecord => ({
   displayName: r.display_name,
   passwordHash: r.password_hash,
   isActive: r.is_active,
+  isAdmin: r.is_admin,
   createdAt: iso(r.created_at),
   lastLoginAt: isoOrNull(r.last_login_at),
 });
@@ -68,9 +70,9 @@ class PostgresTeacherRepository implements TeacherRepository {
 
   async create(input: NewTeacher): Promise<TeacherRecord> {
     const { rows } = await this.db.query<TeacherRow>(
-      `insert into teachers (username, display_name, password_hash)
-       values ($1, $2, $3) returning *`,
-      [input.username, input.displayName, input.passwordHash],
+      `insert into teachers (username, display_name, password_hash, is_admin)
+       values ($1, $2, $3, $4) returning *`,
+      [input.username, input.displayName, input.passwordHash, input.isAdmin ?? false],
     );
     return teacherFromRow(rows[0] as TeacherRow);
   }
@@ -85,6 +87,29 @@ class PostgresTeacherRepository implements TeacherRepository {
   async count(): Promise<number> {
     const { rows } = await this.db.query<{ n: string }>('select count(*)::text as n from teachers');
     return Number(rows[0]?.n ?? 0);
+  }
+
+  async list(): Promise<TeacherRecord[]> {
+    const { rows } = await this.db.query<TeacherRow>(
+      'select * from teachers order by created_at, id',
+    );
+    return rows.map(teacherFromRow);
+  }
+
+  async setPasswordHash(id: string, passwordHash: string): Promise<boolean> {
+    const { rows } = await this.db.query<{ id: string }>(
+      'update teachers set password_hash = $2 where id = $1 returning id',
+      [id, passwordHash],
+    );
+    return rows.length === 1;
+  }
+
+  async setActive(id: string, active: boolean): Promise<TeacherRecord | null> {
+    const { rows } = await this.db.query<TeacherRow>(
+      'update teachers set is_active = $2 where id = $1 returning *',
+      [id, active],
+    );
+    return rows[0] ? teacherFromRow(rows[0]) : null;
   }
 }
 

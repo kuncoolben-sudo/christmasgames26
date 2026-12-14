@@ -67,6 +67,9 @@ measure.
 | `BOOTSTRAP_TEACHER_USERNAME` | first boot | e.g. `teacher.ben`; lower-cased. Must be set together with the hash, otherwise the server refuses to boot |
 | `BOOTSTRAP_TEACHER_PASSWORD_HASH` | first boot | output of `npm run teacher:hash -w @reindeer/server` (hidden prompt, 10+ character password, prints `scrypt$…`); the account is created only if the username does not exist yet |
 | `BOOTSTRAP_TEACHER_NAME` | no | display name |
+
+The bootstrap account is the **admin**. Add the other teachers on the web, at `/teacher/accounts` (sign in as the admin,
+then *Teacher accounts* on the games list): no hash and no Render change is needed for them.
 | `TRUST_PROXY` | no | number of proxy hops; `1` on Render (this is also the default in production) so rate limits see the real client IP |
 | `LOG_LEVEL` | no | `info` (`fatal`…`trace`, `silent`) |
 | `ALLOW_MEMORY_STORE` | no | `true` only for throw-away demos; otherwise the server refuses to boot in production without `DATABASE_URL` |

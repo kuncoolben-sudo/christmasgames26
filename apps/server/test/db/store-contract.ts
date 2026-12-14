@@ -161,6 +161,38 @@ export function describeStoreContract(
         expect(await teachers.count()).toBe(1);
       }));
 
+    it('teachers: admin flag, list oldest first, set a password hash, turn sign-in off and on', () =>
+      withStore(async ({ teachers }) => {
+        const head = await teachers.create({
+          username: 'head',
+          displayName: 'Head',
+          passwordHash: 'h-head',
+          isAdmin: true,
+        });
+        const ann = await teachers.create({
+          username: 'ann',
+          displayName: 'Ann',
+          passwordHash: 'h-1',
+        });
+        expect(head.isAdmin).toBe(true);
+        expect(ann.isAdmin).toBe(false);
+        expect((await teachers.list()).map((t) => t.username)).toEqual(['head', 'ann']);
+
+        expect(await teachers.setPasswordHash(ann.id, 'h-2')).toBe(true);
+        expect((await teachers.findById(ann.id))?.passwordHash).toBe('h-2');
+        expect(await teachers.setPasswordHash(randomUUID(), 'h-3')).toBe(false);
+
+        expect(await teachers.setActive(ann.id, false)).toMatchObject({
+          id: ann.id,
+          isActive: false,
+        });
+        expect((await teachers.findByUsername('ann'))?.isActive).toBe(false);
+        expect(await teachers.setActive(ann.id, true)).toMatchObject({ isActive: true });
+        expect(await teachers.setActive(randomUUID(), false)).toBeNull();
+        // The other account is untouched.
+        expect(await teachers.findById(head.id)).toEqual(head);
+      }));
+
     it('teachers: usernames are unique and must be lower-case [a-z0-9._-]{3,40}', () =>
       withStore(async ({ teachers }) => {
         await teachers.create({ username: 'ann', displayName: 'Ann', passwordHash: 'h' });

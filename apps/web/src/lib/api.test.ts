@@ -80,6 +80,35 @@ describe('request building', () => {
     expect(init?.headers).toMatchObject({ authorization: 'Bearer teacher-token' });
   });
 
+  it('manages teacher accounts: create, new password (204), turn off', async () => {
+    const account = {
+      id: 't2',
+      username: 'alice',
+      displayName: 'Alice',
+      isAdmin: false,
+      isActive: true,
+      createdAt: '2026-12-10T08:00:00.000Z',
+      lastLoginAt: null,
+    };
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonResponse({ teacher: account }, 201))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(jsonResponse({ teacher: { ...account, isActive: false } }));
+    const client = clientWith(fetchMock);
+    const body = { username: 'alice', displayName: 'Alice', password: 'long enough' };
+    expect(await client.createTeacher('admin', body)).toEqual(account);
+    await expect(client.setTeacherPassword('admin', 't2', 'new secret')).resolves.toBeUndefined();
+    expect((await client.setTeacherActive('admin', 't2', false)).isActive).toBe(false);
+
+    const calls = fetchMock.mock.calls.map(([url, init]) => [url, init?.method, init?.body]);
+    expect(calls).toEqual([
+      [`${BASE}/api/teachers`, 'POST', JSON.stringify(body)],
+      [`${BASE}/api/teachers/t2/password`, 'POST', JSON.stringify({ password: 'new secret' })],
+      [`${BASE}/api/teachers/t2/active`, 'POST', JSON.stringify({ active: false })],
+    ]);
+  });
+
   it('escapes the session id in the path', async () => {
     const fetchMock = vi.fn<typeof fetch>(() =>
       Promise.resolve(jsonResponse({ code: 'ABC234', role: 'display', expiresAt: '2030-01-01' })),

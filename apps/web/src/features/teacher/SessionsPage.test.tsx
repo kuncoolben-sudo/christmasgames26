@@ -23,13 +23,13 @@ const SESSION: SessionSummary = {
   updatedAt: '2026-12-10T08:30:00.000Z',
 };
 
-function renderPage() {
+function renderPage(isAdmin = false) {
   const logout = vi.fn<TeacherAuthValue['logout']>();
   const value: TeacherAuthValue = {
     auth: {
       token: 'teacher-token',
       expiresAt: '2100-01-01T00:00:00.000Z',
-      teacher: { id: 't1', username: 'teacher', displayName: 'Ms. Teacher' },
+      teacher: { id: 't1', username: 'teacher', displayName: 'Ms. Teacher', isAdmin },
     },
     expired: false,
     login: () => Promise.resolve(),
@@ -68,6 +68,22 @@ describe('SessionsPage', () => {
       '/teacher/sessions/s1',
     );
     expect(api.listSessions).toHaveBeenCalledWith('teacher-token');
+  });
+
+  it('does not link a teacher who is not an admin to the accounts page', async () => {
+    vi.mocked(api.listSessions).mockResolvedValue([]);
+    renderPage();
+    await screen.findByText(/No games yet/);
+    expect(screen.queryByRole('link', { name: 'Teacher accounts' })).toBeNull();
+  });
+
+  it('shows an admin the way to the teacher accounts page', async () => {
+    vi.mocked(api.listSessions).mockResolvedValue([]);
+    renderPage(true);
+    expect(await screen.findByRole('link', { name: 'Teacher accounts' })).toHaveAttribute(
+      'href',
+      '/teacher/accounts',
+    );
   });
 
   it('says so when there are no games yet', async () => {
