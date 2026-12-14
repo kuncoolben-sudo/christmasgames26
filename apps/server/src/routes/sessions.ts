@@ -31,6 +31,14 @@ export function sessionsRouter(ctx: ServerContext): Router {
     res.json({ session: summarizeState(engine.state) });
   });
 
+  // Only a finished or aborted game; everything stored about it goes too (docs/DATABASE.md).
+  router.delete('/sessions/:id', teacherOnly, async (req, res) => {
+    const sessionId = sessionIdParam(req);
+    await ctx.sessions.deleteClosed(sessionId, teacherOf(res).id);
+    ctx.pairing.revokeSession(sessionId);
+    res.status(204).end();
+  });
+
   router.post('/sessions/:id/pairing', teacherOnly, async (req, res) => {
     const teacher = teacherOf(res);
     const engine = await ctx.sessions.getOwned(sessionIdParam(req), teacher.id);

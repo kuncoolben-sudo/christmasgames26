@@ -33,6 +33,7 @@ that matches the code (400, 401, 403, 404, 409, 429, 500, 503).
 | `GET /api/sessions` | teacher | own sessions, newest first → `{sessions: SessionSummary[]}` |
 | `POST /api/sessions` | teacher | `{title}` → 201 `{session: SessionSummary}` (creates 10 teams + 25-question snapshot) |
 | `GET /api/sessions/:id` | teacher (owner) | → `{session: SessionSummary}` (`NOT_FOUND` for a session that does not exist **or belongs to another teacher**) |
+| `DELETE /api/sessions/:id` | teacher (owner) | deletes an **ended** game (`finished` or `aborted`) with its teams, questions, answers and events (the foreign keys cascade) → 204; `INVALID_TRANSITION` (409) while it is still active, `NOT_FOUND` for a missing or foreign one. Any device or teacher dashboard still connected to it is disconnected (`session:revoked`, reason `session_closed`) and its unused pairing codes are cancelled |
 | `POST /api/sessions/:id/pairing` | teacher (owner) | `{role:"display"\|"scanner"}` → 201 `{code, role, expiresAt}` — single-use, 5 min |
 | `POST /api/sessions/:id/devices/revoke` | teacher (owner) | bumps `device_epoch`, disconnects every device → `{deviceEpoch}` |
 | `POST /api/pair/redeem` | none, **rate-limited** | `{code}` → `{token, role, sessionId, expiresAt}` |

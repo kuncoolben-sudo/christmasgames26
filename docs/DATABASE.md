@@ -126,6 +126,10 @@ if the content files are edited later. `correct_option` is kept in its own colum
   *"one answer per team per question; duplicates rejected"*.
 * **Reopen** never deletes: the teacher voids the active answer (`voided_at`, `voided_by`, `void_reason`), points and boss
   damage are reversed by the server, and the team may answer again. History stays auditable.
+* **Deleting a game** is the one exception, and the teacher's own choice: `DELETE /api/sessions/:id` removes an **ended**
+  game (`status` `finished` or `aborted`, checked in the same `delete … where` statement) and its teams, questions, answers
+  and events through the `on delete cascade` foreign keys. An active game cannot be deleted; the server first finishes
+  writing any queued snapshot of the game, so a late write cannot bring it back.
 * `points_awarded` / `boss_damage` are stored per answer so totals can be recomputed and audited.
 * **How answers reach the table (Phase 3).** The engine keeps only the *active* answers in memory; each accepted answer or
   reopen becomes an ordered **answer write** — `insert` or `void` — that rides in the persistence queue and is written in the

@@ -120,6 +120,17 @@ class MemorySessionRepository implements SessionRepository {
     return Promise.resolve(structuredClone(rows));
   }
 
+  deleteClosed(sessionId: string, teacherId: string): Promise<boolean> {
+    const found = this.sessions.get(sessionId)?.session;
+    if (!found || found.teacherId !== teacherId || found.status === 'active') {
+      return Promise.resolve(false);
+    }
+    this.sessions.delete(sessionId);
+    this.answers.delete(sessionId);
+    this.events.delete(sessionId);
+    return Promise.resolve(true);
+  }
+
   persist({
     sessionId,
     snapshot,

@@ -14,6 +14,7 @@ import { createTeams } from './team-manager';
 import { RECENT_EVENT_LIMIT } from './engine';
 
 export type SessionChangeListener = (engine: GameEngine, change: EngineChange) => void;
+export type SessionDeleteListener = (sessionId: string) => void;
 
 export interface SessionManagerDeps {
   store: Store;
@@ -76,6 +77,7 @@ export class SessionManager {
   private readonly live = new Map<string, Live>();
   private readonly loading = new Map<string, Promise<GameEngine | null>>();
   private readonly listeners = new Set<SessionChangeListener>();
+  private readonly deleteListeners = new Set<SessionDeleteListener>();
 
   constructor(private readonly deps: SessionManagerDeps) {}
 
@@ -84,6 +86,14 @@ export class SessionManager {
     this.listeners.add(listener);
     return () => {
       this.listeners.delete(listener);
+    };
+  }
+
+  /** Subscribes to sessions being deleted (the realtime layer disconnects their sockets). */
+  onDelete(listener: SessionDeleteListener): () => void {
+    this.deleteListeners.add(listener);
+    return () => {
+      this.deleteListeners.delete(listener);
     };
   }
 
@@ -153,6 +163,42 @@ export class SessionManager {
       const live = this.live.get(row.id);
       return live ? summarizeState(live.engine.state) : summarizeRecord(row);
     });
+  }
+
+  /**
+   * Deletes a finished or aborted session of this teacher, with everything stored about it. An active game cannot be
+   * deleted: the teacher ends it first (`SESSION_CLOSED` is the wrong word for that, so it is `INVALID_TRANSITION`).
+   * Writes the queue still holds for the session are flushed first, so none can land after the delete; if they cannot
+   * be written now (the database is struggling), nothing is deleted and the teacher can try again.
+   */
+  async deleteClosed(sessionId: string, teacherId: string): Promise<void> {
+    const engine = await this.getOwned(sessionId, teacherId);
+    if (engine.state.status === 'active') {
+      throw new AppError('INVALID_TRANSITION', 'End the game before deleting it');
+    }
+    const { queue, store, logger } = this.deps;
+    if (queue.isPending(sessionId)) await queue.drain(5_000);
+    if (queue.isPending(sessionId)) {
+      throw new AppError('INTERNAL', 'The game is still being saved; try again in a moment');
+    }
+
+    const live = this.live.get(sessionId);
+    live?.unsubscribe();
+    this.live.delete(sessionId);
+    const deleted = await store.sessions.deleteClosed(sessionId, teacherId);
+    if (!deleted) {
+      // The stored copy disagrees with the engine (it should not); keep the engine so nothing is lost.
+      if (live) this.live.set(sessionId, live);
+      throw new AppError('NOT_FOUND', 'Session not found');
+    }
+    logger.info({ sessionId }, 'session deleted');
+    for (const listener of [...this.deleteListeners]) {
+      try {
+        listener(sessionId);
+      } catch (error) {
+        logger.error({ err: error, sessionId }, 'session delete listener failed');
+      }
+    }
   }
 
   /**

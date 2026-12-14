@@ -189,8 +189,9 @@ Device tokens live in `localStorage` (so a refreshed projector tab stays paired)
 * **The camera picture never leaves the phone.** Frames are analysed on the device, in a worker, and are neither stored nor
   uploaded; the screen says so before the camera starts. The only thing the scanner sends is the decoded card text (nine
   characters such as `RR1-T07-Q`, which identifies a team card, not a person).
-* Logs contain ids and event types, never tokens, passwords or card payloads. Sessions can be deleted (`ON DELETE
-  CASCADE` removes teams, questions, answers and events).
+* Logs contain ids and event types, never tokens, passwords or card payloads. The teacher deletes an ended game
+  from the games list (`DELETE /api/sessions/:id`, owner only; `ON DELETE CASCADE` removes teams, questions, answers and
+  events). The API allows the `DELETE` method in CORS for the listed web origins only.
 
 ## 9. What Phase 1 tests prove
 

@@ -238,6 +238,43 @@ export function describeStoreContract(
         expect((await store.sessions.listByTeacher(randomUUID())).length).toBe(0);
       }));
 
+    it('sessions: deleteClosed removes a finished or aborted session with its teams, questions, answers and events — never an active one, never another teacher’s', () =>
+      withStore(async (store) => {
+        const { stored, state } = await fixture(store, 'To delete');
+        await store.sessions.create(stored);
+        const keep = await fixture(store, 'Keep', state.teacherId);
+        await store.sessions.create(keep.stored);
+        const answer = answerRecord(stored, 1, 'emoji_challenge', 1, 'B');
+        await store.sessions.persist({
+          sessionId: state.sessionId,
+          snapshot: toSessionSnapshot({ ...state, version: 2 }),
+          events: [event(2, 'answer_accepted')],
+          answerWrites: [insertOf(answer)],
+        });
+
+        // still active: refused, whoever asks
+        expect(await store.sessions.deleteClosed(state.sessionId, state.teacherId)).toBe(false);
+        await store.sessions.persist({
+          sessionId: state.sessionId,
+          snapshot: toSessionSnapshot({ ...state, version: 3, status: 'aborted' }),
+          events: [event(3, 'session_aborted')],
+        });
+        // another teacher, or no such session: refused
+        expect(await store.sessions.deleteClosed(state.sessionId, randomUUID())).toBe(false);
+        expect(await store.sessions.deleteClosed(randomUUID(), state.teacherId)).toBe(false);
+
+        expect(await store.sessions.deleteClosed(state.sessionId, state.teacherId)).toBe(true);
+        expect(await store.sessions.load(state.sessionId)).toBeNull();
+        expect(await store.sessions.recentEvents(state.sessionId, 10)).toEqual([]);
+        expect((await store.sessions.listByTeacher(state.teacherId)).map((s) => s.title)).toEqual([
+          'Keep',
+        ]);
+        // gone once is gone
+        expect(await store.sessions.deleteClosed(state.sessionId, state.teacherId)).toBe(false);
+        // the other session of the same teacher is untouched
+        expect((await store.sessions.load(keep.state.sessionId))!.teams).toHaveLength(10);
+      }));
+
     it('persist: writes the snapshot, the team changes and the events in one go', () =>
       withStore(async (store) => {
         const { stored, state } = await fixture(store);

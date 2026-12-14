@@ -51,12 +51,16 @@ const healthSchema = z.object({
 const sessionListSchema = z.object({ sessions: z.array(sessionSummarySchema) });
 const sessionOneSchema = z.object({ session: sessionSummarySchema });
 const revokeSchema = z.object({ deviceEpoch: z.number().int().min(0) });
+/** `204 No Content`: the body is empty. */
+const emptySchema = z.null();
 
 export interface ApiClient {
   health(): Promise<HealthResponse>;
   login(request: LoginRequest): Promise<LoginResponse>;
   listSessions(token: string): Promise<SessionSummary[]>;
   createSession(token: string, title: string): Promise<SessionSummary>;
+  /** Deletes an ended game (finished or ended early) with everything stored about it. */
+  deleteSession(token: string, sessionId: string): Promise<void>;
   issuePairingCode(token: string, sessionId: string, role: DeviceRole): Promise<PairingResponse>;
   revokeDevices(token: string, sessionId: string): Promise<{ deviceEpoch: number }>;
   redeemPairingCode(code: string): Promise<RedeemResponse>;
@@ -85,7 +89,7 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
   const fetchImpl = options.fetch ?? ((...args: Parameters<typeof fetch>) => fetch(...args));
 
   async function request<T>(spec: {
-    method: 'GET' | 'POST';
+    method: 'GET' | 'POST' | 'DELETE';
     path: string;
     schema: z.ZodType<T>;
     token?: string;
@@ -167,6 +171,14 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
           schema: sessionOneSchema,
         })
       ).session,
+    deleteSession: async (token, sessionId) => {
+      await request({
+        method: 'DELETE',
+        path: `/sessions/${encodeURIComponent(sessionId)}`,
+        token,
+        schema: emptySchema,
+      });
+    },
     issuePairingCode: (token, sessionId, role) =>
       request({
         method: 'POST',

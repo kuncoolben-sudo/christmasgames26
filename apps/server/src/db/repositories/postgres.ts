@@ -390,6 +390,17 @@ class PostgresSessionRepository implements SessionRepository {
     return rows.map(sessionFromRow);
   }
 
+  async deleteClosed(sessionId: string, teacherId: string): Promise<boolean> {
+    // Teams, questions, answers and events go with it (`on delete cascade`, supabase/migrations).
+    const { rows } = await this.db.query<{ id: string }>(
+      `delete from game_sessions
+        where id = $1 and teacher_id = $2 and status in ('finished', 'aborted')
+        returning id`,
+      [sessionId, teacherId],
+    );
+    return rows.length === 1;
+  }
+
   async persist({
     sessionId,
     snapshot,

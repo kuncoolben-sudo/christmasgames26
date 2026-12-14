@@ -1,11 +1,6 @@
 import { useCallback, useEffect, useId, useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router';
-import {
-  SESSION_TITLE_MAX_LENGTH,
-  type SessionStatus,
-  type SessionSummary,
-} from '@reindeer/shared';
-import { Badge, type BadgeTone } from '../../components/Badge';
+import { useNavigate } from 'react-router';
+import { SESSION_TITLE_MAX_LENGTH, type SessionSummary } from '@reindeer/shared';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
 import { Notice } from '../../components/Notice';
@@ -16,23 +11,12 @@ import { api } from '../../lib/api-client';
 import { describeError } from '../../lib/error-message';
 import { t } from '../../i18n';
 import { useSignedInTeacher, useTeacherAuth } from './auth-context';
-import { phaseLabel } from './phase-groups';
-
-const STATUS_TONE: Record<SessionStatus, BadgeTone> = {
-  active: 'ok',
-  finished: 'info',
-  aborted: 'neutral',
-};
+import { SessionCard } from './SessionCard';
 
 type ListState =
   | { kind: 'loading' }
   | { kind: 'error'; message: string }
   | { kind: 'ready'; sessions: SessionSummary[] };
-
-function formatUpdated(iso: string): string {
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? '' : date.toLocaleString();
-}
 
 /** `/teacher` once signed in: the teacher's games and a form to start a new one. */
 export default function SessionsPage() {
@@ -84,6 +68,22 @@ export default function SessionsPage() {
       setCreating(false);
     }
   };
+
+  const remove = useCallback(
+    async (session: SessionSummary): Promise<void> => {
+      try {
+        await api.deleteSession(token, session.id);
+      } catch (failure) {
+        throw new Error(handleFailure(failure), { cause: failure });
+      }
+      setList((current) =>
+        current.kind === 'ready'
+          ? { kind: 'ready', sessions: current.sessions.filter((each) => each.id !== session.id) }
+          : current,
+      );
+    },
+    [token, handleFailure],
+  );
 
   return (
     <PageShell
@@ -150,24 +150,7 @@ export default function SessionsPage() {
           <ul className="grid gap-4 md:grid-cols-2" aria-label={t('teacher.sessions.title')}>
             {list.sessions.map((session) => (
               <li key={session.id}>
-                <Card className="flex h-full flex-col gap-3">
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <h2 className="min-w-0 text-xl break-words">{session.title}</h2>
-                    <Badge tone={STATUS_TONE[session.status]}>
-                      {t(`session.status.${session.status}`)}
-                    </Badge>
-                  </div>
-                  <p className="text-lg text-ink-soft">{phaseLabel(session.phase)}</p>
-                  <p className="text-base text-ink-soft">
-                    {t('teacher.sessions.updated', { time: formatUpdated(session.updatedAt) })}
-                  </p>
-                  <Link
-                    to={`/teacher/sessions/${session.id}`}
-                    className="clay clay-pressable mt-auto inline-flex min-h-12 items-center justify-center gap-2 border-holly-800 bg-holly-600 px-5 font-display text-base font-semibold text-white [--edge:var(--color-holly-800)]"
-                  >
-                    {t('teacher.sessions.open')}
-                  </Link>
-                </Card>
+                <SessionCard session={session} onDelete={remove} />
               </li>
             ))}
           </ul>

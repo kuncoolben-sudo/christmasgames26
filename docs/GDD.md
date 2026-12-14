@@ -245,7 +245,8 @@ A stand-alone page for trying the printed cards on a real phone: the same camera
 how big the squares looked, and gives a pass/fail verdict). Needs no teacher login and no server. See [CARDS.md §8](CARDS.md).
 
 ### Teacher dashboard (`/teacher`)
-Login → sessions list → **control panel**: device pairing (codes + QR), connection/persistence status, a phase stepper,
+Login → sessions list (a game that has ended — finished or ended early — has a **Delete** button: it asks first, then removes
+the game with its scores, answers and history for good; a game still being played cannot be deleted) → **control panel**: device pairing (codes + QR), connection/persistence status, a phase stepper,
 the **Next step** button (the server says what the next step is; the web app words it), Pause/Resume, *Replay story* in the films, End session, team
 roster with rename, recent-events feed.
 

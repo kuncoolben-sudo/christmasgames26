@@ -2055,6 +2055,24 @@ async function main() {
       },
     );
 
+    await step('teacher: the ended game is deleted from the games list for good', async () => {
+      const panelUrl = teacher.url();
+      await teacher.goto(`${WEB_ORIGIN}/teacher`);
+      const games = teacher.getByRole('list', { name: 'Your games' });
+      await games.getByText('E2E second game').waitFor({ timeout: WAIT_MS });
+      await games.getByRole('button', { name: 'Delete the game E2E second game' }).click();
+      await games.getByRole('button', { name: 'Delete for good' }).click();
+      await games.getByText('E2E second game').waitFor({ state: 'detached', timeout: WAIT_MS });
+      // Gone on the server too, not only from this page.
+      await teacher.reload();
+      await teacher.getByRole('list', { name: 'Your games' }).waitFor({ timeout: WAIT_MS });
+      assert(
+        (await teacher.getByText('E2E second game').count()) === 0,
+        'the deleted game is still listed after a reload',
+      );
+      await teacher.goto(panelUrl);
+    });
+
     await step('teacher signs out; the control panel link then asks for a sign-in', async () => {
       const panelUrl = teacher.url();
       await teacher.getByRole('button', { name: 'Sign out' }).click();

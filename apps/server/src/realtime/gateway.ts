@@ -203,6 +203,12 @@ export function createRealtime(httpServer: HttpServer, ctx: ServerContext): Real
     }
   };
   const stopChanges = sessions.onChange(broadcast);
+  // A deleted session is gone for every screen: devices get the closing notice, teacher tabs are simply cut off
+  // (their reconnect is refused with NOT_FOUND, and the dashboard goes back to the list of games).
+  const stopDeletes = sessions.onDelete((sessionId) => {
+    disconnectDevices(sessionId, 'session_closed');
+    namespaces.teacher.in(roomOf(sessionId)).disconnectSockets(true);
+  });
 
   // The teacher's dashboard shows the persistence health, which changes independently of the game state.
   const stopHealth = queue.onHealthChange(() => {
@@ -426,6 +432,7 @@ export function createRealtime(httpServer: HttpServer, ctx: ServerContext): Real
     },
     close: async () => {
       stopChanges();
+      stopDeletes();
       stopHealth();
       await io.close(); // also closes the HTTP server it is attached to
     },

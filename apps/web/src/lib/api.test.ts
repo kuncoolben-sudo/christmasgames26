@@ -67,6 +67,19 @@ describe('request building', () => {
     expect(init?.headers).not.toHaveProperty('authorization');
   });
 
+  it('deletes a game with DELETE and accepts the empty 204 answer', async () => {
+    const fetchMock = vi.fn<typeof fetch>(() =>
+      Promise.resolve(new Response(null, { status: 204 })),
+    );
+    await expect(
+      clientWith(fetchMock).deleteSession('teacher-token', 'a/b'),
+    ).resolves.toBeUndefined();
+    const [url, init] = fetchMock.mock.calls[0] ?? [];
+    expect(url).toBe(`${BASE}/api/sessions/a%2Fb`);
+    expect(init?.method).toBe('DELETE');
+    expect(init?.headers).toMatchObject({ authorization: 'Bearer teacher-token' });
+  });
+
   it('escapes the session id in the path', async () => {
     const fetchMock = vi.fn<typeof fetch>(() =>
       Promise.resolve(jsonResponse({ code: 'ABC234', role: 'display', expiresAt: '2030-01-01' })),
