@@ -1,11 +1,19 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import VideoTestPage from './VideoTestPage';
-import { TEST_SHOT_STARTS, TEST_VIDEO_SRC } from './cues';
+import { TEST_FILMS } from './cues';
 
-function setup() {
-  const view = render(<VideoTestPage />);
+const TEST_SHOT_STARTS = TEST_FILMS.intro.starts;
+const TEST_VIDEO_SRC = TEST_FILMS.intro.src;
+
+function setup(path = '/story-test') {
+  const view = render(
+    <MemoryRouter initialEntries={[path]}>
+      <VideoTestPage />
+    </MemoryRouter>,
+  );
   const video = screen.getByTestId<HTMLVideoElement>('test-video');
   let current = 0;
   Object.defineProperty(video, 'currentTime', {
@@ -78,5 +86,42 @@ describe('VideoTestPage', () => {
       fireEvent.error(video);
     });
     expect(screen.getByRole('alert')).toHaveTextContent('could not be loaded');
+  });
+
+  describe('the ending (?film=ending)', () => {
+    it('plays the ending video with the ending captions', () => {
+      const { video, at } = setup('/story-test?film=ending');
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Ending video test');
+      expect(video.getAttribute('src')).toBe(TEST_FILMS.ending.src);
+      at(1);
+      expect(screen.getByTestId('test-caption').dataset.shot).toBe('beaten');
+      at(23);
+      expect(screen.getByTestId('test-caption').dataset.shot).toBe('heart');
+      expect(screen.getByText("The Grinch's heart grows three sizes!")).toBeInTheDocument();
+      at(51);
+      expect(screen.getByTestId('test-caption').dataset.shot).toBe('merry-christmas');
+    });
+
+    it('jumps to the ending shots and links to the 3D ending', async () => {
+      const { video } = setup('/story-test?film=ending');
+      await userEvent.click(screen.getByRole('button', { name: /^6\. / }));
+      expect(video.currentTime).toBe(TEST_FILMS.ending.starts[5]);
+      expect(screen.getByRole('link', { name: 'the original 3D ending' })).toHaveAttribute(
+        'href',
+        '/story?film=ending&play=1',
+      );
+    });
+
+    it('switches between the opening and the ending', async () => {
+      setup();
+      const films = screen.getByRole('navigation', { name: 'Films' });
+      expect(within(films).getByRole('link', { name: 'Opening' })).toHaveAttribute(
+        'aria-current',
+        'page',
+      );
+      await userEvent.click(within(films).getByRole('link', { name: 'Ending' }));
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Ending video test');
+      expect(screen.getByTestId('test-video').getAttribute('src')).toBe(TEST_FILMS.ending.src);
+    });
   });
 });

@@ -1,29 +1,31 @@
 import { useMemo, useRef, useState } from 'react';
+import { Link, useSearchParams } from 'react-router';
 import { BrandMark } from '../../../components/BrandMark';
 import { Button } from '../../../components/Button';
-import { INTRO_SCRIPT } from '../../cinematics/scripts/intro';
-import {
-  buildCues,
-  cueAt,
-  shotIndexAt,
-  TEST_SHOT_STARTS,
-  TEST_VIDEO_SRC,
-  type VideoCue,
-} from './cues';
+import { buildCues, cueAt, shotIndexAt, TEST_FILMS, testFilmFor, type VideoCue } from './cues';
 
 /**
- * `/story-test` — the AI-made opening video, to look at before it goes anywhere near the game. It plays the file with the
- * opening film's captions (English and Thai) at the moments of the shots, and lets you jump to each shot. It is not wired
- * into the game: the projector still plays the 3D opening.
+ * `/story-test` — the AI-made story videos, to look at before they go anywhere near the game. `?film=ending` plays the
+ * ending; otherwise it plays the opening (which the game now uses). Each plays with its film's captions (English and Thai)
+ * at the moments of the shots, and lets you jump to each shot. The ending video is not wired into the game: the projector
+ * still plays the 3D ending.
  */
 export default function VideoTestPage() {
+  const [params] = useSearchParams();
+  const film = testFilmFor(params.get('film'));
+  // A new film is a new page: `key` resets the video, the time and the error with it.
+  return <VideoTest key={film.id} filmId={film.id} />;
+}
+
+function VideoTest({ filmId }: { filmId: keyof typeof TEST_FILMS }) {
+  const film = TEST_FILMS[filmId];
   const video = useRef<HTMLVideoElement>(null);
-  const cues = useMemo(() => buildCues(), []);
+  const cues = useMemo(() => buildCues(film), [film]);
   const [time, setTime] = useState(0);
   const [captionsOn, setCaptionsOn] = useState(true);
   const [failed, setFailed] = useState(false);
   const cue: VideoCue | null = captionsOn ? cueAt(cues, time) : null;
-  const shot = shotIndexAt(TEST_SHOT_STARTS, time);
+  const shot = shotIndexAt(film.starts, time);
 
   const jump = (seconds: number) => {
     const element = video.current;
@@ -36,12 +38,29 @@ export default function VideoTestPage() {
     <div className="mx-auto flex min-h-dvh max-w-6xl flex-col gap-5 px-4 py-6 sm:px-6">
       <header className="flex flex-col items-start gap-2">
         <BrandMark />
-        <h1 className="text-3xl">Opening video test</h1>
+        <h1 className="text-3xl">{film.name} video test</h1>
       </header>
+      <nav aria-label="Films" className="flex flex-wrap gap-2">
+        {Object.values(TEST_FILMS).map((entry) => (
+          <Link
+            key={entry.id}
+            to={entry.id === 'intro' ? '/story-test' : `/story-test?film=${entry.id}`}
+            aria-current={entry.id === film.id ? 'page' : undefined}
+            className={
+              entry.id === film.id
+                ? 'flex min-h-12 items-center rounded-clay-sm bg-holly-700 px-5 text-lg font-bold text-white'
+                : 'flex min-h-12 items-center rounded-clay-sm border-3 border-holly-700 px-5 text-lg font-bold text-holly-700'
+            }
+          >
+            {entry.name}
+          </Link>
+        ))}
+      </nav>
       <p className="max-w-3xl text-lg text-ink-soft">
-        A test page for the video of the opening story. The game does not use it: the projector
-        still plays the 3D opening film. Watch it with the captions on and check that each picture
-        matches its line.
+        {film.id === 'ending'
+          ? 'A test page for the video of the ending. The game does not use it yet: the projector still plays the 3D ending film.'
+          : 'A test page for the video of the opening story, which the game now plays on the projector.'}{' '}
+        Watch it with the captions on and check that each picture matches its line.
       </p>
 
       <div className="relative w-full overflow-hidden rounded-clay border-3 border-night-700 bg-black">
@@ -53,7 +72,7 @@ export default function VideoTestPage() {
           <video
             ref={video}
             data-testid="test-video"
-            src={TEST_VIDEO_SRC}
+            src={film.src}
             controls
             playsInline
             preload="metadata"
@@ -86,12 +105,12 @@ export default function VideoTestPage() {
       </div>
 
       <p className="text-lg text-ink-soft">
-        To compare, watch the opening the game uses now:{' '}
+        To compare, watch the original 3D {film.name.toLowerCase()}:{' '}
         <a
-          href="/story?film=intro&play=1"
+          href={film.compareHref}
           className="font-semibold text-holly-700 underline underline-offset-4"
         >
-          the original 3D opening
+          the original 3D {film.name.toLowerCase()}
         </a>
         .
       </p>
@@ -109,8 +128,8 @@ export default function VideoTestPage() {
       <section aria-label="Shots" className="flex flex-col gap-2">
         <h2 className="text-xl">Shots</h2>
         <ol className="grid gap-2 sm:grid-cols-2">
-          {INTRO_SCRIPT.shots.map((entry, index) => {
-            const start = TEST_SHOT_STARTS[index] ?? 0;
+          {film.script.shots.map((entry, index) => {
+            const start = film.starts[index] ?? 0;
             return (
               <li key={entry.id}>
                 <Button
