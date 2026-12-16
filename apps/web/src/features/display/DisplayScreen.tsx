@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useState } from 'react';
 import type { DisplayView, Phase } from '@reindeer/shared';
 import { BrandMark } from '../../components/BrandMark';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
@@ -7,7 +7,8 @@ import { Icon } from '../../components/Icon';
 import { Notice } from '../../components/Notice';
 import { cx } from '../../lib/cx';
 import type { RealtimeSnapshot } from '../../lib/realtime';
-import { IntroVideoFilm, type IntroVideoStatus } from '../cinematics/IntroVideoFilm';
+import { STORY_VIDEOS } from '../cinematics/scripts';
+import { StoryVideoFilm, type StoryVideoStatus } from '../cinematics/StoryVideoFilm';
 import { StoryCaptions } from '../cinematics/StoryCaptions';
 import { useStory } from '../cinematics/use-story';
 import { useBattle } from '../scene3d/boss/use-battle';
@@ -49,17 +50,21 @@ export function DisplayScreen({ state, onUnpair }: DisplayScreenProps) {
   // their sounds and words go on whatever happens to the 3D.
   const [sceneStatus, setSceneStatus] = useState<SceneStatus>('loading');
   const sceneId = view ? sceneForPhase(view.flow.phase) : null;
-  // The opening is the video, unless it cannot be loaded (then the 3D film tells it, as before).
-  const [videoStatus, setVideoStatus] = useState<IntroVideoStatus>('loading');
-  const [videoFailed, setVideoFailed] = useState(false);
-  const introVideo = sceneId === 'intro' && !videoFailed;
-  const handleVideoStatus = useCallback((status: IntroVideoStatus) => {
+  // The opening and the ending are videos, unless one cannot be loaded (then the 3D film tells it, as before).
+  const [videoStatus, setVideoStatus] = useState<StoryVideoStatus>('loading');
+  const [failedVideos, setFailedVideos] = useState<ReadonlySet<string>>(() => new Set());
+  const filmId = sceneId === 'intro' || sceneId === 'ending' ? sceneId : null;
+  const storyVideo = filmId && !failedVideos.has(filmId) ? STORY_VIDEOS[filmId] : null;
+  // The video keeps the latest of this in a ref, so it need not be the same function from one render to the next.
+  const handleVideoStatus = (status: StoryVideoStatus) => {
     setVideoStatus(status);
-    if (status === 'failed') setVideoFailed(true);
-  }, []);
+    if (status === 'failed' && filmId) {
+      setFailedVideos((failed) => new Set(failed).add(filmId));
+    }
+  };
   const story = useStory(view, {
-    ready: (introVideo ? videoStatus : sceneStatus) !== 'loading',
-    introVideo,
+    ready: (storyVideo ? videoStatus : sceneStatus) !== 'loading',
+    video: storyVideo !== null,
   });
   const filmPlaying = story !== null && (sceneId === 'intro' || sceneId === 'ending');
   const question = view?.activeQuestion ?? null;
@@ -111,10 +116,15 @@ export function DisplayScreen({ state, onUnpair }: DisplayScreenProps) {
       >
         {/* The scene keeps its place in this list, so the arena is not rebuilt when the question appears beside it. */}
         {question ? <QuestionStage question={question} /> : null}
-        {view && !questionOnly && introVideo ? (
-          <IntroVideoFilm director={story} onStatusChange={handleVideoStatus} />
+        {view && !questionOnly && storyVideo ? (
+          <StoryVideoFilm
+            key={storyVideo.id}
+            video={storyVideo}
+            director={story}
+            onStatusChange={handleVideoStatus}
+          />
         ) : null}
-        {view && !questionOnly && !introVideo ? (
+        {view && !questionOnly && !storyVideo ? (
           <SceneHost
             view={view}
             battle={director}

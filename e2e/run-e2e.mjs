@@ -1914,7 +1914,7 @@ async function main() {
     );
 
     await step(
-      'projector: the ending film — the Grinch was beaten and Santa forgives him: picture, words, music',
+      'projector: the ending film — the Grinch was beaten and Santa forgives him: the video, and its words',
       async () => {
         await advance(); // → the ending
         await display
@@ -1939,9 +1939,30 @@ async function main() {
           `the ending tells that the Grinch was beaten (it says "${words.english}")`,
         );
         log(`      first caption: ${words.english} / ${words.thai}`);
-        await checkFilmStage('the ending');
-        await checkScene('ending', 'the ending film');
-        await hearsMusic('music-ending');
+        await checkFilmStage('the ending', { video: true });
+        // The ending is a video too: the file itself, playing, with its own sound (the game adds no music over it).
+        const film = display.getByTestId('ending-video').locator('video');
+        const reading = () =>
+          film.evaluate((element) => ({
+            ready: element.readyState,
+            paused: element.paused,
+            time: element.currentTime,
+            width: element.videoWidth,
+            source: element.currentSrc,
+          }));
+        const before = await eventually('the ending video to play', async () => {
+          const now = await reading();
+          return now.ready >= 3 && !now.paused && now.time > 0.2 ? now : null;
+        });
+        assert(before.width === 1344, `the video is the ending file (${before.width} wide)`);
+        assert(before.source.endsWith('/story/ending.mp4'), `it is the ending (${before.source})`);
+        await display.waitForTimeout(1500);
+        const after = await reading();
+        assert(
+          after.time > before.time + 0.8,
+          `the video keeps playing (${before.time.toFixed(2)} s, then ${after.time.toFixed(2)} s)`,
+        );
+        await hearsMusic('none');
         await shot(display, '23-display-ending-film');
       },
     );

@@ -1,8 +1,14 @@
 import type { CinematicScript } from '../../cinematics/script';
-import { ENDING_VIDEO_SHOT_STARTS, ENDING_VIDEO_SRC } from '../../cinematics/scripts/ending-video';
-import { endingScript } from '../../cinematics/scripts/ending';
-import { INTRO_SCRIPT } from '../../cinematics/scripts/intro';
-import { INTRO_VIDEO_SHOT_STARTS, INTRO_VIDEO_SRC } from '../../cinematics/scripts/intro-video';
+import {
+  ENDING_VIDEO_SHOT_STARTS,
+  ENDING_VIDEO_SRC,
+  endingVideoScript,
+} from '../../cinematics/scripts/ending-video';
+import {
+  INTRO_VIDEO_SCRIPT,
+  INTRO_VIDEO_SHOT_STARTS,
+  INTRO_VIDEO_SRC,
+} from '../../cinematics/scripts/intro-video';
 
 export type TestFilmId = 'intro' | 'ending';
 
@@ -15,7 +21,7 @@ export interface TestFilm {
   readonly script: CinematicScript<string>;
   /** Where each shot of the script begins in the video, in seconds. */
   readonly starts: readonly number[];
-  /** The 3D film the game plays now, to compare. */
+  /** The 3D film, to compare. */
   readonly compareHref: string;
 }
 
@@ -24,7 +30,7 @@ export const TEST_FILMS: Readonly<Record<TestFilmId, TestFilm>> = {
     id: 'intro',
     name: 'Opening',
     src: INTRO_VIDEO_SRC,
-    script: INTRO_SCRIPT,
+    script: INTRO_VIDEO_SCRIPT,
     starts: INTRO_VIDEO_SHOT_STARTS,
     compareHref: '/story?film=intro&play=1',
   },
@@ -32,7 +38,7 @@ export const TEST_FILMS: Readonly<Record<TestFilmId, TestFilm>> = {
     id: 'ending',
     name: 'Ending',
     src: ENDING_VIDEO_SRC,
-    script: endingScript('beaten'),
+    script: endingVideoScript('beaten'),
     starts: ENDING_VIDEO_SHOT_STARTS,
     compareHref: '/story?film=ending&play=1',
   },
