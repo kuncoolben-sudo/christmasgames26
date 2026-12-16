@@ -3,7 +3,10 @@ import { CUES } from '@reindeer/sound';
 import { filmSounds, scriptProblems, scriptSeconds, type CinematicScript } from '../script';
 import {
   ENDING_SHOT_IDS,
+  ENDING_VIDEO_SECONDS,
+  ENDING_VIDEO_SHOT_STARTS,
   endingScript,
+  endingVideoScript,
   INTRO_SCRIPT,
   INTRO_SHOT_IDS,
   INTRO_VIDEO_SCRIPT,
@@ -101,6 +104,43 @@ describe('the opening as a video', () => {
   });
 });
 
+describe('the ending as a video', () => {
+  it('passes every rule of a watchable film, either way the battle ended', () => {
+    expect(scriptProblems(endingVideoScript('beaten'))).toEqual([]);
+    expect(scriptProblems(endingVideoScript('worn-out'))).toEqual([]);
+  });
+
+  it('tells the same story as the 3D ending: the same shots and the same captions', () => {
+    for (const variant of ['beaten', 'worn-out'] as const) {
+      const video = endingVideoScript(variant);
+      const film = endingScript(variant);
+      expect(video.shots.map((s) => s.id)).toEqual(film.shots.map((s) => s.id));
+      // The same words; only when they come up inside the shot may differ (the video's shots are shorter).
+      const words = (script: CinematicScript) =>
+        script.shots.map((s) => s.captions.map((entry) => entry.caption));
+      expect(words(video)).toEqual(words(film));
+    }
+  });
+
+  it('puts each shot where the video cuts, and ends where the video ends', () => {
+    const script = endingVideoScript('beaten');
+    const starts: number[] = [];
+    let at = 0;
+    for (const shot of script.shots) {
+      starts.push(Math.round(at * 1000) / 1000);
+      at += shot.seconds;
+    }
+    expect(starts).toEqual([...ENDING_VIDEO_SHOT_STARTS]);
+    expect(scriptSeconds(script)).toBeCloseTo(ENDING_VIDEO_SECONDS, 2);
+  });
+
+  it('adds no music or noises of its own: only the music before it is switched off as the video begins', () => {
+    expect(filmSounds(endingVideoScript('beaten'))).toEqual([
+      { at: 0, action: { kind: 'music', id: null, fadeMs: 600 } },
+    ]);
+  });
+});
+
 describe('the ending', () => {
   it('has the shots the stage draws, in story order', () => {
     expect(endingScript('beaten').shots.map((s) => s.id)).toEqual([...ENDING_SHOT_IDS]);
@@ -137,11 +177,16 @@ describe('scriptForView', () => {
 
   it('tells the opening with the video when asked to, and with the 3D film otherwise', () => {
     const view = { flow: flow('intro'), boss: { hp: 100, maxHp: 100 } };
-    expect(scriptForView(view, { introVideo: true })).toBe(INTRO_VIDEO_SCRIPT);
-    expect(scriptForView(view, { introVideo: false })).toBe(INTRO_SCRIPT);
-    // The ending is the 3D film either way.
+    expect(scriptForView(view, { video: true })).toBe(INTRO_VIDEO_SCRIPT);
+    expect(scriptForView(view, { video: false })).toBe(INTRO_SCRIPT);
+  });
+
+  it('tells the ending with its video when asked to, and with the 3D film otherwise', () => {
     const ending = { flow: flow('ending'), boss: { hp: 0, maxHp: 100 } };
-    expect(scriptForView(ending, { introVideo: true })?.shots[0]?.id).toBe('beaten');
+    expect(scriptForView(ending, { video: true })).toEqual(endingVideoScript('beaten'));
+    expect(scriptForView(ending, { video: false })).toEqual(endingScript('beaten'));
+    const wornOut = { flow: flow('ending'), boss: { hp: 30, maxHp: 100 } };
+    expect(scriptForView(wornOut, { video: true })).toEqual(endingVideoScript('worn-out'));
   });
 
   it('tells the beaten ending when the Grinch has no strength left, the worn-out one otherwise', () => {

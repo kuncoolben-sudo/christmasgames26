@@ -140,13 +140,13 @@ describe('useStory', () => {
   it('tells the opening with the video when asked, and goes back to the 3D film when that is no longer asked', () => {
     const audio = fakeAudio();
     const { result, rerender } = renderHook(
-      ({ introVideo }) =>
-        useStory(viewIn('intro'), { ready: true, audio, now, maxWaitMs: 60_000, introVideo }),
-      { initialProps: { introVideo: true } },
+      ({ video }) =>
+        useStory(viewIn('intro'), { ready: true, audio, now, maxWaitMs: 60_000, video }),
+      { initialProps: { video: true } },
     );
     expect(result.current?.script).toBe(INTRO_VIDEO_SCRIPT);
     // The video could not be loaded: the 3D film takes over, from its start.
-    rerender({ introVideo: false });
+    rerender({ video: false });
     expect(result.current?.script).toBe(INTRO_SCRIPT);
   });
 });

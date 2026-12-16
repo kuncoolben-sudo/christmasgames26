@@ -95,7 +95,7 @@ describe('VideoTestPage', () => {
       expect(video.getAttribute('src')).toBe(TEST_FILMS.ending.src);
       at(1);
       expect(screen.getByTestId('test-caption').dataset.shot).toBe('beaten');
-      at(23);
+      at(24);
       expect(screen.getByTestId('test-caption').dataset.shot).toBe('heart');
       expect(screen.getByText("The Grinch's heart grows three sizes!")).toBeInTheDocument();
       at(51);

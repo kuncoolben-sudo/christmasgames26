@@ -3,17 +3,23 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AudioManager, AudioState } from '../audio/audio-manager';
 import { StoryClock } from './clock';
 import { StoryDirector, type StoryAudio } from './director';
-import { IntroVideoFilm, VIDEO_SYNC_MS } from './IntroVideoFilm';
-import {
-  INTRO_VIDEO_SCRIPT,
-  INTRO_VIDEO_SHOT_STARTS,
-  INTRO_VIDEO_SRC,
-} from './scripts/intro-video';
+import { StoryVideoFilm, VIDEO_SYNC_MS } from './StoryVideoFilm';
+import { ENDING_VIDEO, endingVideoScript } from './scripts/ending-video';
+import { INTRO_VIDEO, INTRO_VIDEO_SCRIPT, INTRO_VIDEO_SRC } from './scripts/intro-video';
+import type { CinematicScript } from './script';
+import type { StoryVideo } from './scripts/story-video';
 
-function setup(options: { reducedMotion?: boolean } = {}) {
+function setup(
+  options: { reducedMotion?: boolean; film?: StoryVideo; script?: CinematicScript } = {},
+) {
+  const film = options.film ?? INTRO_VIDEO;
   let now = 1_000;
   const audio: StoryAudio = { playCue: vi.fn(), stopCue: vi.fn(), startMusic: vi.fn() };
-  const director = new StoryDirector(INTRO_VIDEO_SCRIPT, audio, new StoryClock(() => now));
+  const director = new StoryDirector(
+    options.script ?? INTRO_VIDEO_SCRIPT,
+    audio,
+    new StoryClock(() => now),
+  );
   // The projector's sound switch, as a store a test can flip.
   let sound = { unlocked: false, muted: false, volume: 0.8 } as AudioState;
   const listeners = new Set<() => void>();
@@ -44,7 +50,14 @@ function setup(options: { reducedMotion?: boolean } = {}) {
     })) as typeof window.matchMedia;
   }
 
-  render(<IntroVideoFilm director={director} onStatusChange={onStatusChange} manager={manager} />);
+  render(
+    <StoryVideoFilm
+      video={film}
+      director={director}
+      onStatusChange={onStatusChange}
+      manager={manager}
+    />,
+  );
   const video = screen.getByLabelText<HTMLVideoElement>(/./, { selector: 'video' });
 
   // jsdom plays nothing: a video that remembers what it was told.
@@ -100,7 +113,7 @@ function setup(options: { reducedMotion?: boolean } = {}) {
   };
 }
 
-describe('IntroVideoFilm', () => {
+describe('StoryVideoFilm', () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => {
     vi.useRealTimers();
@@ -188,7 +201,21 @@ describe('IntroVideoFilm', () => {
     expect(isPaused()).toBe(true);
     const second = INTRO_VIDEO_SCRIPT.shots[1];
     expect(video.currentTime).toBeCloseTo(
-      (INTRO_VIDEO_SHOT_STARTS[1] ?? 0) + (second?.still ?? 0),
+      (INTRO_VIDEO.shotStarts[1] ?? 0) + (second?.still ?? 0),
+      1,
+    );
+  });
+
+  it('plays the ending video, labelled as the closing film, with the stills of the ending', () => {
+    const script = endingVideoScript('beaten');
+    const { video, start, run } = setup({ film: ENDING_VIDEO, script, reducedMotion: true });
+    expect(video.getAttribute('src')).toBe(ENDING_VIDEO.src);
+    expect(screen.getByTestId('ending-video')).toBeInTheDocument();
+    expect(video).toHaveAccessibleName(/closing film/);
+    start();
+    run(11);
+    expect(video.currentTime).toBeCloseTo(
+      (ENDING_VIDEO.shotStarts[1] ?? 0) + (script.shots[1]?.still ?? 0),
       1,
     );
   });
