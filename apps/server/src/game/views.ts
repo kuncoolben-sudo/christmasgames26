@@ -127,6 +127,7 @@ export function buildTeacherView(
     role: 'teacher',
     sessionId: state.sessionId,
     title: state.title,
+    game: state.game,
     version: state.version,
     flow: flowView(state),
     teams: state.teams.map((t) => ({
@@ -156,6 +157,7 @@ export function buildDisplayView(state: EngineState, question?: Question | undef
     role: 'display',
     sessionId: state.sessionId,
     title: state.title,
+    game: state.game,
     version: state.version,
     flow: flowView(state),
     teams: published.teams.map((t) => ({
@@ -177,6 +179,7 @@ export function buildScannerView(state: EngineState): ScannerView {
     role: 'scanner',
     sessionId: state.sessionId,
     title: state.title,
+    game: state.game,
     version: state.version,
     flow: flowView(state),
     teams: state.teams.map((t) => ({

@@ -15,6 +15,9 @@ all the presents; **ten teams of reindeer** help Santa chase the Grinch and reco
 
 After each activity teams advance by their correct answers. The ending: Santa forgives the Grinch and restores Christmas.
 
+**Game 2 — New Year Countdown Race** (`new_year`, [`docs/GDD_NEW_YEAR.md`](docs/GDD_NEW_YEAR.md)): the same cards, devices
+and rules, a New Year story with blocky characters, 12 + 12 + 8 questions. The teacher picks the game when creating a session.
+
 ## Frozen decisions (do not change without the project owner's explicit decision)
 
 * Visual style: Full 3D cartoon · Scanner: **one** phone operated by the teacher · **10** unique QR team cards
@@ -39,9 +42,9 @@ After each activity teams advance by their correct answers. The ending: Santa fo
 * Never replace real 3D assets with unrelated visual placeholders without documenting the limitation
   (see `docs/ARCHITECTURE.md` §9 for the current ones).
 * Read and maintain the GDD and technical documentation in the same change as the behaviour they describe.
-* Thai copies of `README.md`, `docs/GDD.md`, `docs/CARDS.md`, `docs/DEPLOYMENT.md` and `docs/PHASE6_REPORT.md` live in
-  `README.th.md` and `docs/th/`. **English is authoritative**; when you change one of those five files, update its Thai copy in
-  the same change or say in the pull request that the Thai copy is now stale.
+* Thai copies of `README.md`, `docs/GDD.md`, `docs/GDD_NEW_YEAR.md`, `docs/CARDS.md`, `docs/DEPLOYMENT.md` and
+  `docs/PHASE6_REPORT.md` live in `README.th.md` and `docs/th/`. **English is authoritative**; when you change one of those six
+  files, update its Thai copy in the same change or say in the pull request that the Thai copy is now stale.
 
 ## Phases (build in order; do not skip ahead)
 

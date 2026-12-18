@@ -20,21 +20,52 @@ export type OptionKey = (typeof OPTION_KEYS)[number];
 export const ACTIVITY_IDS = ['emoji_challenge', 'picture_quiz', 'boss_battle'] as const;
 export type ActivityId = (typeof ACTIVITY_IDS)[number];
 
-export const QUESTIONS_PER_ACTIVITY = {
-  emoji_challenge: 10,
-  picture_quiz: 10,
-  boss_battle: 5,
-} as const satisfies Record<ActivityId, number>;
+/**
+ * The games of the app. Both are played with the same ten QR cards, devices and rules; they differ in story, look and
+ * questions. `christmas` is game 1 (docs/GDD.md), `new_year` game 2 (docs/GDD_NEW_YEAR.md). A session plays one of them,
+ * chosen by the teacher when it is created.
+ */
+export const GAME_IDS = ['christmas', 'new_year'] as const;
+export type GameId = (typeof GAME_IDS)[number];
+/** The game of a session that does not say which (every session created before game 2 existed). */
+export const DEFAULT_GAME_ID: GameId = 'christmas';
 
+export function isGameId(value: unknown): value is GameId {
+  return typeof value === 'string' && (GAME_IDS as readonly string[]).includes(value);
+}
+
+/** How many questions each activity has, per game. */
+export const GAME_QUESTION_COUNTS = {
+  christmas: { emoji_challenge: 10, picture_quiz: 10, boss_battle: 5 },
+  new_year: { emoji_challenge: 12, picture_quiz: 12, boss_battle: 8 },
+} as const satisfies Record<GameId, Record<ActivityId, number>>;
+
+/** The questions of game 1 (the Christmas game). */
+export const QUESTIONS_PER_ACTIVITY = GAME_QUESTION_COUNTS.christmas;
+
+/** All the questions of a game, every activity together. */
+export function totalQuestions(game: GameId): number {
+  const counts: Record<ActivityId, number> = GAME_QUESTION_COUNTS[game];
+  return ACTIVITY_IDS.reduce((sum, activity) => sum + counts[activity], 0);
+}
+
+/** All the questions of game 1 (the Christmas game). */
 export const TOTAL_QUESTIONS = 25;
 
 /**
- * The race (docs/GDD.md §5). The track is 100 units long and every one of the 25 questions is worth an equal share of it,
- * so a team that answers everything correctly reaches the Grinch's lair exactly. Progress is counted for each team
- * separately, from its own correct answers.
+ * The race (docs/GDD.md §5). The track is 100 units long and every question of the game is worth an equal share of it,
+ * so a team that answers everything correctly reaches the finish (the Grinch's lair, the clock tower) exactly. Progress
+ * is counted for each team separately, from its own correct answers.
  */
 export const RACE_TRACK_LENGTH = 100;
-export const RACE_UNITS_PER_CORRECT = RACE_TRACK_LENGTH / TOTAL_QUESTIONS;
+
+/** How far one right answer moves a team in `game` (game 1: 100 ÷ 25 = 4; game 2: 100 ÷ 32 = 3.125). */
+export function raceUnitsPerCorrect(game: GameId): number {
+  return RACE_TRACK_LENGTH / totalQuestions(game);
+}
+
+/** How far one right answer moves a team in game 1. */
+export const RACE_UNITS_PER_CORRECT = raceUnitsPerCorrect('christmas');
 /** The race is run in one leg per activity, in the order the activities are played. */
 export const RACE_LEGS = ACTIVITY_IDS;
 export const RACE_LEG_COUNT = RACE_LEGS.length;

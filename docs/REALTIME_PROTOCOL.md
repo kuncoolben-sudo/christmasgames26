@@ -30,8 +30,8 @@ that matches the code (400, 401, 403, 404, 409, 429, 500, 503).
 | `GET /api/ready` | none | readiness (includes a DB round-trip) → 200 `{status:"ready", store:"postgres"\|"memory", persistence:"ok"\|"degraded"}` / 503 `{status:"unavailable", store}` |
 | `POST /api/auth/login` | none, **rate-limited** | `{username, password}` → `{token, expiresAt, teacher:{id,username,displayName,isAdmin}}` (`isAdmin` is optional on the wire, so a web app newer than its server still parses the answer) |
 | `GET /api/auth/me` | teacher | → `{teacher}` |
-| `GET /api/sessions` | teacher | own sessions, newest first → `{sessions: SessionSummary[]}` |
-| `POST /api/sessions` | teacher | `{title}` → 201 `{session: SessionSummary}` (creates 10 teams + 25-question snapshot) |
+| `GET /api/sessions` | teacher | own sessions, newest first → `{sessions: SessionSummary[]}` (each with its `game`) |
+| `POST /api/sessions` | teacher | `{title, game?}` → 201 `{session: SessionSummary}` — `game` is `christmas` (game 1, the default when left out) or `new_year` (game 2); creates 10 teams + the game's question snapshot (25 or 32). Any other `game` is `INVALID_PAYLOAD` (an older server, which knows no `game`, refuses the field too, so a client sends it only for game 2) |
 | `GET /api/sessions/:id` | teacher (owner) | → `{session: SessionSummary}` (`NOT_FOUND` for a session that does not exist **or belongs to another teacher**) |
 | `DELETE /api/sessions/:id` | teacher (owner) | deletes an **ended** game (`finished` or `aborted`) with its teams, questions, answers and events (the foreign keys cascade) → 204; `INVALID_TRANSITION` (409) while it is still active, `NOT_FOUND` for a missing or foreign one. Any device or teacher dashboard still connected to it is disconnected (`session:revoked`, reason `session_closed`) and its unused pairing codes are cancelled |
 | `GET /api/teachers` | admin teacher | every account, oldest first → `{teachers: TeacherAccount[]}` (never a password hash); `FORBIDDEN` for a teacher who is not an admin |
@@ -106,6 +106,7 @@ with `PROTOCOL_MISMATCH` and the UI asks for a reload (a stale cached page after
 | Field | `TeacherView` | `DisplayView` | `ScannerView` |
 | --- | --- | --- | --- |
 | `role`, `sessionId`, `title`, `version` | ✔ | ✔ | ✔ |
+| `game` — `christmas` \| `new_year`: the game the session plays (its story, look and number of questions). A client reads a view without it (an older server) as `christmas` | ✔ | ✔ | ✔ |
 | `flow` — `phase`, `paused`, `status` (`active`\|`finished`\|`aborted`), `question{activity,index,total,status}\|null` | ✔ | ✔ | ✔ |
 | `teams` — always exactly 10: `id, teamNo, name, color, emoji` | ✔ | ✔ | ✔ |
 | `teams[].score` | ✔ the real total | ✔ the **published** score: the answers of a question that is not yet revealed are left out | — |

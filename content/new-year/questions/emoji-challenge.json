@@ -1,0 +1,151 @@
+{
+  "schemaVersion": 1,
+  "status": "sample",
+  "activity": "emoji_challenge",
+  "questions": [
+    {
+      "id": "emoji-01",
+      "activity": "emoji_challenge",
+      "prompt": { "emoji": "🎆", "hintTh": "ดอกไม้ไฟ" },
+      "options": [
+        { "key": "A", "text": "Balloon" },
+        { "key": "B", "text": "Fireworks" },
+        { "key": "C", "text": "Clock" },
+        { "key": "D", "text": "Cake" }
+      ],
+      "correct": "B"
+    },
+    {
+      "id": "emoji-02",
+      "activity": "emoji_challenge",
+      "prompt": { "emoji": "⏰", "hintTh": "นาฬิกา" },
+      "options": [
+        { "key": "A", "text": "Clock" },
+        { "key": "B", "text": "Calendar" },
+        { "key": "C", "text": "Gift" },
+        { "key": "D", "text": "Party" }
+      ],
+      "correct": "A"
+    },
+    {
+      "id": "emoji-03",
+      "activity": "emoji_challenge",
+      "prompt": { "emoji": "📅", "hintTh": "ปฏิทิน" },
+      "options": [
+        { "key": "A", "text": "Hat" },
+        { "key": "B", "text": "Music" },
+        { "key": "C", "text": "Calendar" },
+        { "key": "D", "text": "Balloon" }
+      ],
+      "correct": "C"
+    },
+    {
+      "id": "emoji-04",
+      "activity": "emoji_challenge",
+      "prompt": { "emoji": "🎈", "hintTh": "ลูกโป่ง" },
+      "options": [
+        { "key": "A", "text": "Cake" },
+        { "key": "B", "text": "Family" },
+        { "key": "C", "text": "Wish" },
+        { "key": "D", "text": "Balloon" }
+      ],
+      "correct": "D"
+    },
+    {
+      "id": "emoji-05",
+      "activity": "emoji_challenge",
+      "prompt": { "emoji": "🎂", "hintTh": "เค้ก" },
+      "options": [
+        { "key": "A", "text": "Cake" },
+        { "key": "B", "text": "Fireworks" },
+        { "key": "C", "text": "Clock" },
+        { "key": "D", "text": "Confetti" }
+      ],
+      "correct": "A"
+    },
+    {
+      "id": "emoji-06",
+      "activity": "emoji_challenge",
+      "prompt": { "emoji": "🥳", "hintTh": "งานเลี้ยง" },
+      "options": [
+        { "key": "A", "text": "Midnight" },
+        { "key": "B", "text": "Calendar" },
+        { "key": "C", "text": "Party" },
+        { "key": "D", "text": "Gift" }
+      ],
+      "correct": "C"
+    },
+    {
+      "id": "emoji-07",
+      "activity": "emoji_challenge",
+      "prompt": { "emoji": "🕛", "hintTh": "เที่ยงคืน" },
+      "options": [
+        { "key": "A", "text": "Morning" },
+        { "key": "B", "text": "Midnight" },
+        { "key": "C", "text": "Family" },
+        { "key": "D", "text": "Balloon" }
+      ],
+      "correct": "B"
+    },
+    {
+      "id": "emoji-08",
+      "activity": "emoji_challenge",
+      "prompt": { "emoji": "🎊", "hintTh": "กระดาษสีโปรยงานฉลอง" },
+      "options": [
+        { "key": "A", "text": "Music" },
+        { "key": "B", "text": "Cake" },
+        { "key": "C", "text": "Wish" },
+        { "key": "D", "text": "Confetti" }
+      ],
+      "correct": "D"
+    },
+    {
+      "id": "emoji-09",
+      "activity": "emoji_challenge",
+      "prompt": { "emoji": "🎁", "hintTh": "ของขวัญ" },
+      "options": [
+        { "key": "A", "text": "Clock" },
+        { "key": "B", "text": "Fireworks" },
+        { "key": "C", "text": "Gift" },
+        { "key": "D", "text": "Hat" }
+      ],
+      "correct": "C"
+    },
+    {
+      "id": "emoji-10",
+      "activity": "emoji_challenge",
+      "prompt": { "emoji": "👨‍👩‍👧‍👦", "hintTh": "ครอบครัว" },
+      "options": [
+        { "key": "A", "text": "Party" },
+        { "key": "B", "text": "Family" },
+        { "key": "C", "text": "Midnight" },
+        { "key": "D", "text": "Calendar" }
+      ],
+      "correct": "B"
+    },
+    {
+      "id": "emoji-11",
+      "activity": "emoji_challenge",
+      "prompt": { "emoji": "🌠", "hintTh": "คำอธิษฐาน (ขอพร)" },
+      "options": [
+        { "key": "A", "text": "Balloon" },
+        { "key": "B", "text": "Gift" },
+        { "key": "C", "text": "Clock" },
+        { "key": "D", "text": "Wish" }
+      ],
+      "correct": "D"
+    },
+    {
+      "id": "emoji-12",
+      "activity": "emoji_challenge",
+      "prompt": { "emoji": "🎶", "hintTh": "ดนตรี" },
+      "options": [
+        { "key": "A", "text": "Music" },
+        { "key": "B", "text": "Confetti" },
+        { "key": "C", "text": "Family" },
+        { "key": "D", "text": "Cake" }
+      ],
+      "correct": "A"
+    }
+  ]
+}

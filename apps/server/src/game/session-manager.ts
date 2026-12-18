@@ -1,6 +1,6 @@
-import type { SessionSummary } from '@reindeer/shared';
+import { DEFAULT_GAME_ID, type GameId, type SessionSummary } from '@reindeer/shared';
 import type { SessionRecord, Store } from '../db/repositories/types';
-import type { LoadedContent } from '../content/loader';
+import type { ContentLibrary } from '../content/loader';
 import { AppError } from '../errors';
 import type { Logger } from '../logging/logger';
 import type { Clock, IdGenerator } from '../util/clock';
@@ -19,7 +19,8 @@ export type SessionDeleteListener = (sessionId: string) => void;
 export interface SessionManagerDeps {
   store: Store;
   queue: PersistenceQueue;
-  content: LoadedContent;
+  /** The content of every game; a session copies its game's questions when it is created. */
+  content: ContentLibrary;
   clock: Clock;
   ids: IdGenerator;
   logger: Logger;
@@ -34,6 +35,7 @@ export function summarizeState(state: EngineState): SessionSummary {
   return {
     id: state.sessionId,
     title: state.title,
+    game: state.game,
     status: state.status,
     phase: state.phase,
     paused: state.paused,
@@ -47,6 +49,7 @@ function summarizeRecord(record: SessionRecord): SessionSummary {
   return {
     id: record.id,
     title: record.title,
+    game: record.game,
     status: record.status,
     phase: record.phase,
     paused: record.paused,
@@ -68,7 +71,7 @@ export interface EvictionPolicy {
 /**
  * Game Session Manager — owns the live engines of the process.
  *
- *  - `create` builds a session (10 teams + the 25-question snapshot) and stores it atomically.
+ *  - `create` builds a session of one game (10 teams + that game's questions, 25 or 32) and stores it atomically.
  *  - `get` returns the live engine, rehydrating it from the database on first use (concurrent callers share one load).
  *  - every engine change is persisted through the write-behind queue and announced to change listeners
  *    (the realtime layer broadcasts from there).
@@ -106,14 +109,20 @@ export class SessionManager {
     return this.live.get(sessionId)?.engine ?? null;
   }
 
-  async create(teacherId: string, title: string): Promise<SessionSummary> {
-    const { content, clock, ids, store, logger } = this.deps;
-    const questions = new QuestionManager(content.questions);
+  async create(
+    teacherId: string,
+    title: string,
+    game: GameId = DEFAULT_GAME_ID,
+  ): Promise<SessionSummary> {
+    const { clock, ids, store, logger } = this.deps;
+    const content = this.deps.content[game];
+    const questions = new QuestionManager(content.questions, game);
     const teams = createTeams(content.teams, ids);
     const state = createInitialState({
       sessionId: ids.uuid(),
       teacherId,
       title,
+      game,
       contentVersion: content.version,
       teams,
       now: clock.now(),
@@ -124,10 +133,10 @@ export class SessionManager {
     const engine = this.register(new GameEngine({ state, questions, clock, ids, logger }));
     engine.audit(
       'session_created',
-      { contentVersion: content.version, contentStatus: content.status },
+      { game, contentVersion: content.version, contentStatus: content.status },
       { role: 'teacher', id: teacherId },
     );
-    logger.info({ sessionId: state.sessionId }, 'session created');
+    logger.info({ sessionId: state.sessionId, game }, 'session created');
     return summarizeState(engine.state);
   }
 
@@ -239,7 +248,7 @@ export class SessionManager {
     const stored = await store.sessions.load(sessionId);
     if (!stored) return null;
     try {
-      const questions = QuestionManager.fromRecords(stored.questions);
+      const questions = QuestionManager.fromRecords(stored.questions, stored.session.game);
       const state = stateFromStored(stored, questions.counts());
       const recentEvents = await store.sessions.recentEvents(sessionId, RECENT_EVENT_LIMIT);
       logger.info({ sessionId, version: state.version, phase: state.phase }, 'session restored');

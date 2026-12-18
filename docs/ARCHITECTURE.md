@@ -75,11 +75,14 @@ christmasgames26/
 │  └─ screenshots/               #   real screenshots taken by the e2e run
 │
 ├─ content/                      # structured game data (NEVER hard-coded in components)
-│  ├─ teams.json                 # the 10 teams: name, colour, badge, QR card code
-│  └─ questions/
-│     ├─ emoji-challenge.json    # Activity 1 — 10 questions
-│     ├─ picture-quiz.json       # Activity 2 — 10 Thai questions, 4 image choices
-│     └─ boss-battle.json        # Activity 3 — 5 questions
+│  ├─ teams.json                 # game 1 (Christmas): the 10 teams: name, colour, badge, QR card code
+│  ├─ questions/
+│  │  ├─ emoji-challenge.json    # Activity 1 — 10 questions
+│  │  ├─ picture-quiz.json       # Activity 2 — 10 Thai questions, 4 image choices
+│  │  └─ boss-battle.json        # Activity 3 — 5 questions
+│  └─ new-year/                  # game 2 (New Year, docs/GDD_NEW_YEAR.md): the same files, 12 / 12 / 8 questions,
+│     ├─ teams.json              #   the same cards and colours under New Year team names
+│     └─ questions/…
 │
 ├─ supabase/
 │  └─ migrations/                # ordered SQL migrations (Supabase-CLI compatible)
@@ -239,8 +242,9 @@ result lives on the projector.
 3. **Frontend and backend never import each other.** They share only `@reindeer/shared`.
 4. **Layer direction on the server:** `routes/realtime` → `game` (managers/engine) → `db/repositories` (interfaces).
    Postgres vs in-memory is selected once at start-up; the game layer cannot tell the difference.
-5. **Content is data.** Questions and teams are validated JSON (see `content/`), loaded by `content/loader.ts`, and
-   snapshotted into the database per session. Components never contain quiz text.
+5. **Content is data.** Questions and teams are validated JSON (see `content/`), loaded by `content/loader.ts` — every
+   game at start-up, each against its own question counts (`GAME_QUESTION_COUNTS`) — and snapshotted into the database per
+   session, with the session's `game`. Components never contain quiz text.
 6. **Projections protect secrets.** Every outbound payload is produced by `game/views.ts`. Answer keys are only ever
    included in a view after the server has revealed them.
 
@@ -411,6 +415,12 @@ deliberately **not** part of `check`; see [Risks & testing](RISKS_AND_TESTING.md
 
 ## 9. Known limitations (documented on purpose)
 
+* **Game 2 (New Year Countdown Race) is not playable from the dashboard yet.** Its server side is built and tested: the
+  `game` of a session (REST, views, database), its 12 / 12 / 8 sample questions and 48 sample pictures, the race of 3.125
+  units per right answer. The dashboard's choice of game, the New Year texts on the projector, the blocky 3D world and the
+  New Year films are the next change ([GDD_NEW_YEAR.md](GDD_NEW_YEAR.md) §6–7); until then a game 2 session can only be made
+  through `POST /api/sessions` and would be shown with game 1's screens.
+
 * **The opening film is an AI-made video (`/story/intro.mp4`, 1080p, ≈ 24 MB, 57.6 s, re-encoded from the 80 MB original at CRF 24, SSIM 0.988) with a 3D fallback.** The story director stays the master clock, so the captions, the teacher's pause and *Replay story* work as before. `StoryVideoFilm` keeps the `<video>` in step with the director every 100 ms (play, pause, seek, and a re-sync when it drifts more than 0.5 s). The video has its own sound track, so the film only stops the music that was playing (the lobby's, or the race's before the ending) at its start; the video's sound is muted until the projector's *Enable sound* and then follows the master volume and mute. With reduced motion it shows one still frame per shot. If the video fails to load, the projector plays the 3D opening (`INTRO_SCRIPT`). The shot starts (0, 7.7, 16.2, 21.2, 30, 37.4, 43.4 s) were measured on that file (`features/cinematics/scripts/intro-video.ts`). **The ending film is an AI-made video too** (`/story/ending.mp4`, 1344×768, 24 fps, ≈ 20 MB, 57.6 s, its sound raised 6.8 dB to the opening's loudness), told the same way by `StoryVideoFilm` (one component for both films; `STORY_VIDEOS` in `features/cinematics/scripts`) with the 3D ending (`endingScript`) as its fallback. Its shots start at 0, 10, 15.1, 23.2, 31.6, 36.5 and 50.1 s (`ending-video.ts`): the cuts measured on the file, except that the heart and the lights start a little after their cut, where the picture really changes. The video's shots are shorter than the 3D ones, so `retimeForVideo` also takes, per shot, the caption times and the still frame of the video, and every caption keeps the reading time the script rules ask for. The picture is the same for the *beaten* and the *worn-out* endings; only the first caption differs. It has not been seen on a projector or heard on a classroom speaker. The video's villain is an original troll, while the captions and the game still call him the Grinch; the video was made by an AI tool and has not been heard on a classroom speaker. `/story-test` (and `/story-test?film=ending`) is a test page that plays each file with its captions and shot buttons. The original 1080p file (≈ 80 MB) was committed once and stays in the git history.
 
 * **Phase 6 — nothing has been deployed.** There is no Supabase project, Render service or Vercel project; every deployment
@@ -490,8 +500,9 @@ deliberately **not** part of `check`; see [Risks & testing](RISKS_AND_TESTING.md
   compensated (hold it upright);
   (4) the optional OpenCV clean-up is off in production because it needs `'unsafe-eval'` ([Security §6](SECURITY.md),
   GDD Q10); (5) the Scanner Lab's GitHub Pages workflow has not run on GitHub yet.
-* **Questions**: the files in `content/questions/` are *sample content* with the correct structure and counts so the
-  pipeline can be validated. They must be reviewed/replaced by the teacher before real use (and see
+* **Questions**: the files in `content/questions/` and `content/new-year/questions/` are *sample content* with the correct
+  structure and counts so the pipeline can be validated. The 48 New Year pictures (`apps/web/public/images/new-year/`) are
+  sample drawings like game 1's, made by `npm run images:samples`. They must be reviewed/replaced by the teacher before real use (and see
   [SECURITY §7](SECURITY.md) about answer keys in a public repository).
 * **Language**: every UI string comes from a typed catalogue (`apps/web/src/i18n`), so Thai can be added without
   touching components, but only English is shipped; the Thai-language quiz in Activity 2 is content data, not UI.

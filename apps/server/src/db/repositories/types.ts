@@ -1,6 +1,7 @@
 import type {
   ActivityId,
   AnswerSource,
+  GameId,
   OptionKey,
   Phase,
   ScanMeta,
@@ -51,6 +52,8 @@ export interface SessionRecord {
   id: string;
   teacherId: string;
   title: string;
+  /** `game_sessions.game_id`. */
+  game: GameId;
   status: SessionStatus;
   phase: Phase;
   paused: boolean;

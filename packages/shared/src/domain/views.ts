@@ -2,6 +2,8 @@ import { z } from 'zod';
 import {
   ACTIVITY_IDS,
   ANSWER_SOURCES,
+  DEFAULT_GAME_ID,
+  GAME_IDS,
   OPTION_KEYS,
   RACE_LEG_COUNT,
   RACE_TRACK_LENGTH,
@@ -186,6 +188,8 @@ export type RaceView = z.infer<typeof raceViewSchema>;
 const baseView = {
   sessionId: z.string().min(1),
   title: z.string(),
+  /** Which game the session plays (its story, look and questions). A server older than game 2 sends none: game 1. */
+  game: z.enum(GAME_IDS).default(DEFAULT_GAME_ID),
   version: nonNegativeInt,
   flow: flowViewSchema,
 };

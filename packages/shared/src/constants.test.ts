@@ -8,6 +8,12 @@ import {
   POINTS_PER_CORRECT,
   PROTOCOL_VERSION,
   QUESTIONS_PER_ACTIVITY,
+  DEFAULT_GAME_ID,
+  GAME_IDS,
+  GAME_QUESTION_COUNTS,
+  isGameId,
+  raceUnitsPerCorrect,
+  totalQuestions,
   RACE_LEGS,
   RACE_LEG_COUNT,
   RACE_TRACK_LENGTH,
@@ -39,6 +45,29 @@ describe('frozen project constants', () => {
     expect(RACE_TRACK_LENGTH).toBe(100);
     expect(RACE_UNITS_PER_CORRECT).toBe(4);
     expect(RACE_UNITS_PER_CORRECT * TOTAL_QUESTIONS).toBe(RACE_TRACK_LENGTH);
+  });
+
+  it('has two games, game 1 the default: Christmas 10 / 10 / 5, New Year 12 / 12 / 8', () => {
+    expect(GAME_IDS).toEqual(['christmas', 'new_year']);
+    expect(DEFAULT_GAME_ID).toBe('christmas');
+    expect(GAME_QUESTION_COUNTS.christmas).toEqual(QUESTIONS_PER_ACTIVITY);
+    expect(GAME_QUESTION_COUNTS.new_year).toEqual({
+      emoji_challenge: 12,
+      picture_quiz: 12,
+      boss_battle: 8,
+    });
+    expect(totalQuestions('christmas')).toBe(TOTAL_QUESTIONS);
+    expect(totalQuestions('new_year')).toBe(32);
+    expect(isGameId('new_year')).toBe(true);
+    for (const other of ['easter', '', 'CHRISTMAS', null, 2]) expect(isGameId(other)).toBe(false);
+  });
+
+  it('lets a perfect team of either game finish the same 100-unit race exactly', () => {
+    expect(raceUnitsPerCorrect('christmas')).toBe(RACE_UNITS_PER_CORRECT);
+    expect(raceUnitsPerCorrect('new_year')).toBe(3.125);
+    for (const game of GAME_IDS) {
+      expect(raceUnitsPerCorrect(game) * totalQuestions(game)).toBe(RACE_TRACK_LENGTH);
+    }
   });
 
   it('runs one race leg per activity, in the order they are played', () => {

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { OPTION_KEYS, QUESTIONS_PER_ACTIVITY, TEAM_COUNT } from '../constants';
+import { GAME_QUESTION_COUNTS, OPTION_KEYS, TEAM_COUNT, type GameId } from '../constants';
 
 /**
  * Schemas for the authoring files in /content. The server validates them at start-up and refuses to run with
@@ -152,30 +152,42 @@ const fileBase = {
   status: contentStatusSchema,
 };
 
-export const emojiFileSchema = z.strictObject({
-  ...fileBase,
-  activity: z.literal('emoji_challenge'),
-  questions: z
-    .array(emojiQuestionSchema)
-    .length(QUESTIONS_PER_ACTIVITY.emoji_challenge)
-    .superRefine(sequentialIds('emoji')),
-});
-export const pictureFileSchema = z.strictObject({
-  ...fileBase,
-  activity: z.literal('picture_quiz'),
-  questions: z
-    .array(pictureQuestionSchema)
-    .length(QUESTIONS_PER_ACTIVITY.picture_quiz)
-    .superRefine(sequentialIds('picture')),
-});
-export const bossFileSchema = z.strictObject({
-  ...fileBase,
-  activity: z.literal('boss_battle'),
-  questions: z
-    .array(bossQuestionSchema)
-    .length(QUESTIONS_PER_ACTIVITY.boss_battle)
-    .superRefine(sequentialIds('boss')),
-});
+/** The three question files of `game`: each must hold exactly that game's number of questions, numbered from 01. */
+export function activityFileSchemas(game: GameId) {
+  const counts = GAME_QUESTION_COUNTS[game];
+  return {
+    emoji: z.strictObject({
+      ...fileBase,
+      activity: z.literal('emoji_challenge'),
+      questions: z
+        .array(emojiQuestionSchema)
+        .length(counts.emoji_challenge)
+        .superRefine(sequentialIds('emoji')),
+    }),
+    picture: z.strictObject({
+      ...fileBase,
+      activity: z.literal('picture_quiz'),
+      questions: z
+        .array(pictureQuestionSchema)
+        .length(counts.picture_quiz)
+        .superRefine(sequentialIds('picture')),
+    }),
+    boss: z.strictObject({
+      ...fileBase,
+      activity: z.literal('boss_battle'),
+      questions: z
+        .array(bossQuestionSchema)
+        .length(counts.boss_battle)
+        .superRefine(sequentialIds('boss')),
+    }),
+  };
+}
+
+const christmasFiles = activityFileSchemas('christmas');
+/** The question files of game 1 (the Christmas game). */
+export const emojiFileSchema = christmasFiles.emoji;
+export const pictureFileSchema = christmasFiles.picture;
+export const bossFileSchema = christmasFiles.boss;
 
 // ───────────────────────── Teams ─────────────────────────
 

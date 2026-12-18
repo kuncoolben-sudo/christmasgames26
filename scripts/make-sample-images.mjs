@@ -1,16 +1,21 @@
 /**
- * Draws the SAMPLE pictures of Santa's Picture Quiz, the ones `content/questions/picture-quiz.json` points to:
+ * Draws the SAMPLE pictures of both picture quizzes, the ones the content files point to:
  *
- *   apps/web/public/images/picture-quiz/NN-x.webp     512 × 512, opaque, at most 60 KB each (GDD §4)
+ *   apps/web/public/images/picture-quiz/NN-x.webp            Santa's Picture Quiz (content/questions/picture-quiz.json)
+ *   apps/web/public/images/new-year/picture-quiz/NN-x.webp   New Year Picture Quiz (content/new-year/questions/picture-quiz.json)
+ *
+ * Each is 512 × 512, opaque and at most 60 KB (GDD §4).
  *
  * What they are: every picture shows the thing its Thai caption names (a bell is a bell), drawn from the emoji font of
  * the machine that runs this script, plus a few shapes drawn here as SVG where no emoji exists (wreath, candy cane,
- * knitted hat, Christmas stocking, glass of water) and four colour swatches. They are sample art so that the whole quiz can be played
- * and tested now. They are NOT the game's final illustrations (Phase 5 / content delivery) — see ARCHITECTURE §9.
+ * knitted hat, Christmas stocking, glass of water, calendar pages, a monk's alms bowl, a 3-2-1 countdown, greeting cards)
+ * and four colour swatches. The calendar pages and cards carry Thai text, drawn with the machine's Thai font. They are
+ * sample art so that the whole quiz can be played and tested now. They are NOT the games' final illustrations — see
+ * ARCHITECTURE §9.
  *
  * The files are committed; run this only to change them:  npm run images:samples   (needs Chromium, like cards:build)
  *
- * The drawings are keyed by file name, so the script refuses to run when the content file and this table disagree:
+ * The drawings are keyed by file name, so the script refuses to run when a content file and its table disagree:
  * a picture without a drawing, or a drawing nobody uses, is an error and not a silent gap.
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -19,14 +24,13 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const contentFile = join(repoRoot, 'content', 'questions', 'picture-quiz.json');
 const outDir = join(repoRoot, 'apps', 'web', 'public', 'images');
 
 const SIZE = 512;
 const MAX_BYTES = 60 * 1024;
 const QUALITY = 0.86;
 
-/** File stem (`01-a` = question 1, option A) → the emoji that depicts it. */
+/** Game 1. File stem (`01-a` = question 1, option A) → the emoji that depicts it. */
 const EMOJI = {
   '01-a': '🎄',
   '01-b': '🔔',
@@ -189,7 +193,7 @@ function swatch(fill, edge) {
   );
 }
 
-/** File stem → the SVG to draw (everything that is not an emoji). */
+/** Game 1. File stem → the SVG to draw (everything that is not an emoji). */
 const DRAWN = {
   '05-c': wreath(),
   '06-a': candyCane(),
@@ -201,6 +205,161 @@ const DRAWN = {
   '09-c': stocking(),
   '10-b': waterGlass(),
 };
+
+/** Game 2 (New Year). File stem → the emoji that depicts it. */
+const NEW_YEAR_EMOJI = {
+  '01-a': '🎈',
+  '01-b': '🎂',
+  '01-c': '🎆',
+  '01-d': '⏰',
+  '03-a': '🏊',
+  '03-b': '🎮',
+  '03-c': '😴',
+  '04-a': '👟',
+  '04-b': '💌',
+  '04-c': '☂️',
+  '04-d': '🥄',
+  '05-b': '🧹',
+  '05-c': '🍳',
+  '05-d': '📚',
+  '07-a': '🕒',
+  '07-b': '🕕',
+  '07-c': '🕘',
+  '07-d': '🕛',
+  '08-a': '🍎',
+  '08-b': '🧦',
+  '08-c': '🎈',
+  '08-d': '📕',
+  '09-b': '🦁',
+  '09-c': '🤖',
+  '09-d': '👽',
+  '10-a': '🧹',
+  '10-b': '🎁',
+  '10-c': '🪣',
+  '10-d': '🪑',
+  '11-a': '⏰',
+  '11-b': '📅',
+  '11-c': '🌂',
+  '11-d': '🔦',
+};
+
+/** The Thai font of the drawings (system fonts only: an SVG drawn as an image cannot load web fonts). */
+const THAI_FONT = "'Noto Sans Thai', 'Noto Sans Thai Looped', Loma, Tahoma, sans-serif";
+
+const escapeText = (text) =>
+  text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+/** A tear-off calendar page: a red band with the month (Thai abbreviation) and, when given, a big day number. */
+function calendarPage(month, day) {
+  const rings = [176, 256, 336]
+    .map(
+      (x) =>
+        `<rect x="${x - 9}" y="66" width="18" height="58" rx="9" fill="#5b6b82" stroke="#2c3a4f" stroke-width="5"/>`,
+    )
+    .join('');
+  const body =
+    day === undefined
+      ? `<text x="256" y="338" text-anchor="middle" dominant-baseline="middle" font-family="${THAI_FONT}" font-weight="700" font-size="128" fill="${INK}">${escapeText(month)}</text>`
+      : `<text x="256" y="340" text-anchor="middle" dominant-baseline="middle" font-family="Arial, Helvetica, sans-serif" font-weight="700" font-size="${day.length > 1 ? 176 : 196}" fill="${INK}">${escapeText(day)}</text>`;
+  const band =
+    day === undefined
+      ? ''
+      : `<text x="256" y="148" text-anchor="middle" dominant-baseline="middle" font-family="${THAI_FONT}" font-weight="700" font-size="72" fill="#fff">${escapeText(month)}</text>`;
+  return svg(
+    `<rect x="102" y="86" width="308" height="352" rx="30" fill="#fff" stroke="#8fa6c4" stroke-width="8"/>` +
+      `<path d="M102 116 Q102 86 132 86 H380 Q410 86 410 116 V196 H102 Z" fill="${RED}" stroke="${RED_DARK}" stroke-width="8" stroke-linejoin="round"/>` +
+      band +
+      body +
+      rings,
+  );
+}
+
+/** A monk's alms bowl in its saffron sling, with rice: "making merit" (ทำบุญตักบาตร) on New Year's morning. */
+function almsBowl() {
+  return svg(
+    `<path d="M124 250 C104 60 408 60 388 250" fill="none" stroke="#c2410c" stroke-width="30" stroke-linecap="round"/>` +
+      `<path d="M124 250 C104 60 408 60 388 250" fill="none" stroke="#fb923c" stroke-width="16" stroke-linecap="round"/>` +
+      `<path d="M106 236 C106 404 186 444 256 444 C326 444 406 404 406 236 Z" fill="#2b2f36" stroke="#111318" stroke-width="8" stroke-linejoin="round"/>` +
+      `<path d="M150 270 C156 360 196 398 236 410" fill="none" stroke="#fff" stroke-opacity=".28" stroke-width="16" stroke-linecap="round"/>` +
+      `<ellipse cx="256" cy="236" rx="150" ry="40" fill="#1b1e23" stroke="#111318" stroke-width="8"/>` +
+      `<path d="M150 236 C160 186 206 168 256 170 C306 168 352 186 362 236 C330 252 182 252 150 236 Z" fill="#fbfaf5" stroke="#c9c3b0" stroke-width="6" stroke-linejoin="round"/>` +
+      `<circle cx="214" cy="206" r="9" fill="#fff"/><circle cx="262" cy="192" r="8" fill="#fff"/><circle cx="300" cy="212" r="9" fill="#fff"/>` +
+      `<rect x="196" y="440" width="120" height="22" rx="11" fill="#2b2f36" stroke="#111318" stroke-width="6"/>`,
+  );
+}
+
+/** "3 2 1": three numbered balloons-in-a-row, getting bigger, for the countdown to midnight. */
+function countdown() {
+  const ball = (cx, cy, r, fill, edge, label) =>
+    `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${fill}" stroke="${edge}" stroke-width="8"/>` +
+    `<circle cx="${cx - r * 0.38}" cy="${cy - r * 0.4}" r="${r * 0.16}" fill="#fff" opacity=".45"/>` +
+    `<text x="${cx}" y="${cy + r * 0.06}" text-anchor="middle" dominant-baseline="middle" font-family="Arial, Helvetica, sans-serif" font-weight="700" font-size="${Math.round(r * 1.25)}" fill="#fff" stroke="${edge}" stroke-width="5" paint-order="stroke">${label}</text>`;
+  return svg(
+    ball(112, 292, 64, '#4361ee', '#1e2f8a', '3') +
+      ball(246, 276, 80, '#2a9d8f', '#14534c', '2') +
+      ball(392, 256, 96, '#e63946', RED_DARK, '1') +
+      `<path d="M60 404 H452" stroke="#8fa6c4" stroke-width="8" stroke-linecap="round" stroke-dasharray="2 22"/>`,
+  );
+}
+
+/** A greeting card with Thai words on it. All four cards look the same, so only the words tell them apart. */
+function greetingCard(words) {
+  const size = words.length > 12 ? 56 : words.length > 8 ? 66 : 80;
+  return svg(
+    `<rect x="70" y="110" width="372" height="292" rx="26" fill="#fffdf6" stroke="#c9a227" stroke-width="9"/>` +
+      `<rect x="92" y="132" width="328" height="248" rx="16" fill="none" stroke="#e9d48a" stroke-width="5" stroke-dasharray="14 10"/>` +
+      `<path d="M378 96 l14 30 l32 4 l-24 22 l7 32 l-29 -16 l-29 16 l7 -32 l-24 -22 l32 -4 z" fill="#ffd23f" stroke="#8a5a00" stroke-width="5" stroke-linejoin="round"/>` +
+      `<text x="256" y="262" text-anchor="middle" dominant-baseline="middle" font-family="${THAI_FONT}" font-weight="700" font-size="${size}" fill="${INK}">${escapeText(words)}</text>`,
+  );
+}
+
+/**
+ * Game 2 (New Year). File stem → several emoji drawn together, each at its own place and size (fractions of the picture).
+ * A family is four people side by side: the single "family" emoji is drawn as a grey road sign by some emoji fonts.
+ */
+const NEW_YEAR_GROUPS = {
+  '09-a': [
+    { emoji: '👨', x: 0.3, y: 0.4, size: 0.3 },
+    { emoji: '👩', x: 0.7, y: 0.4, size: 0.3 },
+    { emoji: '👧', x: 0.36, y: 0.68, size: 0.24 },
+    { emoji: '👦', x: 0.64, y: 0.68, size: 0.24 },
+  ],
+};
+
+/** Game 2 (New Year). File stem → the SVG to draw. */
+const NEW_YEAR_DRAWN = {
+  '02-a': calendarPage('ม.ค.', '1'),
+  '02-b': calendarPage('ก.พ.', '14'),
+  '02-c': calendarPage('เม.ย.', '13'),
+  '02-d': calendarPage('ธ.ค.', '25'),
+  '03-d': almsBowl(),
+  '05-a': countdown(),
+  '06-a': calendarPage('ธ.ค.'),
+  '06-b': calendarPage('เม.ย.'),
+  '06-c': calendarPage('ม.ค.'),
+  '06-d': calendarPage('ต.ค.'),
+  '12-a': greetingCard('สุขสันต์วันเกิด'),
+  '12-b': greetingCard('ราตรีสวัสดิ์'),
+  '12-c': greetingCard('ขอบคุณ'),
+  '12-d': greetingCard('สวัสดีปีใหม่'),
+};
+
+/** Each picture quiz: its content file, the folder of its pictures (below public/images) and its drawings. */
+const QUIZZES = [
+  {
+    contentFile: join(repoRoot, 'content', 'questions', 'picture-quiz.json'),
+    folder: 'picture-quiz',
+    emoji: EMOJI,
+    drawn: DRAWN,
+  },
+  {
+    contentFile: join(repoRoot, 'content', 'new-year', 'questions', 'picture-quiz.json'),
+    folder: 'new-year/picture-quiz',
+    emoji: NEW_YEAR_EMOJI,
+    groups: NEW_YEAR_GROUPS,
+    drawn: NEW_YEAR_DRAWN,
+  },
+];
 
 /** Runs inside Chromium: paints one 512 × 512 picture per job and returns each as base64 WebP. */
 async function paintInBrowser({ jobs, size, quality, ink }) {
@@ -244,11 +403,18 @@ async function paintInBrowser({ jobs, size, quality, ink }) {
     ctx.fill();
     ctx.restore();
 
+    const emojiFont = (px) =>
+      `${Math.round(px)}px "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
     if (job.emoji) {
-      ctx.font = `${Math.round(size * 0.58)}px "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
+      ctx.font = emojiFont(size * 0.58);
       ctx.fillText(job.emoji, size / 2, size * 0.47);
+    } else if (job.group) {
+      for (const part of job.group) {
+        ctx.font = emojiFont(size * part.size);
+        ctx.fillText(part.emoji, size * part.x, size * part.y);
+      }
     } else {
       const image = new Image();
       image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(job.svg)}`;
@@ -265,33 +431,41 @@ async function paintInBrowser({ jobs, size, quality, ink }) {
   return result;
 }
 
-function plan() {
+/** Every picture of one quiz: [relative path below public/images, job]. Refuses gaps and leftovers. */
+function planQuiz({ contentFile, folder, emoji, groups = {}, drawn }) {
   const content = JSON.parse(readFileSync(contentFile, 'utf8'));
   const files = new Map(); // stem → relative path below public/images
+  const pattern = new RegExp(`^${folder}/(\\d\\d-[a-d])\\.webp$`);
   for (const question of content.questions) {
     for (const option of question.options) {
-      const match = /^picture-quiz\/(\d\d-[a-d])\.webp$/.exec(option.image);
+      const match = pattern.exec(option.image);
       if (!match)
         throw new Error(
-          `${question.id}/${option.key}: "${option.image}" is not picture-quiz/NN-x.webp`,
+          `${question.id}/${option.key}: "${option.image}" is not ${folder}/NN-x.webp`,
         );
       files.set(match[1], option.image);
     }
   }
-  const known = new Set([...Object.keys(EMOJI), ...Object.keys(DRAWN)]);
+  const known = new Set([...Object.keys(emoji), ...Object.keys(groups), ...Object.keys(drawn)]);
   const missing = [...files.keys()].filter((stem) => !known.has(stem));
   const unused = [...known].filter((stem) => !files.has(stem));
   if (missing.length > 0)
-    throw new Error(`No drawing for: ${missing.join(', ')} — add them to this script.`);
+    throw new Error(`${folder}: no drawing for ${missing.join(', ')} — add them to this script.`);
   if (unused.length > 0)
-    throw new Error(`Drawn but not in the content file: ${unused.join(', ')} — remove them.`);
-  return [...files.entries()].sort(([a], [b]) => a.localeCompare(b));
+    throw new Error(
+      `${folder}: drawn but not in the content file: ${unused.join(', ')} — remove them.`,
+    );
+  return [...files.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([stem, relative]) => {
+      if (stem in emoji) return [relative, { stem: relative, emoji: emoji[stem] }];
+      if (stem in groups) return [relative, { stem: relative, group: groups[stem] }];
+      return [relative, { stem: relative, svg: drawn[stem] }];
+    });
 }
 
-const entries = plan();
-const jobs = entries.map(([stem]) =>
-  stem in EMOJI ? { stem, emoji: EMOJI[stem] } : { stem, svg: DRAWN[stem] },
-);
+const entries = QUIZZES.flatMap(planQuiz);
+const jobs = entries.map(([, job]) => job);
 
 const browser = await chromium.launch();
 try {
@@ -303,8 +477,8 @@ try {
     ink: INK,
   });
   let total = 0;
-  for (const [stem, relative] of entries) {
-    const bytes = Buffer.from(painted[stem], 'base64');
+  for (const [relative] of entries) {
+    const bytes = Buffer.from(painted[relative], 'base64');
     if (bytes.length > MAX_BYTES) {
       throw new Error(
         `${relative} is ${bytes.length} bytes; the limit is ${MAX_BYTES}. Lower QUALITY.`,
@@ -314,7 +488,7 @@ try {
     mkdirSync(dirname(target), { recursive: true });
     writeFileSync(target, bytes);
     total += bytes.length;
-    console.log(`${relative.padEnd(28)} ${String(bytes.length).padStart(6)} bytes`);
+    console.log(`${relative.padEnd(38)} ${String(bytes.length).padStart(6)} bytes`);
   }
   console.log(
     `${entries.length} pictures, ${(total / 1024).toFixed(0)} KB in total, written to ${outDir}`,

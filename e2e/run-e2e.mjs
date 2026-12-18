@@ -533,6 +533,24 @@ async function main() {
       expectedErrors.push({ pattern, remaining: count });
     let outageNoiseUntil = 0;
     const OUTAGE_NOISE = /WebSocket|net::ERR_|Failed to load resource|XMLHttpRequest/i;
+    /**
+     * Every answer of 400 or more that a browser got, with what the server said: the browser's own console line ("Failed
+     * to load resource: … 400") does not say which request it was. Reported with the problems, if there are any.
+     */
+    const refusals = [];
+    /** Where a request went, without its query values (a pairing code, a Socket.IO session id). */
+    const describeUrl = (raw) => {
+      try {
+        const url = new URL(raw);
+        const transport = url.searchParams.get('transport');
+        const detail = transport
+          ? ` [${transport}${url.searchParams.has('sid') ? ', with a session id' : ''}]`
+          : '';
+        return `${url.host}${url.pathname}${detail}`;
+      } catch {
+        return '(an address that cannot be read)';
+      }
+    };
     const watch = (device, page) => {
       page.on('pageerror', (error) => problems.push(`[${device}] uncaught: ${error.message}`));
       page.on('console', (message) => {
@@ -544,8 +562,21 @@ async function main() {
           return;
         }
         if (Date.now() < outageNoiseUntil && OUTAGE_NOISE.test(text)) return;
+        const where = message.location()?.url;
         problems.push(
-          `[${device}] console.error: ${text.slice(0, 300)}${text.length > 300 ? '…' : ''}`,
+          `[${device}] console.error: ${text.slice(0, 300)}${text.length > 300 ? '…' : ''}${
+            where ? ` (${describeUrl(where)})` : ''
+          }`,
+        );
+      });
+      page.on('response', (response) => {
+        const status = response.status();
+        if (status < 400) return;
+        const request = response.request();
+        const line = `[${device}] ${new Date().toISOString().slice(11, 23)} HTTP ${status} ${request.method()} ${describeUrl(response.url())}`;
+        response.text().then(
+          (body) => refusals.push(`${line}: ${body.replace(/\s+/g, ' ').slice(0, 200)}`),
+          () => refusals.push(line),
         );
       });
     };
@@ -2161,7 +2192,12 @@ async function main() {
     );
 
     await step('no unexpected console errors or uncaught exceptions in any browser', async () => {
-      assert(problems.length === 0, `\n${problems.join('\n')}`);
+      assert(
+        problems.length === 0,
+        `\n${problems.join('\n')}${
+          refusals.length > 0 ? `\nEvery answer of 400 or more seen:\n${refusals.join('\n')}` : ''
+        }`,
+      );
     });
 
     if (WITH_DOCS_SHOTS) {

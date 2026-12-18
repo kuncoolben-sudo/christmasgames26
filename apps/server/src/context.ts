@@ -1,7 +1,7 @@
 import { TokenService } from './auth/tokens';
 import { PairingStore } from './auth/pairing';
 import type { Config } from './config/env';
-import { loadContent, type LoadedContent } from './content/loader';
+import { loadContent, type ContentLibrary } from './content/loader';
 import { createPgDb } from './db/pg-db';
 import { assertSchemaReady } from './db/migrate';
 import { createMemoryStore } from './db/repositories/memory';
@@ -26,7 +26,8 @@ export interface ServerContext {
   pairing: PairingStore;
   queue: PersistenceQueue;
   sessions: SessionManager;
-  content: LoadedContent;
+  /** The content of every game. */
+  content: ContentLibrary;
   /** Flushes pending writes and releases the database. Call after the HTTP/Socket.IO server has been closed. */
   close(options?: { drainTimeoutMs?: number }): Promise<boolean>;
 }
@@ -39,7 +40,7 @@ export interface ContextOptions {
   /** Defaults to PostgreSQL when `config.database` is set, otherwise the in-memory store. */
   store?: Store;
   /** Defaults to the files in `config.contentDir`. */
-  content?: LoadedContent;
+  content?: ContentLibrary;
 }
 
 async function createStore(config: Config, logger: Logger, clock: Clock): Promise<Store> {
@@ -69,11 +70,13 @@ export async function createServerContext(options: ContextOptions): Promise<Serv
   const ids = options.ids ?? randomIds;
 
   const content = options.content ?? (await loadContent(config.contentDir));
-  if (content.status === 'sample') {
-    logger.warn(
-      { contentVersion: content.version },
-      'quiz content is marked "sample" (placeholder questions) — replace it with approved lesson content',
-    );
+  for (const game of Object.values(content)) {
+    if (game.status === 'sample') {
+      logger.warn(
+        { game: game.game, contentVersion: game.version },
+        'quiz content is marked "sample" (placeholder questions) — replace it with approved lesson content',
+      );
+    }
   }
   const store = options.store ?? (await createStore(config, logger, clock));
 

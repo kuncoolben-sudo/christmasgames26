@@ -2,12 +2,13 @@ import { describe, expect, it } from 'vitest';
 import {
   ACTIVITY_IDS,
   PHASES,
-  QUESTIONS_PER_ACTIVITY,
   RACE_TRACK_LENGTH,
   RACE_UNITS_PER_CORRECT,
   TOTAL_QUESTIONS,
   displayViewSchema,
+  raceUnitsPerCorrect,
   type ActivityId,
+  type GameId,
   type OptionKey,
   type Phase,
   type RaceView,
@@ -42,9 +43,9 @@ interface Rig {
   start: EngineState;
 }
 
-async function rig(): Promise<Rig> {
-  const content = await sampleContent();
-  const questions = new QuestionManager(content.questions);
+async function rig(game: GameId = 'christmas'): Promise<Rig> {
+  const content = await sampleContent(game);
+  const questions = new QuestionManager(content.questions, game);
   let counter = 0;
   const ctx: MachineContext = {
     questionCounts: questions.counts(),
@@ -57,6 +58,7 @@ async function rig(): Promise<Rig> {
     sessionId: '88888888-8888-4888-8888-888888888888',
     teacherId: 'teacher-1',
     title: 'Race',
+    game,
     contentVersion: content.version,
     teams: createTeams(content.teams, randomIds),
     now: NOW,
@@ -101,7 +103,7 @@ function playActivity(
   script: Script,
 ): EngineState {
   let state = from;
-  for (let index = 0; index < QUESTIONS_PER_ACTIVITY[activity]; index += 1) {
+  for (let index = 0; index < r.ctx.questionCounts[activity]; index += 1) {
     for (let i = 0; i < 200; i += 1) {
       const q = state.question;
       if (q && q.activity === activity && q.index === index && q.status === 'open') break;
@@ -354,6 +356,36 @@ describe('the race over a whole game', () => {
       expect(later.runningLeg).toBeNull();
       expect(standingOf(later, state, 6)).toMatchObject({ from: 100, to: 100 });
     }
+  });
+
+  it('game 2: 32 questions share the same track (3.125 units each, rounded) and a perfect team still ends at 100', async () => {
+    expect(raceUnitsPerCorrect('new_year')).toBe(3.125);
+    expect(trackPosition([12, 12, 8], 3, 'new_year')).toBe(RACE_TRACK_LENGTH);
+    expect(trackPosition([1, 0, 0], 1, 'new_year')).toBe(3);
+    expect(trackPosition([4, 0, 0], 1, 'new_year')).toBe(13); // 12.5 rounds up
+    // more right answers never puts a team behind one with fewer
+    for (let n = 1; n <= 32; n += 1) {
+      expect(trackPosition([n], 1, 'new_year')).toBeGreaterThan(
+        trackPosition([n - 1], 1, 'new_year'),
+      );
+    }
+
+    const r = await rig('new_year');
+    expect(r.start.game).toBe('new_year');
+    const perfect: Script = (teamNo) => (teamNo === 2 ? 'right' : teamNo === 9 ? 'wrong' : 'none');
+    let state = r.start;
+    const legEnds: number[] = [];
+    for (const activity of ACTIVITY_IDS) {
+      state = playActivity(r, state, activity, perfect);
+      state = advance(r, state);
+      legEnds.push(standingOf(buildRaceView(state), state, 2).to);
+    }
+    // 12 → 37.5 → 38, 24 → 75, 32 → 100
+    expect(legEnds).toEqual([38, 75, RACE_TRACK_LENGTH]);
+    expect(state.phase).toBe('boss_result');
+    expect(standingOf(buildRaceView(state), state, 2)).toMatchObject({ from: 75, rank: 1 });
+    expect(standingOf(buildRaceView(state), state, 9)).toMatchObject({ to: 0 });
+    expect(state.boss.hp).toBe(Math.max(0, 100 - 8 * 10)); // 8 boss questions, one team right each time
   });
 
   it('takes the steps of a reopened answer back before they are published', async () => {

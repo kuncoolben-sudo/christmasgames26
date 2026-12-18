@@ -295,6 +295,30 @@ describe('sessions', () => {
     });
   });
 
+  it('creates a game of the chosen kind: Christmas unless asked, New Year on request, nothing else', async () => {
+    const post = (body: object) =>
+      request(w.app).post('/api/sessions').set(bearer(alice)).send(body);
+    const christmas = await post({ title: 'Default' });
+    expect(christmas.status).toBe(201);
+    expect(sessionSummarySchema.parse(christmas.body.session).game).toBe('christmas');
+    w.clock.advance(1000); // the list is newest first
+    const newYear = await post({ title: 'Countdown', game: 'new_year' });
+    expect(newYear.status).toBe(201);
+    expect(sessionSummarySchema.parse(newYear.body.session).game).toBe('new_year');
+    expect(w.ctx.sessions.peek(newYear.body.session.id as string)?.state.game).toBe('new_year');
+
+    for (const game of ['easter', '', 2, null]) {
+      expectError(await post({ title: 'Nope', game }), 400, 'INVALID_PAYLOAD');
+    }
+
+    const listed = await request(w.app).get('/api/sessions').set(bearer(alice));
+    const games = (listed.body.sessions as unknown[]).map((s) => sessionSummarySchema.parse(s));
+    expect(games.map((s) => [s.title, s.game])).toEqual([
+      ['Countdown', 'new_year'],
+      ['Default', 'christmas'],
+    ]);
+  });
+
   it('validates titles', async () => {
     for (const body of [
       {},

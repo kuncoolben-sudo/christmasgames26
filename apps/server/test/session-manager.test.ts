@@ -6,14 +6,14 @@ import { SessionManager } from '../src/game/session-manager';
 import { PersistenceQueue } from '../src/game/persistence-queue';
 import { createSilentLogger } from '../src/logging/logger';
 import { randomIds } from '../src/util/clock';
-import { createTestContext, sampleContent, seedTeacher, TestClock } from './helpers';
+import { createTestContext, sampleLibrary, seedTeacher, TestClock } from './helpers';
 
 async function managerOver(store: Store, clock = new TestClock()) {
   const queue = new PersistenceQueue({ sessions: store.sessions, logger: createSilentLogger() });
   const manager = new SessionManager({
     store,
     queue,
-    content: await sampleContent(),
+    content: await sampleLibrary(),
     clock,
     ids: randomIds,
     logger: createSilentLogger(),
@@ -40,6 +40,34 @@ describe('SessionManager', () => {
     expect(stored?.questions.filter((q) => q.activity === 'boss_battle')).toHaveLength(5);
     // the answer key lives only in `correctOption`, never inside the public payload
     for (const q of stored!.questions) expect(JSON.stringify(q.payload)).not.toMatch(/"correct"/);
+  });
+
+  it('creates a New Year game with its own teams and 32 questions, and restores it as New Year', async () => {
+    const store = createMemoryStore();
+    const teacher = await seedTeacher(store);
+    const first = await managerOver(store);
+    const summary = await first.manager.create(teacher.id, 'Countdown', 'new_year');
+    expect(summary).toMatchObject({ title: 'Countdown', game: 'new_year', phase: 'lobby' });
+
+    const stored = await store.sessions.load(summary.id);
+    expect(stored?.session.game).toBe('new_year');
+    expect(stored?.teams.map((t) => t.name)).toContain('Sparkle');
+    expect(stored?.teams.map((t) => t.cardCode)).toEqual(
+      Array.from({ length: 10 }, (_, i) => `T${String(i + 1).padStart(2, '0')}`),
+    );
+    const count = (activity: string) =>
+      stored?.questions.filter((q) => q.activity === activity).length;
+    expect([count('emoji_challenge'), count('picture_quiz'), count('boss_battle')]).toEqual([
+      12, 12, 8,
+    ]);
+    expect((await first.manager.get(summary.id))?.state.game).toBe('new_year');
+
+    // A restart brings it back as the same game, and the list says which game it is.
+    const second = await managerOver(store, first.clock);
+    const restored = (await second.manager.get(summary.id))!;
+    expect(restored.state.game).toBe('new_year');
+    expect(restored.state.contentVersion).toBe((await sampleLibrary()).new_year.version);
+    expect((await second.manager.list(teacher.id)).map((s) => s.game)).toEqual(['new_year']);
   });
 
   it('persists changes through the queue and rehydrates exactly the same state after a "restart"', async () => {

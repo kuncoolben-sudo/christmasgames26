@@ -1,10 +1,12 @@
-import type {
-  ActivityId,
-  AnswerSource,
-  OptionKey,
-  Phase,
-  ScanMeta,
-  SessionStatus,
+import {
+  isGameId,
+  type ActivityId,
+  type AnswerSource,
+  type GameId,
+  type OptionKey,
+  type Phase,
+  type ScanMeta,
+  type SessionStatus,
 } from '@reindeer/shared';
 import type { Db, Queryable } from '../db';
 import {
@@ -117,6 +119,7 @@ interface SessionRow {
   id: string;
   teacher_id: string;
   title: string;
+  game_id: string;
   status: SessionStatus;
   phase: Phase;
   paused: boolean;
@@ -188,10 +191,17 @@ interface EventRow {
   created_at: Timestamp;
 }
 
+/** The column has a check constraint; a value outside it means the schema and the code disagree. */
+function gameFromRow(r: SessionRow): GameId {
+  if (!isGameId(r.game_id)) throw new Error(`session ${r.id} has an unknown game "${r.game_id}"`);
+  return r.game_id;
+}
+
 const sessionFromRow = (r: SessionRow): SessionRecord => ({
   id: r.id,
   teacherId: r.teacher_id,
   title: r.title,
+  game: gameFromRow(r),
   status: r.status,
   phase: r.phase,
   paused: r.paused,
@@ -296,8 +306,8 @@ class PostgresSessionRepository implements SessionRepository {
       await tx.query(
         `insert into game_sessions
            (id, teacher_id, title, status, phase, paused, version, device_epoch, content_version,
-            engine_state, created_at, updated_at, started_at, finished_at)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11, $12, $13, $14)`,
+            engine_state, created_at, updated_at, started_at, finished_at, game_id)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11, $12, $13, $14, $15)`,
         [
           session.id,
           session.teacherId,
@@ -313,6 +323,7 @@ class PostgresSessionRepository implements SessionRepository {
           session.updatedAt,
           session.startedAt,
           session.finishedAt,
+          session.game,
         ],
       );
       for (const t of teams) {

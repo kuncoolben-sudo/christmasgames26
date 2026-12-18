@@ -1,6 +1,7 @@
+import type { GameId } from '@reindeer/shared';
 import { loadConfig, type Config } from '../src/config/env';
 import { hashPassword } from '../src/auth/password';
-import { loadContent, type LoadedContent } from '../src/content/loader';
+import { loadContent, type ContentLibrary, type LoadedContent } from '../src/content/loader';
 import { createServerContext, type ServerContext } from '../src/context';
 import { createMemoryStore } from '../src/db/repositories/memory';
 import type { Store, TeacherRecord } from '../src/db/repositories/types';
@@ -38,11 +39,16 @@ export function testConfig(env: Record<string, string> = {}): Config {
   });
 }
 
-let cachedContent: Promise<LoadedContent> | undefined;
-/** The real sample content shipped in /content — tests exercise the same files the app serves. */
-export function sampleContent(): Promise<LoadedContent> {
-  cachedContent ??= loadContent(testConfig().contentDir);
-  return cachedContent;
+let cachedLibrary: Promise<ContentLibrary> | undefined;
+/** The real sample content of every game shipped in /content — tests exercise the same files the app serves. */
+export function sampleLibrary(): Promise<ContentLibrary> {
+  cachedLibrary ??= loadContent(testConfig().contentDir);
+  return cachedLibrary;
+}
+
+/** One game's sample content (game 1 unless asked otherwise). */
+export async function sampleContent(game: GameId = 'christmas'): Promise<LoadedContent> {
+  return (await sampleLibrary())[game];
 }
 
 /** Cheap scrypt parameters keep the suite fast; the stored hash carries them, so verification still works. */
@@ -75,7 +81,7 @@ export async function createTestContext(options: TestContextOptions = {}): Promi
     config: testConfig(options.env),
     logger: createSilentLogger(),
     store: options.store ?? createMemoryStore(clock),
-    content: await sampleContent(),
+    content: await sampleLibrary(),
     ...(clock ? { clock } : {}),
   });
 }

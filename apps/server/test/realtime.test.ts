@@ -21,6 +21,7 @@ import { closeAllSockets, connectOk, openSocket, type Probe } from './socket-hel
 import {
   createTestContext,
   sampleContent,
+  sampleLibrary,
   seedTeacher,
   startTestServer,
   TestClock,
@@ -1292,7 +1293,7 @@ describe('reconnection and server restarts', () => {
         config: testConfig(),
         logger: createSilentLogger(),
         store,
-        content: await sampleContent(),
+        content: await sampleLibrary(),
         clock,
       });
       const teacher = await seedTeacher(store, 'alice');
@@ -1326,7 +1327,7 @@ describe('reconnection and server restarts', () => {
       config: testConfig(),
       logger: createSilentLogger(),
       store,
-      content: await sampleContent(),
+      content: await sampleLibrary(),
       clock: clock2,
     });
     const t2 = await startTestServer({ ctx: ctx2 });
@@ -1382,7 +1383,7 @@ describe('reconnection and server restarts', () => {
       config: testConfig(),
       logger: createSilentLogger(),
       store,
-      content: await sampleContent(),
+      content: await sampleLibrary(),
     });
     const teacher = await seedTeacher(store, 'alice');
     const t = await startTestServer({ ctx });
@@ -1425,7 +1426,7 @@ describe('reconnection and server restarts', () => {
       config: testConfig(),
       logger: createSilentLogger(),
       store,
-      content: await sampleContent(),
+      content: await sampleLibrary(),
     });
     const teacher = await seedTeacher(store, 'alice');
     const t = await startTestServer({ ctx });
@@ -1455,7 +1456,7 @@ describe('reconnection and server restarts', () => {
         config: testConfig(),
         logger: createSilentLogger(),
         store,
-        content: await sampleContent(),
+        content: await sampleLibrary(),
         clock,
       });
       return { ctx, t: await startTestServer({ ctx }) };

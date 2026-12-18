@@ -22,7 +22,7 @@ export function sessionsRouter(ctx: ServerContext): Router {
 
   router.post('/sessions', teacherOnly, async (req, res) => {
     const body = parseWith(createSessionRequestSchema, req.body);
-    const session = await ctx.sessions.create(teacherOf(res).id, body.title);
+    const session = await ctx.sessions.create(teacherOf(res).id, body.title, body.game);
     res.status(201).json({ session });
   });
 
