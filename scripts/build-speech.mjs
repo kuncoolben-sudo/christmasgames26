@@ -1,6 +1,6 @@
 /**
  * Pre-generates the natural voice of the vocabulary: one MP3 per English word or sentence the display reads aloud (the four answer
- * words of every Christmas Emoji Challenge question, and the question and four answers of every Battle of Christmas question), made with Azure Speech.
+ * words of every emoji question, and the question and four answers of every boss question, of both games), made with Azure Speech.
  *
  *   AZURE_SPEECH_KEY=... AZURE_SPEECH_REGION=southeastasia npm run speech:build
  *   npm run speech:build -- --dry        list the words and the character count, no key needed
@@ -10,8 +10,8 @@
  *   apps/web/public/speech/<hash>.mp3
  *   apps/web/public/speech/manifest.json     { "normalized word": "<hash>.mp3" }
  *
- * Files that already exist are reused, so re-running only pays for new or changed words (about 25 words, under 200
- * characters: far inside Azure's free monthly allowance). When `ffmpeg` is installed every file is also brought to the same
+ * Files that already exist are reused, so re-running only pays for new or changed words (about 50 words per game, well
+ * under 1,000 characters: far inside Azure's free monthly allowance). When `ffmpeg` is installed every file is also brought to the same
  * loudness (-12 LUFS, louder than usual speech so it carries in a classroom), so the voice is not quieter than the game's own sounds; without it the raw Azure files are kept.
  * The page plays these files first and falls back to the browser's voice for any word without one
  * (`apps/web/src/features/audio/recorded-speech.ts`).
@@ -35,9 +35,15 @@ import { fileURLToPath } from 'node:url';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const outDir = join(repoRoot, 'apps', 'web', 'public', 'speech');
-/** The two activities in English: what the display reads aloud is the question (boss only) and the four answers. */
-const questionFiles = ['emoji-challenge.json', 'boss-battle.json'].map((name) =>
-  join(repoRoot, 'content', 'questions', name),
+/**
+ * The two activities in English, of both games (game 1 in content/questions, game 2 in content/new-year/questions): what
+ * the display reads aloud is the question (boss only) and the four answers.
+ */
+const questionFiles = [
+  ['content', 'questions'],
+  ['content', 'new-year', 'questions'],
+].flatMap((folder) =>
+  ['emoji-challenge.json', 'boss-battle.json'].map((name) => join(repoRoot, ...folder, name)),
 );
 const args = new Set(process.argv.slice(2));
 

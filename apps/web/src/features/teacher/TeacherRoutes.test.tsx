@@ -28,6 +28,7 @@ const PROFILE = { id: 't1', username: 'teacher', displayName: 'Ms. Teacher' };
 const SESSION: SessionSummary = {
   id: 's1',
   title: 'Class 5/2 Christmas party',
+  game: 'christmas',
   status: 'active',
   phase: 'lobby',
   paused: false,

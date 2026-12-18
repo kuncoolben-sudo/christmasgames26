@@ -296,7 +296,7 @@ describe.each(backends)('schema constraints — $name', (backend) => {
       ).rejects.toMatchObject({ code: CHECK_VIOLATION });
     });
 
-    it('limits question positions (10 per quiz, 5 for the boss) and answer letters to A–D', async () => {
+    it('limits question positions (12 per quiz, 8 for the boss: the largest game) and answer letters to A–D', async () => {
       const ids = await db.transaction((tx) => insertSession(tx, teacherId));
       const insert = (activity: string, position: number, option = 'A') =>
         db.query(
@@ -304,12 +304,33 @@ describe.each(backends)('schema constraints — $name', (backend) => {
            values ($1, $2, $3, $4, '{}'::jsonb, $5)`,
           [ids.sessionId, activity, position, unique('pos'), option],
         );
-      await insert('picture_quiz', 10);
-      await insert('boss_battle', 5);
-      await expect(insert('picture_quiz', 11)).rejects.toMatchObject({ code: CHECK_VIOLATION });
-      await expect(insert('boss_battle', 6)).rejects.toMatchObject({ code: CHECK_VIOLATION });
+      await insert('picture_quiz', 12);
+      await insert('emoji_challenge', 12);
+      await insert('boss_battle', 8);
+      await expect(insert('picture_quiz', 13)).rejects.toMatchObject({ code: CHECK_VIOLATION });
+      await expect(insert('emoji_challenge', 13)).rejects.toMatchObject({ code: CHECK_VIOLATION });
+      await expect(insert('boss_battle', 9)).rejects.toMatchObject({ code: CHECK_VIOLATION });
+      await expect(insert('boss_battle', 0)).rejects.toMatchObject({ code: CHECK_VIOLATION });
       await expect(insert('picture_quiz', 3, 'E')).rejects.toMatchObject({ code: CHECK_VIOLATION });
       await expect(insert('karaoke', 1)).rejects.toMatchObject({ code: CHECK_VIOLATION });
+    });
+
+    it("stores each session's game: game 1 unless told otherwise, and only a known game", async () => {
+      const ids = await db.transaction((tx) => insertSession(tx, teacherId));
+      const { rows } = await db.query<{ game_id: string }>(
+        'select game_id from game_sessions where id = $1',
+        [ids.sessionId],
+      );
+      expect(rows[0]?.game_id).toBe('christmas');
+      await db.query(`update game_sessions set game_id = 'new_year' where id = $1`, [
+        ids.sessionId,
+      ]);
+      await expect(
+        db.query(`update game_sessions set game_id = 'easter' where id = $1`, [ids.sessionId]),
+      ).rejects.toMatchObject({ code: CHECK_VIOLATION });
+      await expect(
+        db.query(`update game_sessions set game_id = null where id = $1`, [ids.sessionId]),
+      ).rejects.toMatchObject({ code: NOT_NULL_VIOLATION });
     });
   });
 
@@ -521,7 +542,7 @@ describe.each(backends)('Supabase API roles — $name', (backend) => {
   });
 });
 
-const ALL_VERSIONS = ['20261210000000', '20261210000100', '20261214000000'];
+const ALL_VERSIONS = ['20261210000000', '20261210000100', '20261214000000', '20261218000000'];
 
 describe.each(backends)('migration runner — $name', (backend) => {
   const open = async () => backend.open();
@@ -547,6 +568,7 @@ describe.each(backends)('migration runner — $name', (backend) => {
         { version: '20261210000000', name: 'init_schema' },
         { version: '20261210000100', name: 'enable_rls' },
         { version: '20261214000000', name: 'teacher_admin' },
+        { version: '20261218000000', name: 'game_packs' },
       ]);
     } finally {
       await close();

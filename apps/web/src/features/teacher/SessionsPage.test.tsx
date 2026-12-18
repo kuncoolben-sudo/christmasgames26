@@ -15,6 +15,7 @@ vi.mock('../../lib/api-client', () => ({
 const SESSION: SessionSummary = {
   id: 's1',
   title: 'Class 5/2',
+  game: 'christmas',
   status: 'active',
   phase: 'emoji_question',
   paused: false,

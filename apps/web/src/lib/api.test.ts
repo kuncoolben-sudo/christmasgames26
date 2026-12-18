@@ -117,11 +117,16 @@ describe('request building', () => {
     expect(fetchMock.mock.calls[0]?.[0]).toBe(`${BASE}/api/sessions/a%2Fb%3Fc/pairing`);
   });
 
-  it('unwraps the session list', async () => {
+  it('unwraps the session list, reading a session without a game (an older server) as game 1', async () => {
     const fetchMock = vi.fn<typeof fetch>(() =>
-      Promise.resolve(jsonResponse({ sessions: [SESSION] })),
+      Promise.resolve(
+        jsonResponse({ sessions: [SESSION, { ...SESSION, id: 's2', game: 'new_year' }] }),
+      ),
     );
-    await expect(clientWith(fetchMock).listSessions('t')).resolves.toEqual([SESSION]);
+    await expect(clientWith(fetchMock).listSessions('t')).resolves.toEqual([
+      { ...SESSION, game: 'christmas' },
+      { ...SESSION, id: 's2', game: 'new_year' },
+    ]);
   });
 });
 

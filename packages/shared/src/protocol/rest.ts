@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { DEVICE_ROLES, SESSION_TITLE_MAX_LENGTH } from '../constants';
+import { DEFAULT_GAME_ID, DEVICE_ROLES, GAME_IDS, SESSION_TITLE_MAX_LENGTH } from '../constants';
 import { ERROR_CODES } from '../errors';
 import { PHASES, SESSION_STATUSES } from '../domain/phase';
 
@@ -33,6 +33,8 @@ export type LoginResponse = z.infer<typeof loginResponseSchema>;
 export const sessionSummarySchema = z.object({
   id: z.string(),
   title: z.string(),
+  /** Which game the session plays. A server older than game 2 sends none: game 1. */
+  game: z.enum(GAME_IDS).default(DEFAULT_GAME_ID),
   status: z.enum(SESSION_STATUSES),
   phase: z.enum(PHASES),
   paused: z.boolean(),
@@ -44,8 +46,11 @@ export type SessionSummary = z.infer<typeof sessionSummarySchema>;
 
 export const createSessionRequestSchema = z.strictObject({
   title: z.string().trim().min(1).max(SESSION_TITLE_MAX_LENGTH),
+  /** The game to play; game 1 (Christmas) when the request does not say. */
+  game: z.enum(GAME_IDS).default(DEFAULT_GAME_ID),
 });
-export type CreateSessionRequest = z.infer<typeof createSessionRequestSchema>;
+/** What a client sends: `game` may be left out (a client older than game 2 never sends it). */
+export type CreateSessionRequest = z.input<typeof createSessionRequestSchema>;
 
 export const pairingRequestSchema = z.strictObject({ role: z.enum(DEVICE_ROLES) });
 export type PairingRequest = z.infer<typeof pairingRequestSchema>;

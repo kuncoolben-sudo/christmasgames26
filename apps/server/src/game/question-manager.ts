@@ -1,8 +1,10 @@
 import {
   ACTIVITY_IDS,
-  QUESTIONS_PER_ACTIVITY,
+  DEFAULT_GAME_ID,
+  GAME_QUESTION_COUNTS,
   questionSchema,
   type ActivityId,
+  type GameId,
   type OptionKey,
   type PublicQuestion,
   type Question,
@@ -20,17 +22,19 @@ import type { IdGenerator } from '../util/clock';
 export class QuestionManager {
   private readonly byActivity: Record<ActivityId, Question[]>;
 
-  constructor(questions: readonly Question[]) {
+  /** Each game has its own number of questions per activity (`GAME_QUESTION_COUNTS`); anything else is refused. */
+  constructor(questions: readonly Question[], game: GameId = DEFAULT_GAME_ID) {
     const grouped: Record<ActivityId, Question[]> = {
       emoji_challenge: [],
       picture_quiz: [],
       boss_battle: [],
     };
     for (const q of questions) grouped[q.activity].push(q);
+    const counts = GAME_QUESTION_COUNTS[game];
     for (const id of ACTIVITY_IDS) {
-      if (grouped[id].length !== QUESTIONS_PER_ACTIVITY[id]) {
+      if (grouped[id].length !== counts[id]) {
         throw new Error(
-          `Activity ${id} needs exactly ${QUESTIONS_PER_ACTIVITY[id]} questions, got ${grouped[id].length}`,
+          `Activity ${id} of game ${game} needs exactly ${counts[id]} questions, got ${grouped[id].length}`,
         );
       }
     }
@@ -120,10 +124,10 @@ export class QuestionManager {
   }
 
   /** Rebuilds (and re-validates) the question set from a stored session snapshot. */
-  static fromRecords(records: readonly QuestionRecord[]): QuestionManager {
+  static fromRecords(records: readonly QuestionRecord[], game: GameId): QuestionManager {
     const questions = records.map((r) =>
       questionSchema.parse({ ...(r.payload as object), correct: r.correctOption }),
     );
-    return new QuestionManager(questions);
+    return new QuestionManager(questions, game);
   }
 }

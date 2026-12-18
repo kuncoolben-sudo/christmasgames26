@@ -10,7 +10,7 @@ API**: RLS is enabled everywhere with no policies, and all access goes through t
 erDiagram
   teachers ||--o{ game_sessions : "owns"
   game_sessions ||--|{ session_teams : "has exactly 10"
-  game_sessions ||--|{ session_questions : "snapshot of 25 questions"
+  game_sessions ||--|{ session_questions : "snapshot of the game's 25 or 32 questions"
   game_sessions ||--o{ answers : ""
   game_sessions ||--o{ game_events : "audit log"
   session_teams ||--o{ answers : "gives"
@@ -31,6 +31,7 @@ erDiagram
     uuid id PK
     uuid teacher_id FK
     text title
+    text game_id "christmas | new_year"
     text status "active | finished | aborted"
     text phase "mirror of engine phase"
     boolean paused
@@ -106,7 +107,9 @@ their owner).
 One row per lesson/game. `engine_state` holds the *flow* snapshot (phase, paused flag, question cursor, boss HP);
 team identity/score live in `session_teams`, questions in `session_questions`, answers in `answers`. `version` is the
 engine's monotonic counter and is the same number clients see in `state:sync`.
-`device_epoch` implements revocation: device JWTs carry the epoch they were issued under, and any token with a lower
+`game_id` is the game the session plays — `christmas` (game 1, [GDD.md](GDD.md)) or `new_year` (game 2,
+[GDD_NEW_YEAR.md](GDD_NEW_YEAR.md)) — chosen when the session is created and never changed; rows written before game 2
+existed are `christmas` (the column's default). `device_epoch` implements revocation: device JWTs carry the epoch they were issued under, and any token with a lower
 epoch is rejected.
 
 ### `session_teams` — "exactly 10 teams" is a database invariant
@@ -118,8 +121,10 @@ epoch is rejected.
   from `answers`.
 
 ### `session_questions` — per-session snapshot
-The content files (`content/questions/*.json`) are the authoring source. When a session is created, the 25 questions
-(10 + 10 + 5) are copied here, together with `content_version`. A running or historical session therefore never changes
+The content files are the authoring source: `content/questions/*.json` for game 1 and `content/new-year/questions/*.json`
+for game 2. When a session is created, its game's questions — 25 (10 + 10 + 5) or 32 (12 + 12 + 8) — are copied here,
+together with `content_version`. A check limits `position` to the largest game (12 per quiz, 8 for the boss); the exact
+count of each game is enforced by the server, which builds the set (`QuestionManager`) from content it has validated. A running or historical session therefore never changes
 if the content files are edited later. `correct_option` is kept in its own column so it can never be included in the
 `payload` that is sent to clients by accident.
 
@@ -188,10 +193,14 @@ stop using something in the next, **drop** it in a later one — never rename or
 `smoke:prod` (*migrate*) proves the built command applies the set once, in one transaction, does nothing the second time and
 refuses to run without `DATABASE_URL`.
 
-Migration set (Phases 1–3 — **Phases 3 to 6 needed no new migration**: the `answers` table, its partial unique index and the void columns were designed in Phase 1):
+Migration set (the `answers` table, its partial unique index and the void columns were designed in Phase 1, so Phases 3 to 6
+needed no new migration):
 
 1. `20261210000000_init_schema.sql` — tables, constraints, indexes, triggers.
 2. `20261210000100_enable_rls.sql` — RLS + privilege revocation.
+3. `20261214000000_teacher_admin.sql` — the `is_admin` flag of teacher accounts (the web admin page).
+4. `20261218000000_game_packs.sql` — game 2: `game_sessions.game_id` (default `christmas`, so existing rows and an older
+   server keep working) and the question position limit raised from 10 / 5 to 12 / 8. Both work with the version before it.
 
 Local development works **without** a database (in-memory repositories, loud warning, refused in production).
 Set `DATABASE_URL` to use PostgreSQL/Supabase.

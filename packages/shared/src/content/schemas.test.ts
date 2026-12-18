@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
+  activityFileSchemas,
   bossFileSchema,
   emojiFileSchema,
   emojiQuestionSchema,
@@ -123,13 +124,50 @@ describe('teamsFileSchema', () => {
   });
 });
 
+describe('game 2 (New Year) sample content files', () => {
+  const files = activityFileSchemas('new_year');
+
+  it('has 12 emoji, 12 picture and 8 boss questions', () => {
+    expect(
+      files.emoji.parse(readJson('new-year/questions/emoji-challenge.json')).questions,
+    ).toHaveLength(12);
+    const pictures = files.picture.parse(readJson('new-year/questions/picture-quiz.json'));
+    expect(pictures.questions).toHaveLength(12);
+    for (const q of pictures.questions) {
+      expect(q.prompt.textTh).toMatch(/[฀-๿]/);
+      for (const option of q.options) expect(option.image).toMatch(/^new-year\/picture-quiz\//);
+    }
+    expect(
+      files.boss.parse(readJson('new-year/questions/boss-battle.json')).questions,
+    ).toHaveLength(8);
+  });
+
+  it("refuses game 1's counts for game 2 and the other way round", () => {
+    expect(files.emoji.safeParse(readJson('questions/emoji-challenge.json')).success).toBe(false);
+    expect(
+      emojiFileSchema.safeParse(readJson('new-year/questions/emoji-challenge.json')).success,
+    ).toBe(false);
+  });
+
+  it('plays with the same ten cards and team colours as game 1, under its own names', () => {
+    const christmas = teamsFileSchema.parse(readJson('teams.json')).teams;
+    const newYear = teamsFileSchema.parse(readJson('new-year/teams.json')).teams;
+    expect(newYear.map((t) => [t.teamNo, t.cardCode, t.color])).toEqual(
+      christmas.map((t) => [t.teamNo, t.cardCode, t.color]),
+    );
+    for (const [i, team] of newYear.entries()) expect(team.name).not.toBe(christmas[i]?.name);
+  });
+});
+
 describe('publicQuestionSchema — the question as clients may see it', () => {
   const sample = (rel: string): { questions: unknown[] } =>
     readJson(rel) as { questions: unknown[] };
 
   it('accepts every sample question once the key is removed, and refuses it with the key', () => {
-    const files = ['emoji-challenge', 'picture-quiz', 'boss-battle'].map(
-      (name) => sample(`questions/${name}.json`).questions,
+    const files = ['questions', 'new-year/questions'].flatMap((folder) =>
+      ['emoji-challenge', 'picture-quiz', 'boss-battle'].map(
+        (name) => sample(`${folder}/${name}.json`).questions,
+      ),
     );
     for (const question of files.flat()) {
       expect(questionSchema.safeParse(question).success).toBe(true);

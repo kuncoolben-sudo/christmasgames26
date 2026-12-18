@@ -2,8 +2,9 @@ import {
   RACE_LEGS,
   RACE_LEG_COUNT,
   RACE_TRACK_LENGTH,
-  RACE_UNITS_PER_CORRECT,
+  raceUnitsPerCorrect,
   type AwardView,
+  type GameId,
   type Phase,
   type RaceView,
 } from '@reindeer/shared';
@@ -14,8 +15,9 @@ import type { AnswerState, EngineState } from './state';
  * Race Manager — where every team's reindeer stands on the 100-unit track (docs/GDD.md §5).
  *
  * Like the scores, the race is DERIVED, never counted: a team's position is the number of questions it answered
- * correctly in the published legs times 4 units (100 ÷ 25 questions). So a reopened answer takes its steps back
- * simply by leaving the list of active answers, and a team's place depends on that team alone.
+ * correctly in the published legs times the game's units per answer — 4 in game 1 (100 ÷ 25 questions), 3.125 in
+ * game 2 (100 ÷ 32), rounded to whole units. So a reopened answer takes its steps back simply by leaving the list of
+ * active answers, and a team's place depends on that team alone.
  *
  * The race runs in one leg per activity and a leg is PUBLISHED when its race screen opens — after the activity — not
  * while the questions are still being answered. Everything here is therefore a function of the phase as well as of
@@ -84,9 +86,13 @@ export function correctCountsByLeg(answers: readonly AnswerState[]): Map<string,
 }
 
 /** A team's position on the track after the first `legs` legs, from its correct answers per leg. */
-export function trackPosition(perLeg: readonly number[] | undefined, legs: number): number {
+export function trackPosition(
+  perLeg: readonly number[] | undefined,
+  legs: number,
+  game: GameId = 'christmas',
+): number {
   const correct = (perLeg ?? []).slice(0, legs).reduce((sum, n) => sum + n, 0);
-  return Math.min(RACE_TRACK_LENGTH, Math.round(correct * RACE_UNITS_PER_CORRECT));
+  return Math.min(RACE_TRACK_LENGTH, Math.round(correct * raceUnitsPerCorrect(game)));
 }
 
 /** Competition ranking by points: the best is 1 and teams on equal points share a rank (1, 1, 3 …). */
@@ -139,8 +145,8 @@ export function buildRaceView(state: EngineState): RaceView {
     runningLeg: running,
     standings: teams.map((team) => ({
       teamId: team.id,
-      from: trackPosition(counts.get(team.id), startLegs),
-      to: trackPosition(counts.get(team.id), legs),
+      from: trackPosition(counts.get(team.id), startLegs, state.game),
+      to: trackPosition(counts.get(team.id), legs, state.game),
       rank: ranks.get(team.id) ?? teams.length,
     })),
     awards: awardsOf(

@@ -3,19 +3,25 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { z } from 'zod';
 import {
-  bossFileSchema,
-  emojiFileSchema,
-  pictureFileSchema,
+  activityFileSchemas,
+  GAME_IDS,
   teamsFileSchema,
   type ContentStatus,
+  type GameId,
   type Question,
   type TeamTemplate,
 } from '@reindeer/shared';
 
 /**
- * Loads and validates the authoring files in /content. Invalid content is a start-up error: a lesson must never
- * begin with a malformed question set (docs/GDD.md §11).
+ * Loads and validates the authoring files in /content, for every game. Invalid content is a start-up error: a lesson
+ * must never begin with a malformed question set (docs/GDD.md §11, docs/GDD_NEW_YEAR.md §8).
  */
+
+/** Where each game's files are, below the content directory: game 1 at the top (as before game 2 existed). */
+export const GAME_CONTENT_DIRS: Readonly<Record<GameId, string>> = {
+  christmas: '',
+  new_year: 'new-year',
+};
 
 export class ContentError extends Error {
   constructor(message: string) {
@@ -25,8 +31,9 @@ export class ContentError extends Error {
 }
 
 export interface LoadedContent {
+  game: GameId;
   teams: TeamTemplate[];
-  /** All 25 questions in play order: emoji (10), picture (10), boss (5). */
+  /** All the game's questions in play order: emoji, picture, boss (game 1: 10 + 10 + 5; game 2: 12 + 12 + 8). */
   questions: Question[];
   /** Short hash of the validated content; stored with every session for reproducibility. */
   version: string;
@@ -61,12 +68,18 @@ async function readValidated<S extends z.ZodType>(
   return parsed.data;
 }
 
-export async function loadContent(dir: string): Promise<LoadedContent> {
+/** The content of every game, by game. */
+export type ContentLibrary = Readonly<Record<GameId, LoadedContent>>;
+
+/** Loads one game's files from its folder below `dir`. */
+export async function loadGameContent(dir: string, game: GameId): Promise<LoadedContent> {
+  const at = (file: string) => path.posix.join(GAME_CONTENT_DIRS[game], file);
+  const files = activityFileSchemas(game);
   const [teams, emoji, picture, boss] = await Promise.all([
-    readValidated(dir, 'teams.json', teamsFileSchema),
-    readValidated(dir, 'questions/emoji-challenge.json', emojiFileSchema),
-    readValidated(dir, 'questions/picture-quiz.json', pictureFileSchema),
-    readValidated(dir, 'questions/boss-battle.json', bossFileSchema),
+    readValidated(dir, at('teams.json'), teamsFileSchema),
+    readValidated(dir, at('questions/emoji-challenge.json'), files.emoji),
+    readValidated(dir, at('questions/picture-quiz.json'), files.picture),
+    readValidated(dir, at('questions/boss-battle.json'), files.boss),
   ]);
   const questions: Question[] = [...emoji.questions, ...picture.questions, ...boss.questions];
   const status: ContentStatus = [emoji.status, picture.status, boss.status].every(
@@ -74,9 +87,19 @@ export async function loadContent(dir: string): Promise<LoadedContent> {
   )
     ? 'approved'
     : 'sample';
-  const version = createHash('sha256')
-    .update(JSON.stringify({ teams: teams.teams, questions }))
-    .digest('hex')
-    .slice(0, 12);
-  return { teams: teams.teams, questions, version, status };
+  // Game 1's hash is computed as it always was, so its sessions keep the content version they were created with.
+  const hashed =
+    game === 'christmas'
+      ? { teams: teams.teams, questions }
+      : { game, teams: teams.teams, questions };
+  const version = createHash('sha256').update(JSON.stringify(hashed)).digest('hex').slice(0, 12);
+  return { game, teams: teams.teams, questions, version, status };
+}
+
+/** Loads every game. One invalid file of any game stops the server. */
+export async function loadContent(dir: string): Promise<ContentLibrary> {
+  const loaded = await Promise.all(GAME_IDS.map((game) => loadGameContent(dir, game)));
+  const library = {} as Record<GameId, LoadedContent>;
+  for (const content of loaded) library[content.game] = content;
+  return library;
 }

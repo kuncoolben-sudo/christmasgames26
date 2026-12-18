@@ -1,0 +1,109 @@
+{
+  "schemaVersion": 1,
+  "status": "sample",
+  "activity": "boss_battle",
+  "questions": [
+    {
+      "id": "boss-01",
+      "activity": "boss_battle",
+      "prompt": {
+        "text": "What do we see in the sky at New Year?",
+        "textTh": "ปีใหม่ เราเห็นอะไรบนท้องฟ้า"
+      },
+      "options": [
+        { "key": "A", "text": "A fish" },
+        { "key": "B", "text": "Fireworks" },
+        { "key": "C", "text": "A car" },
+        { "key": "D", "text": "A shoe" }
+      ],
+      "correct": "B"
+    },
+    {
+      "id": "boss-02",
+      "activity": "boss_battle",
+      "prompt": {
+        "text": "What is the first month of the year?",
+        "textTh": "เดือนแรกของปีคือเดือนอะไร"
+      },
+      "options": [
+        { "key": "A", "text": "January" },
+        { "key": "B", "text": "June" },
+        { "key": "C", "text": "October" },
+        { "key": "D", "text": "December" }
+      ],
+      "correct": "A"
+    },
+    {
+      "id": "boss-03",
+      "activity": "boss_battle",
+      "prompt": { "text": "What time is midnight?", "textTh": "เที่ยงคืนคือกี่โมง" },
+      "options": [
+        { "key": "A", "text": "6 o'clock" },
+        { "key": "B", "text": "9 o'clock" },
+        { "key": "C", "text": "3 o'clock" },
+        { "key": "D", "text": "12 o'clock" }
+      ],
+      "correct": "D"
+    },
+    {
+      "id": "boss-04",
+      "activity": "boss_battle",
+      "prompt": { "text": "What do we say on 1 January?", "textTh": "วันที่ 1 มกราคม เราพูดว่าอะไร" },
+      "options": [
+        { "key": "A", "text": "Good night!" },
+        { "key": "B", "text": "Happy birthday!" },
+        { "key": "C", "text": "Happy New Year!" },
+        { "key": "D", "text": "Thank you!" }
+      ],
+      "correct": "C"
+    },
+    {
+      "id": "boss-05",
+      "activity": "boss_battle",
+      "prompt": { "text": "What do we give to our friends?", "textTh": "เราให้อะไรกับเพื่อนในวันปีใหม่" },
+      "options": [
+        { "key": "A", "text": "A gift" },
+        { "key": "B", "text": "A rock" },
+        { "key": "C", "text": "A snake" },
+        { "key": "D", "text": "Some mud" }
+      ],
+      "correct": "A"
+    },
+    {
+      "id": "boss-06",
+      "activity": "boss_battle",
+      "prompt": { "text": "What do we use to see the date?", "textTh": "เราใช้อะไรดูวันที่" },
+      "options": [
+        { "key": "A", "text": "A spoon" },
+        { "key": "B", "text": "A pillow" },
+        { "key": "C", "text": "A ball" },
+        { "key": "D", "text": "A calendar" }
+      ],
+      "correct": "D"
+    },
+    {
+      "id": "boss-07",
+      "activity": "boss_battle",
+      "prompt": { "text": "Who do we visit at New Year?", "textTh": "วันหยุดปีใหม่ เราไปเยี่ยมใคร" },
+      "options": [
+        { "key": "A", "text": "A shark" },
+        { "key": "B", "text": "Our family" },
+        { "key": "C", "text": "A ghost" },
+        { "key": "D", "text": "A dinosaur" }
+      ],
+      "correct": "B"
+    },
+    {
+      "id": "boss-08",
+      "activity": "boss_battle",
+      "prompt": { "text": "How do we count down?", "textTh": "เรานับถอยหลังอย่างไร" },
+      "options": [
+        { "key": "A", "text": "A, B, C!" },
+        { "key": "B", "text": "Red, blue, green!" },
+        { "key": "C", "text": "3, 2, 1!" },
+        { "key": "D", "text": "Ho ho ho!" }
+      ],
+      "correct": "C"
+    }
+  ]
+}

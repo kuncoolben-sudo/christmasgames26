@@ -1,0 +1,151 @@
+{
+  "schemaVersion": 1,
+  "status": "sample",
+  "activity": "picture_quiz",
+  "questions": [
+    {
+      "id": "picture-01",
+      "activity": "picture_quiz",
+      "prompt": { "textTh": "ภาพไหนคือ “ดอกไม้ไฟ”" },
+      "options": [
+        { "key": "A", "image": "new-year/picture-quiz/01-a.webp", "altTh": "ลูกโป่ง" },
+        { "key": "B", "image": "new-year/picture-quiz/01-b.webp", "altTh": "เค้ก" },
+        { "key": "C", "image": "new-year/picture-quiz/01-c.webp", "altTh": "ดอกไม้ไฟ" },
+        { "key": "D", "image": "new-year/picture-quiz/01-d.webp", "altTh": "นาฬิกาปลุก" }
+      ],
+      "correct": "C"
+    },
+    {
+      "id": "picture-02",
+      "activity": "picture_quiz",
+      "prompt": { "textTh": "วันขึ้นปีใหม่ตรงกับวันที่เท่าไร" },
+      "options": [
+        { "key": "A", "image": "new-year/picture-quiz/02-a.webp", "altTh": "ปฏิทินวันที่ 1 มกราคม" },
+        { "key": "B", "image": "new-year/picture-quiz/02-b.webp", "altTh": "ปฏิทินวันที่ 14 กุมภาพันธ์" },
+        { "key": "C", "image": "new-year/picture-quiz/02-c.webp", "altTh": "ปฏิทินวันที่ 13 เมษายน" },
+        { "key": "D", "image": "new-year/picture-quiz/02-d.webp", "altTh": "ปฏิทินวันที่ 25 ธันวาคม" }
+      ],
+      "correct": "A"
+    },
+    {
+      "id": "picture-03",
+      "activity": "picture_quiz",
+      "prompt": { "textTh": "เช้าวันปีใหม่ คนไทยนิยมทำอะไร" },
+      "options": [
+        { "key": "A", "image": "new-year/picture-quiz/03-a.webp", "altTh": "ว่ายน้ำ" },
+        { "key": "B", "image": "new-year/picture-quiz/03-b.webp", "altTh": "เล่นเกม" },
+        { "key": "C", "image": "new-year/picture-quiz/03-c.webp", "altTh": "นอนหลับ" },
+        { "key": "D", "image": "new-year/picture-quiz/03-d.webp", "altTh": "ทำบุญตักบาตร" }
+      ],
+      "correct": "D"
+    },
+    {
+      "id": "picture-04",
+      "activity": "picture_quiz",
+      "prompt": { "textTh": "เราส่งอะไรให้เพื่อนเพื่ออวยพรปีใหม่" },
+      "options": [
+        { "key": "A", "image": "new-year/picture-quiz/04-a.webp", "altTh": "รองเท้า" },
+        { "key": "B", "image": "new-year/picture-quiz/04-b.webp", "altTh": "การ์ดอวยพร" },
+        { "key": "C", "image": "new-year/picture-quiz/04-c.webp", "altTh": "ร่ม" },
+        { "key": "D", "image": "new-year/picture-quiz/04-d.webp", "altTh": "ช้อน" }
+      ],
+      "correct": "B"
+    },
+    {
+      "id": "picture-05",
+      "activity": "picture_quiz",
+      "prompt": { "textTh": "ก่อนเที่ยงคืนวันสิ้นปี ทุกคนช่วยกันทำอะไร" },
+      "options": [
+        { "key": "A", "image": "new-year/picture-quiz/05-a.webp", "altTh": "นับถอยหลัง 3 2 1" },
+        { "key": "B", "image": "new-year/picture-quiz/05-b.webp", "altTh": "กวาดบ้าน" },
+        { "key": "C", "image": "new-year/picture-quiz/05-c.webp", "altTh": "ทำกับข้าว" },
+        { "key": "D", "image": "new-year/picture-quiz/05-d.webp", "altTh": "อ่านหนังสือ" }
+      ],
+      "correct": "A"
+    },
+    {
+      "id": "picture-06",
+      "activity": "picture_quiz",
+      "prompt": { "textTh": "เดือนแรกของปีคือเดือนอะไร" },
+      "options": [
+        { "key": "A", "image": "new-year/picture-quiz/06-a.webp", "altTh": "ปฏิทินเดือนธันวาคม" },
+        { "key": "B", "image": "new-year/picture-quiz/06-b.webp", "altTh": "ปฏิทินเดือนเมษายน" },
+        { "key": "C", "image": "new-year/picture-quiz/06-c.webp", "altTh": "ปฏิทินเดือนมกราคม" },
+        { "key": "D", "image": "new-year/picture-quiz/06-d.webp", "altTh": "ปฏิทินเดือนตุลาคม" }
+      ],
+      "correct": "C"
+    },
+    {
+      "id": "picture-07",
+      "activity": "picture_quiz",
+      "prompt": { "textTh": "ภาพไหนคือนาฬิกาบอกเวลาเที่ยงคืน (12 นาฬิกา)" },
+      "options": [
+        { "key": "A", "image": "new-year/picture-quiz/07-a.webp", "altTh": "นาฬิกาบอกเวลา 3 นาฬิกา" },
+        { "key": "B", "image": "new-year/picture-quiz/07-b.webp", "altTh": "นาฬิกาบอกเวลา 6 นาฬิกา" },
+        { "key": "C", "image": "new-year/picture-quiz/07-c.webp", "altTh": "นาฬิกาบอกเวลา 9 นาฬิกา" },
+        { "key": "D", "image": "new-year/picture-quiz/07-d.webp", "altTh": "นาฬิกาบอกเวลา 12 นาฬิกา" }
+      ],
+      "correct": "D"
+    },
+    {
+      "id": "picture-08",
+      "activity": "picture_quiz",
+      "prompt": { "textTh": "สิ่งใดที่เราเป่าลมให้พองแล้วผูกเชือก" },
+      "options": [
+        { "key": "A", "image": "new-year/picture-quiz/08-a.webp", "altTh": "แอปเปิล" },
+        { "key": "B", "image": "new-year/picture-quiz/08-b.webp", "altTh": "ถุงเท้า" },
+        { "key": "C", "image": "new-year/picture-quiz/08-c.webp", "altTh": "ลูกโป่ง" },
+        { "key": "D", "image": "new-year/picture-quiz/08-d.webp", "altTh": "หนังสือ" }
+      ],
+      "correct": "C"
+    },
+    {
+      "id": "picture-09",
+      "activity": "picture_quiz",
+      "prompt": { "textTh": "วันหยุดปีใหม่ หลายคนกลับบ้านไปหาใคร" },
+      "options": [
+        { "key": "A", "image": "new-year/picture-quiz/09-a.webp", "altTh": "ครอบครัว" },
+        { "key": "B", "image": "new-year/picture-quiz/09-b.webp", "altTh": "สิงโต" },
+        { "key": "C", "image": "new-year/picture-quiz/09-c.webp", "altTh": "หุ่นยนต์" },
+        { "key": "D", "image": "new-year/picture-quiz/09-d.webp", "altTh": "มนุษย์ต่างดาว" }
+      ],
+      "correct": "A"
+    },
+    {
+      "id": "picture-10",
+      "activity": "picture_quiz",
+      "prompt": { "textTh": "ภาพไหนคือ “ของขวัญ”" },
+      "options": [
+        { "key": "A", "image": "new-year/picture-quiz/10-a.webp", "altTh": "ไม้กวาด" },
+        { "key": "B", "image": "new-year/picture-quiz/10-b.webp", "altTh": "ของขวัญ" },
+        { "key": "C", "image": "new-year/picture-quiz/10-c.webp", "altTh": "ถังน้ำ" },
+        { "key": "D", "image": "new-year/picture-quiz/10-d.webp", "altTh": "เก้าอี้" }
+      ],
+      "correct": "B"
+    },
+    {
+      "id": "picture-11",
+      "activity": "picture_quiz",
+      "prompt": { "textTh": "เราดูวันที่และเดือนจากอะไร" },
+      "options": [
+        { "key": "A", "image": "new-year/picture-quiz/11-a.webp", "altTh": "นาฬิกาปลุก" },
+        { "key": "B", "image": "new-year/picture-quiz/11-b.webp", "altTh": "ปฏิทิน" },
+        { "key": "C", "image": "new-year/picture-quiz/11-c.webp", "altTh": "ร่ม" },
+        { "key": "D", "image": "new-year/picture-quiz/11-d.webp", "altTh": "ไฟฉาย" }
+      ],
+      "correct": "B"
+    },
+    {
+      "id": "picture-12",
+      "activity": "picture_quiz",
+      "prompt": { "textTh": "วันปีใหม่ เราอวยพรกันว่าอะไร" },
+      "options": [
+        { "key": "A", "image": "new-year/picture-quiz/12-a.webp", "altTh": "คำว่า สุขสันต์วันเกิด" },
+        { "key": "B", "image": "new-year/picture-quiz/12-b.webp", "altTh": "คำว่า ราตรีสวัสดิ์" },
+        { "key": "C", "image": "new-year/picture-quiz/12-c.webp", "altTh": "คำว่า ขอบคุณ" },
+        { "key": "D", "image": "new-year/picture-quiz/12-d.webp", "altTh": "คำว่า สวัสดีปีใหม่" }
+      ],
+      "correct": "D"
+    }
+  ]
+}

@@ -23,7 +23,9 @@ async function main(): Promise<void> {
       env: config.env,
       store: ctx.store.kind,
       version: config.version,
-      content: { version: ctx.content.version, status: ctx.content.status },
+      content: Object.fromEntries(
+        Object.values(ctx.content).map((c) => [c.game, { version: c.version, status: c.status }]),
+      ),
     },
     'Christmas Reindeer Race server listening',
   );

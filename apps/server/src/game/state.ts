@@ -1,7 +1,9 @@
 import {
   BOSS_MAX_HP,
+  DEFAULT_GAME_ID,
   type ActivityId,
   type AnswerSource,
+  type GameId,
   type OptionKey,
   type Phase,
   type QuestionStatus,
@@ -65,6 +67,8 @@ export interface EngineState {
   sessionId: string;
   teacherId: string;
   title: string;
+  /** Which game the session plays (docs/GDD.md, docs/GDD_NEW_YEAR.md); fixed when the session is created. */
+  game: GameId;
   contentVersion: string;
   /** Increases by exactly 1 for every accepted command that changes state. */
   version: number;
@@ -74,7 +78,7 @@ export interface EngineState {
   question: QuestionCursor | null;
   boss: BossState;
   teams: TeamState[];
-  /** Active answers of the whole session, oldest first (at most 25 questions × 10 teams). */
+  /** Active answers of the whole session, oldest first (at most 32 questions × 10 teams). */
   answers: AnswerState[];
   /**
    * Teams whose answer to the CURRENT question the teacher reopened: each may submit once more, even after the
@@ -97,6 +101,8 @@ export interface NewSessionInput {
   sessionId: string;
   teacherId: string;
   title: string;
+  /** Game 1 (`christmas`) when not given. */
+  game?: GameId;
   contentVersion: string;
   teams: TeamState[];
   now: Date;
@@ -109,6 +115,7 @@ export function createInitialState(input: NewSessionInput): EngineState {
     sessionId: input.sessionId,
     teacherId: input.teacherId,
     title: input.title,
+    game: input.game ?? DEFAULT_GAME_ID,
     contentVersion: input.contentVersion,
     version: 0,
     status: 'active',
