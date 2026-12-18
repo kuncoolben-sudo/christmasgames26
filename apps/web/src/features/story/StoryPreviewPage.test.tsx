@@ -6,7 +6,13 @@ import { createMemoryStore } from '../../lib/storage';
 import { AudioManager } from '../audio/audio-manager';
 import { FakeAudioContext, ManualTimers } from '../audio/testing/fakes';
 import { howlerFake as howler } from '../audio/testing/howler-fake';
-import { endingScript, INTRO_SCRIPT } from '../cinematics/scripts';
+import {
+  endingScript,
+  INTRO_SCRIPT,
+  NEW_YEAR_INTRO_SCRIPT,
+  newYearEndingScript,
+} from '../cinematics/scripts';
+import { NEW_YEAR_PREVIEW_TEAMS } from './preview-teams';
 import type { FilmProps } from '../scene3d/story/IntroFilm';
 import StoryPreviewPage from './StoryPreviewPage';
 
@@ -33,7 +39,8 @@ vi.mock('./films', async () => {
     });
   }
   const lazy = () => react.lazy(() => Promise.resolve({ default: Film }));
-  return { FILMS: { intro: lazy(), ending: lazy() } };
+  const films = () => ({ intro: lazy(), ending: lazy() });
+  return { FILMS: { christmas: films(), new_year: films() } };
 });
 
 function setup(search = '') {
@@ -135,6 +142,34 @@ describe('the story preview page', () => {
     );
     // A film chosen from the list waits for Play; it does not start by itself.
     expect(screen.getByRole('button', { name: 'Play' })).toBeInTheDocument();
+  });
+
+  it('switches to the New Year game: its films, its teams and its words follow', async () => {
+    setup();
+    await screen.findByTestId('film');
+    expect(picture()).toHaveAttribute('data-game', 'christmas');
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Game' }), 'New Year');
+    expect(picture()).toHaveAttribute('data-game', 'new_year');
+    await vi.waitFor(() => expect(last.props?.teams).toEqual(NEW_YEAR_PREVIEW_TEAMS));
+    expect(shotButtons().map((button) => button.textContent)).toEqual(
+      NEW_YEAR_INTRO_SCRIPT.shots.map((shot, index) => `${index + 1}. ${shot.id}`),
+    );
+    // The films are named in the New Year story's words: no Grinch in them.
+    const films = within(screen.getByRole('combobox', { name: 'Film' })).getAllByRole('option');
+    expect(films.map((option) => option.textContent)).toEqual([
+      'Opening: Gloomy stops the clock',
+      'Ending: Gloomy was beaten',
+      'Ending: Gloomy is only worn out',
+    ]);
+  });
+
+  it('opens on the game the address asks for', async () => {
+    setup('?game=new_year&film=ending&variant=worn-out&shot=3&still=1');
+    expect(await screen.findByTestId('film')).toHaveAttribute('data-variant', 'worn-out');
+    expect(picture()).toHaveAttribute('data-game', 'new_year');
+    expect(shotButtons().map((button) => button.textContent)).toEqual(
+      newYearEndingScript('worn-out').shots.map((shot, index) => `${index + 1}. ${shot.id}`),
+    );
   });
 
   it('shows each shot as a still picture when asked, and tells the film so', async () => {

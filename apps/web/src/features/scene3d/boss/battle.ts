@@ -1,5 +1,6 @@
 import { BOSS_DAMAGE_PER_CORRECT, type DisplayView } from '@reindeer/shared';
 import { t } from '../../../i18n';
+import { textFor } from '../../../i18n/game-text';
 
 /**
  * The battle against the Grinch, as plain data and pure functions of time.
@@ -188,11 +189,17 @@ export function throwTimes(plan: BattlePlan): ReadonlyMap<string, number> {
   return times;
 }
 
-/** The line under the arena once a boss question has been revealed: the result in words, for everyone in the room. */
-export function battleCaption(view: BattleSource, shownHp: number): string | null {
+/**
+ * The line under the arena once a boss question has been revealed: the result in words, for everyone in the room (the
+ * boss is named in the words of the game being played).
+ */
+export function battleCaption(
+  view: BattleSource & Pick<DisplayView, 'game'>,
+  shownHp: number,
+): string | null {
   const { round } = publishedBattle(view);
   if (!round?.revealed) return null;
-  if (shownHp === 0) return t('display.boss.down');
+  if (shownHp === 0) return textFor(view.game)('display.boss.down');
   if (round.hitTeamIds.length === 0) return t('display.boss.noHits');
   return `${t('display.boss.hits', { count: round.hitTeamIds.length })} · ${t(
     'display.boss.strengthLeft',

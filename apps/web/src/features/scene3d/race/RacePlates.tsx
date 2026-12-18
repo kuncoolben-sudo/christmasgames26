@@ -1,5 +1,6 @@
 import { readableTextColor } from '../../../lib/color';
 import { cx } from '../../../lib/cx';
+import { useGameText } from '../../../lib/game';
 import { t } from '../../../i18n';
 import type { LaneInfo } from './lanes';
 import { MEDAL_STYLE, medalFor } from './medals';
@@ -24,9 +25,10 @@ export interface RacePlatesProps {
  */
 export function RacePlates({ lanes, rows, pitch, canvasHeight, widthPercent }: RacePlatesProps) {
   const metrics = plateMetrics(((pitch * PLATE_FILL) / 100) * canvasHeight);
+  const text = useGameText();
   return (
     <ol
-      aria-label={t('display.race.label')}
+      aria-label={text('display.race.label')}
       className="pointer-events-none absolute inset-y-0 left-[0.7%] m-0 list-none p-0"
       style={{ width: `${widthPercent}%` }}
     >

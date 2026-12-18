@@ -125,8 +125,73 @@ describe('SessionsPage', () => {
     expect(create).toBeEnabled();
     await userEvent.click(create);
 
-    expect(api.createSession).toHaveBeenCalledWith('teacher-token', 'Class 5/2 party');
+    expect(api.createSession).toHaveBeenCalledWith('teacher-token', 'Class 5/2 party', 'christmas');
     expect(await screen.findByTestId('panel-route')).toBeInTheDocument();
+  });
+
+  it('offers both games, Christmas chosen, and creates the one the teacher picks', async () => {
+    vi.mocked(api.listSessions).mockResolvedValue([]);
+    vi.mocked(api.createSession).mockResolvedValue({
+      ...SESSION,
+      id: 'new-game',
+      game: 'new_year',
+    });
+    renderPage();
+    await screen.findByText(/No games yet/);
+
+    const group = screen.getByRole('group', { name: 'Which game?' });
+    const christmas = within(group).getByRole('radio', { name: /Christmas Reindeer Race/ });
+    const newYear = within(group).getByRole('radio', { name: /New Year Countdown Race/ });
+    expect(christmas).toBeChecked();
+    expect(newYear).not.toBeChecked();
+    expect(screen.getByLabelText('Game name')).toHaveAttribute(
+      'placeholder',
+      'e.g. Class 5/2 Christmas party',
+    );
+
+    await userEvent.click(newYear);
+    expect(newYear).toBeChecked();
+    // The example name follows the game.
+    expect(screen.getByLabelText('Game name')).toHaveAttribute(
+      'placeholder',
+      'e.g. Class 5/2 New Year party',
+    );
+    await userEvent.type(screen.getByLabelText('Game name'), 'Class 5/2 countdown{Enter}');
+
+    expect(api.createSession).toHaveBeenCalledWith(
+      'teacher-token',
+      'Class 5/2 countdown',
+      'new_year',
+    );
+    expect(await screen.findByTestId('panel-route')).toBeInTheDocument();
+  });
+
+  it('says to update the game server when it does not know the New Year game yet', async () => {
+    vi.mocked(api.listSessions).mockResolvedValue([]);
+    vi.mocked(api.createSession).mockRejectedValue(
+      new ApiClientError('INVALID_PAYLOAD', 'bad request', 400),
+    );
+    renderPage();
+    await screen.findByText(/No games yet/);
+
+    await userEvent.click(screen.getByRole('radio', { name: /New Year Countdown Race/ }));
+    await userEvent.type(screen.getByLabelText('Game name'), 'Countdown{Enter}');
+    expect(await screen.findByText(/does not know this game yet/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Game name')).toBeEnabled();
+  });
+
+  it("marks each game in the list with the game it plays, in that game's words", async () => {
+    vi.mocked(api.listSessions).mockResolvedValue([
+      SESSION,
+      { ...SESSION, id: 's9', title: 'Class 6/2', game: 'new_year', phase: 'boss_question' },
+    ]);
+    renderPage();
+    const list = await screen.findByRole('list', { name: 'Your games' });
+    const items = within(list).getAllByRole('listitem');
+    expect(items).toHaveLength(2);
+    expect(within(items[0]!).getByText('Christmas')).toBeInTheDocument();
+    expect(within(items[1]!).getByText('New Year')).toBeInTheDocument();
+    expect(within(items[1]!).getByText('Battle of the Countdown · Questions')).toBeInTheDocument();
   });
 
   it('shows why a game could not be created and keeps the form usable', async () => {

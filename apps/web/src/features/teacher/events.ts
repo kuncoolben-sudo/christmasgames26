@@ -1,6 +1,7 @@
 import type { AuditEventView } from '@reindeer/shared';
 import { QUESTION_STATUSES, type QuestionStatus } from '@reindeer/shared';
 import { t, type MessageKey } from '../../i18n';
+import type { Translate } from '../../i18n/game-text';
 import { isPhase, phaseLabel } from './phase-groups';
 
 function text(value: unknown): string {
@@ -16,15 +17,19 @@ function questionNumber(index: unknown): number {
   return typeof index === 'number' ? index + 1 : 0;
 }
 
-function phaseText(value: unknown): string {
-  return isPhase(value) ? phaseLabel(value) : text(value);
+function phaseText(value: unknown, words: Translate): string {
+  return isPhase(value) ? phaseLabel(value, words) : text(value);
 }
 
 /**
  * One human sentence per audit event. Event `data` comes from the server as loose JSON, so every field is checked
- * before use; an unknown event type is shown by name instead of being dropped.
+ * before use; an unknown event type is shown by name instead of being dropped. `words` is the words of the game the
+ * events belong to (`textFor(game)`), for the names of its activities.
  */
-export function describeEvent(event: Pick<AuditEventView, 'type' | 'data'>): string {
+export function describeEvent(
+  event: Pick<AuditEventView, 'type' | 'data'>,
+  words: Translate,
+): string {
   const { data } = event;
   switch (event.type) {
     case 'session_created':
@@ -37,7 +42,10 @@ export function describeEvent(event: Pick<AuditEventView, 'type' | 'data'>): str
     case 'devices_revoked':
       return t(`event.${event.type}`);
     case 'phase_changed':
-      return t('event.phase_changed', { from: phaseText(data.from), to: phaseText(data.to) });
+      return t('event.phase_changed', {
+        from: phaseText(data.from, words),
+        to: phaseText(data.to, words),
+      });
     case 'question_status_changed': {
       return t('event.question_status_changed', {
         n: questionNumber(data.index),

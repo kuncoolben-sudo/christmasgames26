@@ -1,6 +1,7 @@
 import { createRef, useCallback, useLayoutEffect, useMemo, useRef, type RefObject } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { Reindeer, type ReindeerHandle } from '../characters/Reindeer';
+import type { RacerComponent, RacerHandle } from '../characters/racer';
+import { Reindeer } from '../characters/Reindeer';
 import type { LaneInfo } from './lanes';
 import { poseAt } from './herd-pose';
 import { laneY, laneZ, trackToX } from './track-layout';
@@ -18,16 +19,20 @@ export interface HerdProps {
   animate: boolean;
   /** Reduced motion: no running at all, everybody is shown where they finished. */
   still: boolean;
+  /** Who runs: game 1's reindeer (the default) or game 2's block characters. */
+  Racer?: RacerComponent;
+  /** How far the runners are turned towards the camera (radians about y). */
+  yaw?: number;
 }
 
 /**
- * The ten reindeer in their lanes. They are moved and posed straight from the frame loop (no React state per frame): the
+ * The ten runners in their lanes. They are moved and posed straight from the frame loop (no React state per frame): the
  * run is a pure function of time (`run-timeline.ts`), so the same published race always plays the same way.
  */
-export function Herd({ lanes, racing, animate, still }: HerdProps) {
+export function Herd({ lanes, racing, animate, still, Racer = Reindeer, yaw = 0 }: HerdProps) {
   const invalidate = useThree((state) => state.invalidate);
-  const handles = useMemo<RefObject<ReindeerHandle | null>[]>(
-    () => lanes.map(() => createRef<ReindeerHandle>()),
+  const handles = useMemo<RefObject<RacerHandle | null>[]>(
+    () => lanes.map(() => createRef<RacerHandle>()),
     [lanes],
   );
   const clock = useRef(0);
@@ -40,10 +45,11 @@ export function Herd({ lanes, racing, animate, still }: HerdProps) {
         const { position, pose } = poseAt(lane, racing, t);
         root.position.set(trackToX(position), laneY(lane.lane), laneZ(lane.lane));
         root.scale.setScalar(HERD_SCALE);
+        root.rotation.y = yaw;
         handles[i]?.current?.apply(pose);
       });
     },
-    [lanes, handles, racing],
+    [lanes, handles, racing, yaw],
   );
 
   // A new race (or reduced motion): start the leg over — or, without motion, show the end of it.
@@ -62,7 +68,7 @@ export function Herd({ lanes, racing, animate, still }: HerdProps) {
   return (
     <group>
       {lanes.map((lane, i) => (
-        <Reindeer key={lane.teamId} ref={handles[i]} color={lane.color} emoji={lane.emoji} />
+        <Racer key={lane.teamId} ref={handles[i]} color={lane.color} emoji={lane.emoji} />
       ))}
     </group>
   );

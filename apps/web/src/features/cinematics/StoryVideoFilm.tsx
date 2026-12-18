@@ -1,6 +1,6 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { usePrefersReducedMotion } from '../../lib/hooks';
-import { t } from '../../i18n';
+import { useGameText } from '../../lib/game';
 import { audioManager, type AudioManager } from '../audio/audio-manager';
 import type { StoryDirector } from './director';
 import type { StoryVideo } from './scripts/story-video';
@@ -41,6 +41,7 @@ export function StoryVideoFilm({
   manager = audioManager,
 }: StoryVideoFilmProps) {
   const video = useRef<HTMLVideoElement>(null);
+  const text = useGameText();
   const reducedMotion = usePrefersReducedMotion();
   const sound = useSyncExternalStore(manager.subscribe, manager.getSnapshot);
   const report = useRef(onStatusChange);
@@ -118,7 +119,7 @@ export function StoryVideoFilm({
       <video
         ref={video}
         src={film.src}
-        aria-label={t(`story.${film.id}.label`)}
+        aria-label={text(`story.${film.id}.label`)}
         preload="auto"
         playsInline
         onCanPlay={() => report.current('ready')}

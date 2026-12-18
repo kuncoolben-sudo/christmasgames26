@@ -4,24 +4,16 @@ import type { Group } from 'three';
 import { Grinch, type GrinchHandle } from '../characters/Grinch';
 import { grinchPose } from '../characters/grinch-pose';
 import { useToonKit } from '../core/toon-kit';
-import type { BattleDirector } from './BattleDirector';
-import { grinchReaction, type BattlePlan } from './battle';
+import { grinchReaction } from './battle';
+import type { BossActorProps } from './boss-actor';
 import { GRINCH_SPOT } from './arena-layout';
 
 const MAX_STEP_SECONDS = 0.05;
 const STAR_COUNT = 4;
 
-export interface GrinchActorProps {
-  plan: BattlePlan | null;
-  director: BattleDirector;
-  /** Already beaten before this round (or the battle is over and he lost): lying on his back. */
-  down: boolean;
-  /** Gloating, arms up (while he waits for the battle to begin). */
-  gloat: boolean;
-  /** Worn out but standing. */
-  slump: boolean;
-  animate: boolean;
-  still: boolean;
+export interface GrinchActorProps extends BossActorProps {
+  /** Worn out but standing (never in the arena: there he is beaten or still fighting). */
+  slump?: boolean;
 }
 
 /** The Grinch in the arena: gloats while he waits, flinches at every bauble, and topples when his strength runs out. */
@@ -30,7 +22,7 @@ export function GrinchActor({
   director,
   down: lying,
   gloat,
-  slump,
+  slump = false,
   animate,
   still,
 }: GrinchActorProps) {

@@ -415,11 +415,16 @@ deliberately **not** part of `check`; see [Risks & testing](RISKS_AND_TESTING.md
 
 ## 9. Known limitations (documented on purpose)
 
-* **Game 2 (New Year Countdown Race) is not playable from the dashboard yet.** Its server side is built and tested: the
-  `game` of a session (REST, views, database), its 12 / 12 / 8 sample questions and 48 sample pictures, the race of 3.125
-  units per right answer. The dashboard's choice of game, the New Year texts on the projector, the blocky 3D world and the
-  New Year films are the next change ([GDD_NEW_YEAR.md](GDD_NEW_YEAR.md) §6–7); until then a game 2 session can only be made
-  through `POST /api/sessions` and would be shown with game 1's screens.
+* **Game 2 (New Year Countdown Race) is built with stand-ins, samples and game 1's sound.** It is complete and played
+  through in the end-to-end run ([GDD_NEW_YEAR.md](GDD_NEW_YEAR.md)): the teacher picks it on the *New game* form, and
+  the projector's words, the 3D world and both films follow the `game` of the session (`GameProvider`, `textFor(game)`,
+  the scene manager's worlds per game). Its characters (the ten block teams with party hats, Grandpa Tock, Gloomy and his
+  rainbow paint) and its world (the block town, the clock tower, the rainbow, the party hat) are code-built stand-ins like
+  game 1's: boxes merged into one toon-shaded mesh per model with an outline (`BlockTown`, `BlockFigure`), original blocky
+  designs that copy no existing game, made by no artist. Its two films are **3D only** (`NEW_YEAR_INTRO_SCRIPT`,
+  `newYearEndingScript`; `storyVideoFor` has no video for game 2). The sound is game 1's synthesized pack, sleigh bells
+  included, and the 12 / 12 / 8 questions and 48 pictures are samples (owner decisions N1–N3). Game 2 has not been seen
+  on a projector or played in a classroom.
 
 * **The opening film is an AI-made video (`/story/intro.mp4`, 1080p, ≈ 24 MB, 57.6 s, re-encoded from the 80 MB original at CRF 24, SSIM 0.988) with a 3D fallback.** The story director stays the master clock, so the captions, the teacher's pause and *Replay story* work as before. `StoryVideoFilm` keeps the `<video>` in step with the director every 100 ms (play, pause, seek, and a re-sync when it drifts more than 0.5 s). The video has its own sound track, so the film only stops the music that was playing (the lobby's, or the race's before the ending) at its start; the video's sound is muted until the projector's *Enable sound* and then follows the master volume and mute. With reduced motion it shows one still frame per shot. If the video fails to load, the projector plays the 3D opening (`INTRO_SCRIPT`). The shot starts (0, 7.7, 16.2, 21.2, 30, 37.4, 43.4 s) were measured on that file (`features/cinematics/scripts/intro-video.ts`). **The ending film is an AI-made video too** (`/story/ending.mp4`, 1344×768, 24 fps, ≈ 20 MB, 57.6 s, its sound raised 6.8 dB to the opening's loudness), told the same way by `StoryVideoFilm` (one component for both films; `STORY_VIDEOS` in `features/cinematics/scripts`) with the 3D ending (`endingScript`) as its fallback. Its shots start at 0, 10, 15.1, 23.2, 31.6, 36.5 and 50.1 s (`ending-video.ts`): the cuts measured on the file, except that the heart and the lights start a little after their cut, where the picture really changes. The video's shots are shorter than the 3D ones, so `retimeForVideo` also takes, per shot, the caption times and the still frame of the video, and every caption keeps the reading time the script rules ask for. The picture is the same for the *beaten* and the *worn-out* endings; only the first caption differs. It has not been seen on a projector or heard on a classroom speaker. The video's villain is an original troll, while the captions and the game still call him the Grinch; the video was made by an AI tool and has not been heard on a classroom speaker. `/story-test` (and `/story-test?film=ending`) is a test page that plays each file with its captions and shot buttons. The original 1080p file (≈ 80 MB) was committed once and stays in the git history.
 

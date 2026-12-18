@@ -1,4 +1,4 @@
-import { t } from '../../../i18n';
+import { textFor } from '../../../i18n/game-text';
 import { endingScript } from '../../cinematics/scripts';
 import { endingDirection } from './choreography/ending';
 import { EndingStage } from './EndingStage';
@@ -18,7 +18,7 @@ export function EndingFilm({
   const direction = endingDirection(variant);
   return (
     <StoryStage
-      label={t('story.ending.label')}
+      label={textFor('christmas')('story.ending.label')}
       script={endingScript(variant)}
       director={director}
       paused={paused}

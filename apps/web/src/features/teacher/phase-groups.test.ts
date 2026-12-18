@@ -1,5 +1,7 @@
 import { PHASES } from '@reindeer/shared';
 import { describe, expect, it } from 'vitest';
+import { t } from '../../i18n';
+import { textFor } from '../../i18n/game-text';
 import { PHASE_GROUPS, groupOf, isPhase, phaseLabel, stepState } from './phase-groups';
 
 describe('PHASE_GROUPS', () => {
@@ -25,13 +27,20 @@ describe('PHASE_GROUPS', () => {
 
 describe('phaseLabel', () => {
   it('prefixes the activity so a label is unambiguous out of context', () => {
-    expect(phaseLabel('emoji_question')).toBe('Christmas Emoji Challenge · Questions');
-    expect(phaseLabel('boss_result')).toMatch(/^Battle of Christmas · /);
+    expect(phaseLabel('emoji_question', t)).toBe('Christmas Emoji Challenge · Questions');
+    expect(phaseLabel('boss_result', t)).toMatch(/^Battle of Christmas · /);
+  });
+
+  it('uses the activity names of the game it belongs to', () => {
+    const newYear = textFor('new_year');
+    expect(phaseLabel('emoji_question', newYear)).toBe('New Year Emoji Challenge · Questions');
+    expect(phaseLabel('picture_race', newYear)).toBe('New Year Picture Quiz · Race');
+    expect(phaseLabel('boss_result', newYear)).toBe('Battle of the Countdown · Result');
   });
 
   it('leaves opening and finale phases unprefixed', () => {
-    expect(phaseLabel('lobby')).not.toContain('·');
-    expect(phaseLabel('podium')).not.toContain('·');
+    expect(phaseLabel('lobby', t)).not.toContain('·');
+    expect(phaseLabel('podium', t)).not.toContain('·');
   });
 });
 

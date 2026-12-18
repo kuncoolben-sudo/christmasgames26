@@ -24,12 +24,19 @@ export function hasMessage(key: string): key is MessageKey {
   return Object.hasOwn(catalogues[currentLocale], key);
 }
 
-/** Looks a message up and fills `{placeholders}`. Unknown placeholders are left visible so they get noticed. */
-export function t(key: MessageKey, params?: MessageParams): string {
-  const template = catalogues[currentLocale][key];
+/** Fills a message's `{placeholders}`. Unknown placeholders are left visible so they get noticed. */
+export function fill(template: string, params?: MessageParams): string {
   if (!params) return template;
   return template.replace(/\{(\w+)\}/g, (match, name: string) => {
     const value = params[name];
     return value === undefined ? match : String(value);
   });
+}
+
+/**
+ * Looks a message up and fills `{placeholders}`. A message that names a game's story (its title, its characters, its
+ * activities) is looked up with that game's `Translate` instead (`game-text.ts`): `t` gives game 1's words.
+ */
+export function t(key: MessageKey, params?: MessageParams): string {
+  return fill(catalogues[currentLocale][key], params);
 }

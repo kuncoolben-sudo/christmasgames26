@@ -5,9 +5,11 @@
 > different; everything not mentioned here is as in [GDD.md](GDD.md). Thai copy: [th/GDD_NEW_YEAR.md](th/GDD_NEW_YEAR.md).
 > Approved by the project owner on 2026-12-18: "a new game in the same format, New Year theme, blocky characters".
 >
-> **Status:** the server side is built and tested (the game of a session, its questions and race, the database, the sample
-> content and pictures). The dashboard's choice of game, the New Year screens, the blocky 3D world and the films are being
-> built next; until then game 2 cannot be chosen on the dashboard ([ARCHITECTURE.md §9](ARCHITECTURE.md)).
+> **Status:** built and tested: the server side (the game of a session, its questions and race, the database, the sample
+> content and pictures), the dashboard's choice of game, the New Year screens, the blocky 3D world, both films, and a whole
+> game played in real browsers (`npm run e2e`). The characters and the town are code-built stand-ins, both films are 3D
+> (there are no videos for game 2) and the sound is game 1's pack ([ARCHITECTURE.md §9](ARCHITECTURE.md)); game 2 has
+> not been played in a classroom yet.
 
 ## 1. Overview
 
@@ -96,13 +98,20 @@ teacher can reopen, Gloomy's HP is shared, starts at **100** and loses **10 per 
 
 ## 7. Films
 
-An opening and an ending film in seven shots each, with English and Thai captions, told like game 1's ([GDD.md §10](GDD.md)):
-as AI-made videos when the files exist, with a 3D film of the same shots as the fallback.
+An opening and an ending film of about a minute each, in seven shots with English and Thai captions, played like game 1's
+([GDD.md §10](GDD.md)): the teacher can leave a film at any moment, and the preview page `/story?game=new_year` plays
+either film from any shot. Both are **drawn in 3D** in the blocky world; game 2 has no AI-made videos (N3). Their heaviest
+moments stay far inside the 3D budget of 150 000 triangles and 400 draw calls: 37 952 / 215 in the opening, 42 310 / 218 in
+the ending.
 
-* **Opening:** the block town on New Year's Eve → the clock tower → Gloomy drifts in and swallows the fireworks → the clock
-  stops → the town goes dark and sad → Grandpa Tock calls for help → the ten teams line up.
-* **Ending:** Gloomy is beaten (or worn out) → Grandpa Tock gives him a party hat → Gloomy smiles and turns into a rainbow →
-  the fireworks fly out of him → the clock starts again → *3 – 2 – 1* → *Happy New Year!* with everybody.
+* **Opening** (61 s): `town` the block town on New Year's Eve → `tower` Grandpa Tock and the clock, five minutes to go →
+  `gloomy` Gloomy drifts in, hating the noise → `swallow` he gulps down every firework → `frozen` he freezes the clock at
+  one minute to midnight → `dark` the lights go out → `rally` Grandpa Tock calls, and the ten teams run up and line up.
+* **Ending** (62 s), in two tellings chosen by the battle, as in game 1: *beaten* (his strength reached 0) or *worn out*;
+  only the first caption differs. `rest` Gloomy sits in the square with stars around him → `hat` Grandpa Tock walks over
+  and gives him a party hat → `rainbow` Gloomy smiles for the first time and turns into a rainbow → `release` the
+  fireworks he swallowed fly back up → `clock` the clock thaws and ticks again, the town lights come back on →
+  `countdown` the ten teams count down *3 – 2 – 1* → `new-year` midnight: *Happy New Year!* with fireworks and confetti.
 
 ## 8. Content authoring
 
@@ -116,4 +125,4 @@ As [GDD.md §11](GDD.md), with these counts: **12 / 12 / 8** questions in `conte
 | --- | --- | --- |
 | N1 | Real questions and pictures for game 2 | sample content and generated sample pictures |
 | N2 | New Year music instead of the Christmas pack (sleigh bells) | the Christmas sound pack |
-| N3 | AI videos for the two films | the 3D films until the files arrive |
+| N3 | AI videos for the two films | the 3D films (game 2 plays no video until files are added) |

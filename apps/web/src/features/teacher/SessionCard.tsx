@@ -5,7 +5,9 @@ import { Badge, type BadgeTone } from '../../components/Badge';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
 import { Notice } from '../../components/Notice';
+import { GAME_ICON } from '../../lib/game';
 import { t } from '../../i18n';
+import { textFor } from '../../i18n/game-text';
 import { phaseLabel } from './phase-groups';
 
 const STATUS_TONE: Record<SessionStatus, BadgeTone> = {
@@ -54,7 +56,12 @@ export function SessionCard({ session, onDelete }: SessionCardProps) {
         <h2 className="min-w-0 text-xl break-words">{session.title}</h2>
         <Badge tone={STATUS_TONE[session.status]}>{t(`session.status.${session.status}`)}</Badge>
       </div>
-      <p className="text-lg text-ink-soft">{phaseLabel(session.phase)}</p>
+      <p className="flex flex-wrap items-center gap-2 text-lg text-ink-soft">
+        <Badge tone="neutral" icon={GAME_ICON[session.game]}>
+          {t(`game.short.${session.game}`)}
+        </Badge>
+        <span>{phaseLabel(session.phase, textFor(session.game))}</span>
+      </p>
       <p className="text-base text-ink-soft">
         {t('teacher.sessions.updated', { time: formatUpdated(session.updatedAt) })}
       </p>

@@ -12,13 +12,26 @@ import {
   INTRO_VIDEO_SCRIPT,
   INTRO_VIDEO_SECONDS,
   INTRO_VIDEO_SHOT_STARTS,
+  INTRO_VIDEO,
+  ENDING_VIDEO,
+  NEW_YEAR_COUNT_BEATS,
+  NEW_YEAR_ENDING_SHOT_IDS,
+  NEW_YEAR_INTRO_SCRIPT,
+  NEW_YEAR_INTRO_SHOT_IDS,
+  NEW_YEAR_RALLY_GO_AT,
+  filmScript,
+  newYearEndingScript,
   scriptForView,
+  storyVideoFor,
 } from './index';
 
 const FILMS: readonly [string, CinematicScript][] = [
   ['the opening', INTRO_SCRIPT],
   ['the ending (beaten)', endingScript('beaten')],
   ['the ending (worn out)', endingScript('worn-out')],
+  ['game 2: the opening', NEW_YEAR_INTRO_SCRIPT],
+  ['game 2: the ending (beaten)', newYearEndingScript('beaten')],
+  ['game 2: the ending (worn out)', newYearEndingScript('worn-out')],
 ];
 
 describe.each(FILMS)('%s', (_name, script) => {
@@ -194,5 +207,110 @@ describe('scriptForView', () => {
     const wornOut = scriptForView({ flow: flow('ending'), boss: { hp: 30, maxHp: 100 } });
     expect(beaten?.shots[0]?.captions[0]?.caption.en).toMatch(/beaten/);
     expect(wornOut?.shots[0]?.captions[0]?.caption.en).toMatch(/worn out/);
+  });
+});
+
+/** The times of a cue in one shot of a film. */
+const cueTimes = (script: CinematicScript, shot: string, cue: string): number[] =>
+  script.shots
+    .find((s) => s.id === shot)
+    ?.sounds.flatMap((s) => (s.action.kind === 'cue' && s.action.id === cue ? [s.at] : [])) ?? [];
+
+describe('game 2: the opening', () => {
+  it('has the shots the stage draws, in story order', () => {
+    expect(NEW_YEAR_INTRO_SCRIPT.shots.map((s) => s.id)).toEqual([...NEW_YEAR_INTRO_SHOT_IDS]);
+  });
+
+  it('ends on the rally with the race music, the start signal and the call to the clock tower', () => {
+    const last = NEW_YEAR_INTRO_SCRIPT.shots[NEW_YEAR_INTRO_SCRIPT.shots.length - 1];
+    expect(last?.id).toBe('rally');
+    expect(
+      last?.sounds.some((s) => s.action.kind === 'music' && s.action.id === 'music-race'),
+    ).toBe(true);
+    expect(cueTimes(NEW_YEAR_INTRO_SCRIPT, 'rally', 'sfx-race-start')).toEqual([
+      NEW_YEAR_RALLY_GO_AT,
+    ]);
+    expect(last?.captions.at(-1)?.caption.en).toMatch(/clock tower/);
+  });
+
+  it('tells its own story: no Grinch and no Santa in it', () => {
+    for (const shot of NEW_YEAR_INTRO_SCRIPT.shots) {
+      for (const { caption } of shot.captions) expect(caption.en).not.toMatch(/Grinch|Santa/);
+    }
+  });
+});
+
+describe('game 2: the ending', () => {
+  it('has the shots the stage draws, in story order', () => {
+    expect(newYearEndingScript('beaten').shots.map((s) => s.id)).toEqual([
+      ...NEW_YEAR_ENDING_SHOT_IDS,
+    ]);
+  });
+
+  it('tells the same story either way; only the first caption and summary differ', () => {
+    const beaten = newYearEndingScript('beaten');
+    const wornOut = newYearEndingScript('worn-out');
+    expect(beaten.shots[0]?.captions[0]?.caption.en).not.toBe(
+      wornOut.shots[0]?.captions[0]?.caption.en,
+    );
+    expect(beaten.shots.slice(1)).toEqual(wornOut.shots.slice(1));
+    expect(scriptSeconds(beaten)).toBe(scriptSeconds(wornOut));
+  });
+
+  it('counts down with one beat on each number, rising', () => {
+    const script = newYearEndingScript('beaten');
+    expect(cueTimes(script, 'countdown', 'sfx-answer-in')).toEqual([...NEW_YEAR_COUNT_BEATS]);
+    const countdown = script.shots.find((s) => s.id === 'countdown');
+    const rates = countdown?.sounds.flatMap((s) =>
+      s.action.kind === 'cue' && s.action.id === 'sfx-answer-in' ? [s.action.rate ?? 1] : [],
+    );
+    expect(rates).toEqual([...(rates ?? [])].sort((a, b) => a - b));
+    expect(countdown?.captions.some(({ caption }) => /Three/.test(caption.en))).toBe(true);
+  });
+
+  it('hands the music to the podium on the same track, so it does not restart', () => {
+    const music = filmSounds(newYearEndingScript('beaten')).filter(
+      (s) => s.action.kind === 'music',
+    );
+    expect(music[music.length - 1]?.action).toMatchObject({ id: 'music-victory' });
+  });
+});
+
+describe('each game tells its own films', () => {
+  const flow = (phase: string) => ({ phase }) as never;
+  const full = { hp: 100, maxHp: 100 };
+
+  it('picks the films of the game in the view, and game 1 when the view does not say', () => {
+    expect(scriptForView({ game: 'new_year', flow: flow('intro'), boss: full })).toBe(
+      NEW_YEAR_INTRO_SCRIPT,
+    );
+    expect(scriptForView({ game: 'christmas', flow: flow('intro'), boss: full })).toBe(
+      INTRO_SCRIPT,
+    );
+    expect(scriptForView({ flow: flow('intro'), boss: full })).toBe(INTRO_SCRIPT);
+    expect(
+      scriptForView({ game: 'new_year', flow: flow('ending'), boss: { hp: 0, maxHp: 100 } }),
+    ).toEqual(newYearEndingScript('beaten'));
+    expect(
+      scriptForView({ game: 'new_year', flow: flow('ending'), boss: { hp: 40, maxHp: 100 } }),
+    ).toEqual(newYearEndingScript('worn-out'));
+  });
+
+  it('game 2 has no videos: asking for one still tells the 3D film', () => {
+    const view = { game: 'new_year' as const, flow: flow('intro'), boss: full };
+    expect(scriptForView(view, { video: true })).toBe(NEW_YEAR_INTRO_SCRIPT);
+    const ending = { game: 'new_year' as const, flow: flow('ending'), boss: { hp: 0, maxHp: 100 } };
+    expect(scriptForView(ending, { video: true })).toEqual(newYearEndingScript('beaten'));
+    expect(storyVideoFor('new_year', 'intro')).toBeNull();
+    expect(storyVideoFor('new_year', 'ending')).toBeNull();
+    expect(storyVideoFor('christmas', 'intro')).toBe(INTRO_VIDEO);
+    expect(storyVideoFor('christmas', 'ending')).toBe(ENDING_VIDEO);
+  });
+
+  it('the story preview plays the same 3D films', () => {
+    expect(filmScript('new_year', 'intro')).toBe(NEW_YEAR_INTRO_SCRIPT);
+    expect(filmScript('new_year', 'ending', 'worn-out')).toEqual(newYearEndingScript('worn-out'));
+    expect(filmScript('christmas', 'intro')).toBe(INTRO_SCRIPT);
+    expect(filmScript('christmas', 'ending')).toEqual(endingScript('beaten'));
   });
 });

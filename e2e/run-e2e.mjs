@@ -2080,16 +2080,34 @@ async function main() {
           projectorBrowser,
         );
         const heaviest = [
-          { film: 'intro', shot: 7, what: 'the last shot of the opening (the rally)' },
           {
+            game: 'christmas',
+            film: 'intro',
+            shot: 7,
+            what: 'the last shot of the opening (the rally)',
+          },
+          {
+            game: 'christmas',
             film: 'ending',
             shot: 7,
             what: 'the last shot of the ending (the village, the ten, the fireworks)',
           },
+          {
+            game: 'new_year',
+            film: 'intro',
+            shot: 7,
+            what: 'game 2: the last shot of the opening (the ten, Grandpa Tock, Gloomy, the town)',
+          },
+          {
+            game: 'new_year',
+            film: 'ending',
+            shot: 7,
+            what: 'game 2: midnight (the ten, the rainbow, the fireworks, the confetti)',
+          },
         ];
-        for (const { film, shot: number, what } of heaviest) {
+        for (const { game, film, shot: number, what } of heaviest) {
           await preview.goto(
-            `${WEB_ORIGIN}/story?film=${film}&shot=${number}&at=1&play=1&chrome=0`,
+            `${WEB_ORIGIN}/story?game=${game}&film=${film}&shot=${number}&at=1&play=1&chrome=0`,
           );
           const picture = preview.getByTestId('story-picture');
           await eventually(
@@ -2105,6 +2123,328 @@ async function main() {
         }
         await preview.context().close();
         pages.delete('story');
+      },
+    );
+
+    // ---- game 2: the New Year Countdown Race, played through ----------------------------------------------------------
+    //
+    // The same cards, devices and rules with game 2's story (docs/GDD_NEW_YEAR.md): the teacher picks it when creating the
+    // game, and every screen must then speak of it — its title, its films (drawn in 3D: game 2 has no videos), its blocky
+    // town, Gloomy and his strength — never of the Grinch. The teacher types in the answers of two teams only:
+    //
+    //   Emoji Challenge (12)  team 1 "Sparkle": question 1 right · team 2 "Rocket": question 1 wrong
+    //   Picture Quiz    (12)  team 2: question 1 right
+    //   Battle          (8)   team 1: 8 right · team 2: questions 1–5 right   → Gloomy beaten in question 5
+    //   → points 90 / 60, and eight teams on nothing.
+
+    const NEW_YEAR_GAME = 'E2E New Year game';
+    const newYearLesson = {
+      emoji: (q) => ({ right: q === 0 ? [1] : [], wrong: q === 0 ? [2] : [] }),
+      picture: (q) => ({ right: q === 0 ? [2] : [], wrong: [] }),
+      boss: (q) => ({ right: q < 5 ? [1, 2] : [1], wrong: [] }),
+    };
+    /** Plays questions 0 … `total - 1` of one of game 2's activities; the teacher is on its first ("Open answers"). */
+    const playNewYear = async (activity, total, afterEach = async () => undefined) => {
+      for (let q = 0; q < total; q += 1) {
+        await playQuestion(newYearLesson[activity](q));
+        await afterEach(q);
+        if (q < total - 1) await advance(); // "Next question"
+      }
+    };
+    /** No message of game 1's story is on the projector. */
+    const tellsNoChristmas = async (what) => {
+      const said = await display.locator('body').innerText();
+      assert(
+        !/Grinch|Santa|reindeer|Christmas/i.test(said),
+        `${what}: the projector names game 1's story ("${said.replace(/\s+/g, ' ').slice(0, 200)}")`,
+      );
+    };
+
+    await step(
+      'game 2: the teacher creates a New Year game; the projector pairs with it and shows its lobby',
+      async () => {
+        await teacher.goto(`${WEB_ORIGIN}/teacher`);
+        // The choice is a card with the radio button inside it, as a teacher sees it: they click the card.
+        await teacher.getByTestId('game-choice-new_year').click();
+        assert(
+          await teacher.getByRole('radio', { name: /New Year Countdown Race/ }).isChecked(),
+          'clicking the card chooses game 2',
+        );
+        await teacher.getByLabel('Game name').fill(NEW_YEAR_GAME);
+        await teacher.getByRole('button', { name: 'Create game' }).click();
+        await teacher.waitForURL(/\/teacher\/sessions\/[^/]+$/, { timeout: WAIT_MS });
+        await teacher.getByTestId('session-title').filter({ hasText: NEW_YEAR_GAME }).waitFor();
+        await teacher.getByText(/^Live/).first().waitFor({ timeout: WAIT_MS });
+        // Game 2's own teams: the same ten cards, named for the New Year.
+        assert((await teacher.getByTestId('team-row').count()) === 10, 'ten teams');
+        await teacher.getByTestId('team-row').filter({ hasText: 'Sparkle' }).waitFor();
+        await teacher.getByTestId('team-row').filter({ hasText: 'Party' }).waitFor();
+        await shot(teacher, '30-teacher-new-year-lobby');
+
+        // The projector leaves the finished Christmas game and pairs with the new one.
+        await display.getByRole('button', { name: 'Use a different code' }).click();
+        await display.getByRole('dialog').getByRole('button', { name: 'Disconnect' }).click();
+        await display.getByLabel('Pairing code').waitFor({ timeout: WAIT_MS });
+        await teacher.getByRole('button', { name: 'Show pairing code' }).first().click();
+        const code = (await teacher.getByTestId('pairing-code-display').innerText()).trim();
+        await display.getByLabel('Pairing code').fill(code);
+        await display.getByRole('button', { name: 'Connect' }).click();
+        await display
+          .getByTestId('phase-headline')
+          .filter({ hasText: 'New Year Countdown Race' })
+          .waitFor({ timeout: WAIT_MS });
+        await eventually(
+          'ten teams on the projector',
+          async () => (await teamsOnProjector().count()) === 10,
+        );
+        if (sceneMode === 'webgl') {
+          assert(
+            (await plateLabel('Sparkle')) === 'Sparkle, 0 points',
+            `team 1 is game 2's Sparkle (${await plateLabel('Sparkle')})`,
+          );
+        }
+        await checkScene('race', "game 2's lobby (the block town)");
+        await hearsMusic('music-lobby');
+        await tellsNoChristmas("game 2's lobby");
+        await display.waitForTimeout(1200);
+        await shot(display, '31-display-new-year-lobby');
+      },
+    );
+
+    await step(
+      'game 2: the opening film is the 3D one — Gloomy stops the clock — with its words in two languages',
+      async () => {
+        assert((await nextLabel()).includes('Start the game'), 'the lobby leads into the story');
+        await advance(); // → the opening film
+        await display
+          .getByTestId('phase-headline')
+          .filter({ hasText: 'Gloomy stopped the clock!' })
+          .waitFor({ timeout: WAIT_MS });
+        const first = await eventually(
+          'the opening film to begin',
+          async () => filmShot() || null,
+          {
+            timeoutMs: 45_000,
+          },
+        );
+        assert(first === 'town', `game 2's opening begins in the town (it began with "${first}")`);
+        const words = await eventually('the first caption, in English and in Thai', async () => {
+          const english = await captionText('en');
+          const thai = await captionText('th');
+          return english.length > 3 && /[\u0E00-\u0E7F]/.test(thai) ? { english, thai } : null;
+        });
+        assert(
+          words.english.includes("New Year's Eve"),
+          `the opening tells game 2's story (it says "${words.english}")`,
+        );
+        log(`      first caption: ${words.english} / ${words.thai}`);
+        assert(
+          (await display.getByTestId('intro-video').count()) === 0,
+          'game 2 has no video: its opening is the 3D film',
+        );
+        await checkScene('intro', "game 2's opening film");
+        await checkFilmStage("game 2's opening");
+        await hearsMusic('music-lobby');
+        await shot(display, '32-display-new-year-opening');
+      },
+    );
+
+    await step(
+      "game 2: the New Year Emoji Challenge's twelve questions, then the race through the block town",
+      async () => {
+        for (let i = 0; i < 6 && !(await nextLabel()).includes('Open answers'); i += 1) {
+          await advance();
+        }
+        assert((await nextLabel()).includes('Open answers'), 'the first question is ready');
+        await playNewYear('emoji', 12, async (q) => {
+          if (q !== 0) return;
+          // Game 2's own questions: its first emoji is the fireworks.
+          const stage = display.getByTestId('question-stage');
+          assert(
+            (await stage.getAttribute('data-activity')) === 'emoji_challenge',
+            'an emoji question',
+          );
+          assert((await stage.innerText()).includes('🎆'), 'the first question is the fireworks');
+          await shot(display, '33-display-new-year-question');
+        });
+        assert(
+          (await nextLabel()).includes('Show the race'),
+          'the last question leads to the race',
+        );
+        await advance();
+        await display
+          .getByTestId('phase-headline')
+          .filter({ hasText: 'The countdown race!' })
+          .waitFor({ timeout: WAIT_MS });
+        await hearsMusic('music-race');
+        if (sceneMode === 'webgl') {
+          await saysOnPlate('Sparkle', 'Sparkle, 10 points, First place');
+          assert(
+            (await plateLabel('Rocket')) === 'Rocket, 0 points',
+            'a wrong answer scores nothing',
+          );
+        }
+        await checkScene('race', "game 2's race");
+        await tellsNoChristmas("game 2's race");
+        await display.waitForTimeout(3500);
+        await shot(display, '34-display-new-year-race');
+      },
+    );
+
+    await step("game 2: the New Year Picture Quiz's twelve questions", async () => {
+      await advance(); // → the picture quiz's introduction
+      await display
+        .getByTestId('phase-headline')
+        .filter({ hasText: 'New Year Picture Quiz' })
+        .waitFor({ timeout: WAIT_MS });
+      await advance(); // "Show the first question"
+      await playNewYear('picture', 12);
+      assert((await nextLabel()).includes('Show the race'), 'the last question leads to the race');
+      await advance();
+      await display
+        .getByTestId('phase-headline')
+        .filter({ hasText: 'The race goes on!' })
+        .waitFor({ timeout: WAIT_MS });
+      if (sceneMode === 'webgl') {
+        // A tie shares its place: both teams on 10 points are first.
+        await saysOnPlate('Sparkle', 'Sparkle, 10 points, First place');
+        await saysOnPlate('Rocket', 'Rocket, 10 points, First place');
+      }
+      await checkScene('race', "game 2's race after the Picture Quiz");
+    });
+
+    await step(
+      'game 2: the Battle of the Countdown — every right answer takes 10 off Gloomy, who is beaten in question 5',
+      async () => {
+        await advance(); // → the battle's introduction
+        await display
+          .getByTestId('phase-headline')
+          .filter({ hasText: 'Battle of the Countdown' })
+          .waitFor({ timeout: WAIT_MS });
+        await hearsMusic('music-boss');
+        await checkScene('boss', "game 2's arena (the town square)");
+        const meter = display.getByRole('meter', { name: "Gloomy's strength" });
+        assert((await meter.getAttribute('aria-valuenow')) === '100', 'Gloomy starts at 100');
+        await advance(); // "Show the first question"
+        let hp = 100;
+        const caption = display.getByTestId('boss-caption');
+        await playNewYear('boss', 8, async (q) => {
+          hp = Math.max(0, hp - 10 * newYearLesson.boss(q).right.length);
+          await eventually(
+            `Gloomy's strength to settle at ${hp} after question ${q + 1}`,
+            async () => (await meter.getAttribute('aria-valuenow')) === String(hp),
+            { timeoutMs: 30_000 },
+          );
+          const hits = newYearLesson.boss(q).right.length;
+          const said =
+            hp === 0
+              ? "Gloomy's rain has run out! Every right answer still scores points."
+              : `${hits} hits this round · ${hp} strength left`;
+          await eventually(
+            `the arena to say "${said}"`,
+            async () => (await caption.innerText()).trim() === said,
+          );
+          if (q === 0) {
+            await checkScene('boss', 'the battle against Gloomy');
+            await tellsNoChristmas("game 2's battle");
+            await shot(display, '35-display-new-year-battle');
+          }
+        });
+        assert(hp === 0, 'the plan beats Gloomy');
+        assert(
+          (await nextLabel()).includes('Show results'),
+          'the last question leads to the result',
+        );
+        await advance();
+        await display
+          .getByTestId('phase-headline')
+          .filter({ hasText: 'The battle is over' })
+          .waitFor({ timeout: WAIT_MS });
+        if (sceneMode === 'webgl') {
+          await display
+            .getByTestId('race-outcome')
+            .filter({ hasText: 'Gloomy is beaten!' })
+            .waitFor({ timeout: WAIT_MS });
+          await saysOnPlate('Sparkle', 'Sparkle, 90 points, First place');
+          await saysOnPlate('Rocket', 'Rocket, 60 points, Second place');
+        }
+        await checkScene('race', "the result of game 2's battle");
+      },
+    );
+
+    await step(
+      'game 2: the ending film — Gloomy, beaten, gets a party hat and turns into a rainbow — drawn in 3D',
+      async () => {
+        await advance(); // → the ending
+        await display
+          .getByTestId('phase-headline')
+          .filter({ hasText: 'Gloomy turns into a rainbow' })
+          .waitFor({ timeout: WAIT_MS });
+        const first = await eventually('the ending film to begin', async () => filmShot() || null, {
+          timeoutMs: 45_000,
+        });
+        assert(first === 'rest', `game 2's ending begins in the square (it began with "${first}")`);
+        const words = await eventually('the first caption, in English and in Thai', async () => {
+          const english = await captionText('en');
+          const thai = await captionText('th');
+          return english.length > 3 && /[\u0E00-\u0E7F]/.test(thai) ? { english, thai } : null;
+        });
+        // Gloomy ended on 0, so the film tells the telling in which he is beaten, not merely worn out.
+        assert(
+          words.english.includes('Gloomy has no rain left'),
+          `the ending tells that Gloomy was beaten (it says "${words.english}")`,
+        );
+        log(`      first caption: ${words.english} / ${words.thai}`);
+        assert(
+          (await display.getByTestId('ending-video').count()) === 0,
+          'game 2 has no video: its ending is the 3D film',
+        );
+        await checkScene('ending', "game 2's ending film");
+        await checkFilmStage("game 2's ending");
+        await hearsMusic('music-ending');
+        await shot(display, '36-display-new-year-ending');
+      },
+    );
+
+    await step(
+      'game 2: the podium, then the last step wishes everybody a happy New Year',
+      async () => {
+        await advance(); // → the podium
+        await display
+          .getByTestId('phase-headline')
+          .filter({ hasText: 'The podium' })
+          .waitFor({ timeout: WAIT_MS });
+        await hearsMusic('music-victory');
+        if (sceneMode === 'webgl') {
+          const rows = display.getByTestId('podium-row');
+          await eventually('the ranking of all ten teams', async () => (await rows.count()) === 10);
+          const labels = await rows.evaluateAll((nodes) =>
+            nodes.map((node) => node.getAttribute('aria-label')),
+          );
+          assert(
+            labels.slice(0, 2).join(' | ') === '1. Sparkle: 90 points | 2. Rocket: 60 points',
+            `the ranking starts as the answers say (it says: ${labels.join(' | ')})`,
+          );
+          assert(
+            labels.slice(2).every((label) => /^3\. .*: 0 points$/.test(label ?? '')),
+            `the eight teams without points share place 3 (${labels.slice(2).join(' | ')})`,
+          );
+        }
+        await checkScene('podium', "game 2's podium");
+        await tellsNoChristmas("game 2's podium");
+        await display.waitForTimeout(2500);
+        await shot(display, '37-display-new-year-podium');
+        assert((await nextLabel()).includes('Finish the game'), 'the podium leads to the end');
+        await next.click();
+        await teacher.getByText('The game is finished.').waitFor({ timeout: WAIT_MS });
+        await display
+          .getByTestId('phase-headline')
+          .filter({ hasText: 'Happy New Year!' })
+          .waitFor({ timeout: WAIT_MS });
+        assert(
+          (await soundState('sound-errors')) === '0',
+          'every sound file game 2 asked for loaded and decoded',
+        );
       },
     );
 
