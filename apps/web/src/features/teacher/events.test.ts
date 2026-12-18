@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { describeEvent } from './events';
+import { t } from '../../i18n';
+import { textFor } from '../../i18n/game-text';
+import { describeEvent as describeIn } from './events';
+
+/** Game 1's words, as most of these cases are written in. */
+const describeEvent = (event: Parameters<typeof describeIn>[0]) => describeIn(event, t);
 
 describe('describeEvent', () => {
   it.each([
@@ -19,6 +24,15 @@ describe('describeEvent', () => {
     expect(text).toBe(
       'Moved on: Christmas Emoji Challenge · Intro → Christmas Emoji Challenge · Questions',
     );
+  });
+
+  it("names the activities in the game's own words", () => {
+    expect(
+      describeIn(
+        { type: 'phase_changed', data: { from: 'boss_intro', to: 'boss_question' } },
+        textFor('new_year'),
+      ),
+    ).toBe('Moved on: Battle of the Countdown · Intro → Battle of the Countdown · Questions');
   });
 
   it('shows 1-based question numbers and translated statuses', () => {

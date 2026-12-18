@@ -11,13 +11,11 @@ const STEP_COLOR: Readonly<Record<PodiumPlace, string>> = {
   3: '#e3a05a',
 };
 
-const EDGE_ROUNDING = 0.16;
-
-function Step({ step }: { step: PodiumStep }) {
+function Step({ step, rounding }: { step: PodiumStep; rounding: number }) {
   const kit = useToonKit();
   const geometry = useMemo(
-    () => new RoundedBoxGeometry(step.width, step.height, step.depth, 3, EDGE_ROUNDING),
-    [step.width, step.height, step.depth],
+    () => new RoundedBoxGeometry(step.width, step.height, step.depth, 3, rounding),
+    [step.width, step.height, step.depth, rounding],
   );
   useEffect(() => () => geometry.dispose(), [geometry]);
   const numeral = useMemo(() => createNumeralTexture(step.place), [step.place]);
@@ -35,12 +33,21 @@ function Step({ step }: { step: PodiumStep }) {
   );
 }
 
-/** The podium steps: rounded blocks in gold, silver and bronze, each with its place number on the front. */
-export function PodiumSteps({ steps }: { steps: readonly PodiumStep[] }) {
+/**
+ * The podium steps: blocks in gold, silver and bronze, each with its place number on the front. `rounding` is the radius
+ * of their edges (game 1's are soft, game 2's nearly square).
+ */
+export function PodiumSteps({
+  steps,
+  rounding = 0.16,
+}: {
+  steps: readonly PodiumStep[];
+  rounding?: number;
+}) {
   return (
     <group>
       {steps.map((step) => (
-        <Step key={step.place} step={step} />
+        <Step key={step.place} step={step} rounding={rounding} />
       ))}
     </group>
   );

@@ -30,6 +30,8 @@ export interface StoryStageProps {
   dim: (time: number) => number;
   onReady: () => void;
   onContextLost: (lost: boolean) => void;
+  /** The colour of the night sky and its fog (game 2's night is a little more violet). */
+  night?: string;
   children: ReactNode;
 }
 
@@ -69,6 +71,7 @@ export function StoryStage({
   dim,
   onReady,
   onContextLost,
+  night = NIGHT,
   children,
 }: StoryStageProps) {
   const now = useMemo<StageTime>(() => {
@@ -85,8 +88,8 @@ export function StoryStage({
     <SceneCanvas
       label={label}
       animate={animate}
-      background={NIGHT}
-      fog={{ color: NIGHT, near: 60, far: 210 }}
+      background={night}
+      fog={{ color: night, near: 60, far: 210 }}
       camera={{ position: [0, 4, 16], fov: 50 }}
       far={SEEN_DISTANCE}
       onReady={onReady}

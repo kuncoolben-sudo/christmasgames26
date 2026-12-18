@@ -1,7 +1,7 @@
 # Christmas Reindeer Race — Santa's Gift Rescue
 
-> 🇹🇭 **ภาษาไทย:** [README.th.md](README.th.md) (Thai translations of the README, GDD, card guide, deployment guide and Phase 6 report;
-> the English files stay authoritative).
+> 🇹🇭 **ภาษาไทย:** [README.th.md](README.th.md) (Thai translations of the README, both GDDs, card guide, deployment guide and Phase 6
+> report; the English files stay authoritative).
 
 A web-based, full-3D-cartoon educational Christmas game for classrooms. The Grinch has beaten Santa and stolen every
 present; **ten teams of reindeer** help Santa chase him and win them back through three activities —
@@ -9,13 +9,18 @@ a **Christmas Emoji Challenge** (English vocabulary with audio), **Santa's Pictu
 the **Battle of Christmas** (a shared boss with 100 HP). Pupils never touch a device: each team rotates a printed **QR
 card** to show A, B, C or D, and the teacher scans the cards with one phone.
 
+A **second game, *New Year Countdown Race***, is played with the same cards, phone, dashboard and rules: Gloomy the rain
+cloud has swallowed the town's fireworks and frozen the clock, and ten teams of blocky characters race to the clock tower
+to bring back midnight (12 + 12 + 8 questions, about an hour). The teacher picks the game when creating it
+([`docs/GDD_NEW_YEAR.md`](docs/GDD_NEW_YEAR.md)).
+
 | Screen | Route | Device |
 | --- | --- | --- |
 | Main game screen | `/display` | classroom computer / projector |
 | Teacher dashboard | `/teacher` | teacher laptop |
 | QR scanner | `/scanner` | the teacher's phone |
 | Scanner Lab | `/lab` | any phone — tries the printed cards, no game needed |
-| Story preview | `/story` | any computer — plays the opening and the ending film, no game needed |
+| Story preview | `/story` | any computer — plays the opening and the ending film of either game, no game needed |
 | Sound check | `/sounds` | any computer — plays every sound of the game, no game needed |
 
 The server is the only authority for game state; the three screens are views that send commands and render snapshots

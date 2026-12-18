@@ -1,6 +1,7 @@
 import { createRef, useCallback, useLayoutEffect, useMemo, useRef, type RefObject } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { Reindeer, type ReindeerHandle } from '../characters/Reindeer';
+import { Reindeer } from '../characters/Reindeer';
+import type { RacerComponent, RacerHandle } from '../characters/racer';
 import type { PodiumLayout, PodiumTeam } from './podium-layout';
 import { cheerPose, proudPose } from './podium-pose';
 
@@ -11,13 +12,15 @@ export interface PodiumHerdProps {
   layout: PodiumLayout;
   animate: boolean;
   still: boolean;
+  /** Who celebrates: game 1's reindeer (the default) or game 2's block characters. */
+  Racer?: RacerComponent;
 }
 
-/** The ten reindeer, each in its place from the layout, bouncing with joy (winners on the steps the most). */
-export function PodiumHerd({ teams, layout, animate, still }: PodiumHerdProps) {
+/** The ten teams, each in its place from the layout, bouncing with joy (winners on the steps the most). */
+export function PodiumHerd({ teams, layout, animate, still, Racer = Reindeer }: PodiumHerdProps) {
   const invalidate = useThree((state) => state.invalidate);
-  const handles = useMemo<RefObject<ReindeerHandle | null>[]>(
-    () => teams.map(() => createRef<ReindeerHandle>()),
+  const handles = useMemo<RefObject<RacerHandle | null>[]>(
+    () => teams.map(() => createRef<RacerHandle>()),
     [teams],
   );
   const clock = useRef(0);
@@ -25,10 +28,10 @@ export function PodiumHerd({ teams, layout, animate, still }: PodiumHerdProps) {
   const place = useCallback(
     (time: number) => {
       teams.forEach((team, index) => {
-        const reindeer = handles[index]?.current;
-        if (!reindeer) return;
+        const racer = handles[index]?.current;
+        if (!racer) return;
         const winner = layout.nobody ? false : team.rank <= 3 && team.score > 0;
-        reindeer.apply(still ? proudPose() : cheerPose(index, time, winner));
+        racer.apply(still ? proudPose() : cheerPose(index, time, winner));
       });
     },
     [teams, handles, layout, still],
@@ -55,7 +58,7 @@ export function PodiumHerd({ teams, layout, animate, still }: PodiumHerdProps) {
   return (
     <group>
       {teams.map((team, index) => (
-        <Reindeer key={team.teamId} ref={handles[index]} color={team.color} emoji={team.emoji} />
+        <Racer key={team.teamId} ref={handles[index]} color={team.color} emoji={team.emoji} />
       ))}
     </group>
   );

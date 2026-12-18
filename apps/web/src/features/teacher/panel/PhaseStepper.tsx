@@ -2,6 +2,7 @@ import type { FlowView } from '@reindeer/shared';
 import { Card } from '../../../components/Card';
 import { Icon } from '../../../components/Icon';
 import { cx } from '../../../lib/cx';
+import { useGameText } from '../../../lib/game';
 import { t } from '../../../i18n';
 import { PHASE_GROUPS, stepState, type StepState } from '../phase-groups';
 
@@ -12,12 +13,15 @@ const STEP_STYLE: Record<StepState, string> = {
 };
 
 export function PhaseStepper({ flow }: { flow: FlowView }) {
+  const text = useGameText();
   return (
     <Card heading={t('panel.stepper.heading')} headingId="stepper-heading">
       <ol className="flex flex-col gap-4">
         {PHASE_GROUPS.map((group) => (
           <li key={group.id}>
-            <h3 className="mb-2 text-base font-semibold text-ink-soft">{t(`group.${group.id}`)}</h3>
+            <h3 className="mb-2 text-base font-semibold text-ink-soft">
+              {text(`group.${group.id}`)}
+            </h3>
             <ol className="flex flex-wrap gap-2">
               {group.phases.map((phase) => {
                 const state = stepState(phase, flow.phase);

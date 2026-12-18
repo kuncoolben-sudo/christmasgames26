@@ -1,5 +1,6 @@
 import type { BossView } from '@reindeer/shared';
 import { t } from '../../i18n';
+import { useGameText } from '../../lib/game';
 
 export interface BossMeterProps {
   boss: BossView;
@@ -10,17 +11,18 @@ export interface BossMeterProps {
   shownHp?: number;
 }
 
-/** The Grinch's shared HP bar. The number is always printed next to the bar (never colour/length alone). */
+/** The boss's shared HP bar (the Grinch, or Gloomy in game 2). The number is always printed next to the bar (never colour/length alone). */
 export function BossMeter({ boss, shownHp = boss.hp }: BossMeterProps) {
+  const text = useGameText();
   const percent = boss.maxHp > 0 ? Math.round((shownHp / boss.maxHp) * 100) : 0;
   return (
     <div className="flex items-center gap-[1vw]">
       <span className="font-display text-hud-md font-semibold whitespace-nowrap text-white">
-        {t('display.boss.title')}
+        {text('display.boss.title')}
       </span>
       <div
         role="meter"
-        aria-label={t('display.boss.title')}
+        aria-label={text('display.boss.title')}
         aria-valuemin={0}
         aria-valuemax={boss.maxHp}
         aria-valuenow={shownHp}

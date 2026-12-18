@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useId, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { SESSION_TITLE_MAX_LENGTH, type SessionSummary } from '@reindeer/shared';
+import {
+  DEFAULT_GAME_ID,
+  SESSION_TITLE_MAX_LENGTH,
+  type GameId,
+  type SessionSummary,
+} from '@reindeer/shared';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
 import { Notice } from '../../components/Notice';
@@ -10,7 +15,9 @@ import { isApiClientError, isSignedOutError } from '../../lib/api';
 import { api } from '../../lib/api-client';
 import { describeError } from '../../lib/error-message';
 import { t } from '../../i18n';
+import { textFor } from '../../i18n/game-text';
 import { useSignedInTeacher, useTeacherAuth } from './auth-context';
+import { GameChoice } from './GameChoice';
 import { SessionCard } from './SessionCard';
 
 type ListState =
@@ -25,6 +32,7 @@ export default function SessionsPage() {
   const navigate = useNavigate();
   const [list, setList] = useState<ListState>({ kind: 'loading' });
   const [title, setTitle] = useState('');
+  const [game, setGame] = useState<GameId>(DEFAULT_GAME_ID);
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const titleId = useId();
@@ -61,10 +69,14 @@ export default function SessionsPage() {
     setCreating(true);
     setCreateError(null);
     try {
-      const session = await api.createSession(token, name);
+      const session = await api.createSession(token, name, game);
       void navigate(`/teacher/sessions/${session.id}`);
     } catch (failure) {
-      setCreateError(handleFailure(failure));
+      // A game server older than game 2 refuses the game it does not know as a malformed request: say what to do instead.
+      const unknownGame =
+        game !== DEFAULT_GAME_ID && isApiClientError(failure) && failure.code === 'INVALID_PAYLOAD';
+      const message = handleFailure(failure);
+      setCreateError(unknownGame ? t('teacher.sessions.new.gameUnsupported') : message);
       setCreating(false);
     }
   };
@@ -110,25 +122,34 @@ export default function SessionsPage() {
         </div>
 
         <Card heading={t('teacher.sessions.new.heading')} headingId="new-session">
-          <form onSubmit={create} className="flex flex-col gap-4 sm:flex-row sm:items-end">
-            <div className="flex flex-1 flex-col gap-2">
-              <label htmlFor={titleId} className="font-display text-lg font-semibold">
-                {t('teacher.sessions.new.label')}
-              </label>
-              <input
-                id={titleId}
-                type="text"
-                value={title}
-                maxLength={SESSION_TITLE_MAX_LENGTH}
-                placeholder={t('teacher.sessions.new.placeholder')}
-                onChange={(event) => setTitle(event.target.value)}
-                disabled={creating}
-                className="clay-inset min-h-12 w-full border-edge bg-white px-4 text-lg text-ink placeholder:text-ink-soft"
-              />
+          <form onSubmit={create} className="flex flex-col gap-5">
+            <GameChoice value={game} onChange={setGame} disabled={creating} />
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
+              <div className="flex flex-1 flex-col gap-2">
+                <label htmlFor={titleId} className="font-display text-lg font-semibold">
+                  {t('teacher.sessions.new.label')}
+                </label>
+                <input
+                  id={titleId}
+                  type="text"
+                  value={title}
+                  maxLength={SESSION_TITLE_MAX_LENGTH}
+                  placeholder={textFor(game)('teacher.sessions.new.placeholder')}
+                  onChange={(event) => setTitle(event.target.value)}
+                  disabled={creating}
+                  className="clay-inset min-h-12 w-full border-edge bg-white px-4 text-lg text-ink placeholder:text-ink-soft"
+                />
+              </div>
+              <Button
+                type="submit"
+                size="lg"
+                icon="plus"
+                loading={creating}
+                disabled={!title.trim()}
+              >
+                {creating ? t('teacher.sessions.new.submitting') : t('teacher.sessions.new.submit')}
+              </Button>
             </div>
-            <Button type="submit" size="lg" icon="plus" loading={creating} disabled={!title.trim()}>
-              {creating ? t('teacher.sessions.new.submitting') : t('teacher.sessions.new.submit')}
-            </Button>
           </form>
           {createError ? (
             <Notice tone="error" className="mt-4">

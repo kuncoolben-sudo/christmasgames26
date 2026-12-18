@@ -106,6 +106,9 @@ export const en = {
   'teacher.sessions.new.heading': 'Start a new game',
   'teacher.sessions.new.label': 'Game name',
   'teacher.sessions.new.placeholder': 'e.g. Class 5/2 Christmas party',
+  'teacher.sessions.new.game': 'Which game?',
+  'teacher.sessions.new.gameUnsupported':
+    'The game server does not know this game yet. Update it (on Render: Manual Deploy), then try again.',
   'teacher.sessions.new.submit': 'Create game',
   'teacher.sessions.new.submitting': 'Creating…',
   'teacher.sessions.open': 'Open',
@@ -236,6 +239,15 @@ export const en = {
   'panel.events.empty': 'Nothing has happened yet.',
   'panel.failure.title': 'This control panel has stopped',
   'panel.failure.signIn': 'Sign in again',
+
+  // ---- the two games (docs/GDD.md, docs/GDD_NEW_YEAR.md) ---------------------------------------------------------
+  'game.name.christmas': 'Christmas Reindeer Race',
+  'game.name.new_year': 'New Year Countdown Race',
+  'game.short.christmas': 'Christmas',
+  'game.short.new_year': 'New Year',
+  'game.blurb.christmas': 'Reindeer chase the Grinch · 10 + 10 + 5 questions · about 50 minutes',
+  'game.blurb.new_year':
+    'Block teams race to the clock tower · 12 + 12 + 8 questions · about 60 minutes',
 
   'group.start': 'Opening',
   'group.emoji': 'Christmas Emoji Challenge',
@@ -385,6 +397,7 @@ export const en = {
     'Watch the opening and the closing films as the class will see them, on ten sample reindeer. Nothing here changes a game.',
   'story.page.back': 'Back to the start page',
   'story.page.controls': 'Film controls',
+  'story.page.game': 'Game',
   'story.page.film': 'Film',
   'story.page.film.intro': 'Opening: the Grinch steals the presents',
   'story.page.film.ending-beaten': 'Ending: the Grinch was beaten',

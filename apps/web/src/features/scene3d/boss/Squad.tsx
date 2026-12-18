@@ -1,7 +1,8 @@
 import { createRef, useCallback, useLayoutEffect, useMemo, useRef, type RefObject } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import type { PublicTeamView } from '@reindeer/shared';
-import { Reindeer, type ReindeerHandle } from '../characters/Reindeer';
+import { Reindeer } from '../characters/Reindeer';
+import type { RacerComponent, RacerHandle } from '../characters/racer';
 import { standing } from '../characters/pose';
 import type { BattleDirector } from './BattleDirector';
 import type { BattlePlan } from './battle';
@@ -17,13 +18,15 @@ export interface SquadProps {
   director: BattleDirector;
   animate: boolean;
   still: boolean;
+  /** Who stands in the arc: game 1's reindeer (the default) or game 2's block characters. */
+  Racer?: RacerComponent;
 }
 
-/** The ten reindeer in their arc: they breathe while they wait and rear up as they throw (or cheer). */
-export function Squad({ teams, plan, director, animate, still }: SquadProps) {
+/** The ten teams in their arc: they breathe while they wait and rear up (or throw up their arms) as they throw or cheer. */
+export function Squad({ teams, plan, director, animate, still, Racer = Reindeer }: SquadProps) {
   const invalidate = useThree((state) => state.invalidate);
-  const handles = useMemo<RefObject<ReindeerHandle | null>[]>(
-    () => teams.map(() => createRef<ReindeerHandle>()),
+  const handles = useMemo<RefObject<RacerHandle | null>[]>(
+    () => teams.map(() => createRef<RacerHandle>()),
     [teams],
   );
   const times = useMemo(() => (plan ? throwTimes(plan) : new Map<string, number>()), [plan]);
@@ -32,10 +35,10 @@ export function Squad({ teams, plan, director, animate, still }: SquadProps) {
   const place = useCallback(
     (time: number, round: number) => {
       teams.forEach((team, index) => {
-        const reindeer = handles[index]?.current;
-        if (!reindeer) return;
+        const racer = handles[index]?.current;
+        if (!racer) return;
         const pulse = throwPulse(times.get(team.id) ?? null, round);
-        reindeer.apply(
+        racer.apply(
           standing({
             idle: time * 1.7 + index * 0.9,
             cheer: pulse * 0.85,
@@ -48,7 +51,7 @@ export function Squad({ teams, plan, director, animate, still }: SquadProps) {
     [teams, handles, times],
   );
 
-  // Put every reindeer in its place once; they never move from there.
+  // Put every team in its place once; they never move from there.
   useLayoutEffect(() => {
     teams.forEach((_team, index) => {
       const root = handles[index]?.current?.root;
@@ -70,7 +73,7 @@ export function Squad({ teams, plan, director, animate, still }: SquadProps) {
   return (
     <group>
       {teams.map((team, index) => (
-        <Reindeer key={team.id} ref={handles[index]} color={team.color} emoji={team.emoji} />
+        <Racer key={team.id} ref={handles[index]} color={team.color} emoji={team.emoji} />
       ))}
     </group>
   );

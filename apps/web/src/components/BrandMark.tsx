@@ -1,5 +1,5 @@
 import { cx } from '../lib/cx';
-import { t } from '../i18n';
+import { useGameText } from '../lib/game';
 
 export interface BrandMarkProps {
   /** `night` is for the dark projector surface. */
@@ -8,7 +8,9 @@ export interface BrandMarkProps {
   className?: string;
 }
 
+/** The school's logo and the game's title: the title of the game the screen shows (`GameProvider`), game 1 elsewhere. */
 export function BrandMark({ surface = 'snow', size = 'md', className }: BrandMarkProps) {
+  const text = useGameText();
   const large = size === 'lg';
   return (
     <div className={cx('flex items-center gap-3', className)}>
@@ -30,7 +32,7 @@ export function BrandMark({ surface = 'snow', size = 'md', className }: BrandMar
             surface === 'night' ? 'text-white' : 'text-ink',
           )}
         >
-          {t('app.title')}
+          {text('app.title')}
         </span>
         <span
           className={cx(
@@ -39,7 +41,7 @@ export function BrandMark({ surface = 'snow', size = 'md', className }: BrandMar
             surface === 'night' ? 'text-ice-400' : 'text-ink-soft',
           )}
         >
-          {t('app.subtitle')}
+          {text('app.subtitle')}
         </span>
       </span>
     </div>

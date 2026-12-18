@@ -1,4 +1,11 @@
-import { RACE_TRACK_LENGTH, TEAM_COUNT } from '@reindeer/shared';
+import {
+  ACTIVITY_IDS,
+  GAME_QUESTION_COUNTS,
+  RACE_TRACK_LENGTH,
+  raceUnitsPerCorrect,
+  TEAM_COUNT,
+  type GameId,
+} from '@reindeer/shared';
 import {
   fitCameraToBox,
   projectedExtent as projectedExtentOf,
@@ -26,8 +33,24 @@ export const TRACK_FINISH_X = 8.2;
 export const TRACK_MARGIN = 1.7;
 /** World units per track unit. */
 export const WORLD_PER_TRACK_UNIT = (TRACK_FINISH_X - TRACK_START_X) / RACE_TRACK_LENGTH;
-/** The checkpoints that end the first and the second leg of a perfect team (every question 4 units). */
-export const CHECKPOINTS = [40, 80] as const;
+/**
+ * Where a team with every answer right stands at the end of each leg but the last: the gold bands across the track. Game 1
+ * (10 + 10 questions, 4 units each): 40 and 80; game 2 (12 + 12, 3.125 units each): 37.5 and 75.
+ */
+export function checkpointsFor(game: GameId): number[] {
+  const counts: Record<string, number> = GAME_QUESTION_COUNTS[game];
+  const step = raceUnitsPerCorrect(game);
+  const marks: number[] = [];
+  let questions = 0;
+  for (const activity of ACTIVITY_IDS.slice(0, -1)) {
+    questions += counts[activity] ?? 0;
+    marks.push(questions * step);
+  }
+  return marks;
+}
+
+/** The checkpoints of game 1. */
+export const CHECKPOINTS = checkpointsFor('christmas');
 
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
 

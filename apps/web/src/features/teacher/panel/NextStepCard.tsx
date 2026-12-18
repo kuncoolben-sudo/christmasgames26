@@ -6,6 +6,7 @@ import { Card } from '../../../components/Card';
 import { ConfirmDialog } from '../../../components/ConfirmDialog';
 import { Notice } from '../../../components/Notice';
 import { describeError } from '../../../lib/error-message';
+import { useGameText } from '../../../lib/game';
 import type { CommandResult } from '../../../lib/realtime';
 import { t } from '../../../i18n';
 import { phaseLabel } from '../phase-groups';
@@ -41,6 +42,7 @@ export function NextStepCard({
   const [pending, setPending] = useState<Action | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirmingEnd, setConfirmingEnd] = useState(false);
+  const text = useGameText();
 
   const allowed = new Set(view.allowedCommands);
   const { flow } = view;
@@ -71,7 +73,7 @@ export function NextStepCard({
       <div className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center gap-2">
           <p className="font-display text-xl text-ink" data-testid="current-phase">
-            {phaseLabel(flow.phase)}
+            {phaseLabel(flow.phase, text)}
           </p>
           {flow.question ? (
             <Badge tone="info" icon="clock">

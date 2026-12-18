@@ -1,4 +1,5 @@
-import { endingScript, INTRO_SCRIPT } from '../cinematics/scripts';
+import { DEFAULT_GAME_ID, isGameId, type GameId } from '@reindeer/shared';
+import { filmScript } from '../cinematics/scripts';
 import type { CinematicScript } from '../cinematics/script';
 
 /** The three films the preview can play: the opening, and the ending in either of its two tellings. */
@@ -8,6 +9,8 @@ export type FilmChoice = (typeof FILM_CHOICES)[number];
 export type PreviewAspect = '16:9' | '4:3';
 
 export interface PreviewQuery {
+  /** Whose films: game 1's (Christmas) or game 2's (New Year). */
+  game: GameId;
   film: FilmChoice;
   /** A shot to open on: its number (from 1) or its id. `null` = the start of the film. */
   shot: string | null;
@@ -24,14 +27,14 @@ export interface PreviewQuery {
   aspect: PreviewAspect;
 }
 
-export function scriptFor(film: FilmChoice): CinematicScript {
+export function scriptFor(game: GameId, film: FilmChoice): CinematicScript {
   switch (film) {
     case 'intro':
-      return INTRO_SCRIPT;
+      return filmScript(game, 'intro');
     case 'ending-beaten':
-      return endingScript('beaten');
+      return filmScript(game, 'ending', 'beaten');
     case 'ending-worn-out':
-      return endingScript('worn-out');
+      return filmScript(game, 'ending', 'worn-out');
   }
 }
 
@@ -44,7 +47,8 @@ function seconds(value: string | null): number | null {
 const flag = (value: string | null) => value === '1' || value === 'true';
 
 /**
- * Reads the page's address: `?film=intro|ending&variant=beaten|worn-out&shot=3&at=2.5&still=1&play=1&chrome=0&aspect=4:3`.
+ * Reads the page's address:
+ * `?game=christmas|new_year&film=intro|ending&variant=beaten|worn-out&shot=3&at=2.5&still=1&play=1&chrome=0&aspect=4:3`.
  * Anything that makes no sense is ignored, never an error: the page must open whatever was typed.
  */
 export function parsePreviewQuery(search: string): PreviewQuery {
@@ -58,7 +62,9 @@ export function parsePreviewQuery(search: string): PreviewQuery {
         : 'ending-beaten'
       : (FILM_CHOICES.find((c) => c === film) ?? 'intro');
   const shot = params.get('shot');
+  const game = params.get('game');
   return {
+    game: game !== null && isGameId(game) ? game : DEFAULT_GAME_ID,
     film: choice,
     shot: shot && shot.trim() !== '' ? shot.trim() : null,
     at: seconds(params.get('at')),

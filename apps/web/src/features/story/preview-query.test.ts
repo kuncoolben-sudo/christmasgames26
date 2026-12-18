@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { INTRO_SCRIPT } from '../cinematics/scripts';
+import { INTRO_SCRIPT, NEW_YEAR_INTRO_SCRIPT } from '../cinematics/scripts';
 import { shotStarts } from '../cinematics/script';
 import { openingTime, parsePreviewQuery, scriptFor } from './preview-query';
 
 describe('the story preview address', () => {
   it('opens the opening film, with the controls, in 16:9, when nothing is asked', () => {
     expect(parsePreviewQuery('')).toEqual({
+      game: 'christmas',
       film: 'intro',
       shot: null,
       at: null,
@@ -20,9 +21,10 @@ describe('the story preview address', () => {
   it('reads every setting', () => {
     expect(
       parsePreviewQuery(
-        '?film=ending&variant=worn-out&shot=heart&at=2.5&still=1&play=1&chrome=0&aspect=4:3',
+        '?game=new_year&film=ending&variant=worn-out&shot=heart&at=2.5&still=1&play=1&chrome=0&aspect=4:3',
       ),
     ).toEqual({
+      game: 'new_year',
       film: 'ending-worn-out',
       shot: 'heart',
       at: 2.5,
@@ -88,9 +90,18 @@ describe('the story preview address', () => {
     });
   });
 
-  it('has a script for each film', () => {
-    expect(scriptFor('intro').id).toBe('intro');
-    expect(scriptFor('ending-beaten').id).toBe('ending');
-    expect(scriptFor('ending-worn-out').id).toBe('ending');
+  it('has a script for each film of each game', () => {
+    for (const game of ['christmas', 'new_year'] as const) {
+      expect(scriptFor(game, 'intro').id).toBe('intro');
+      expect(scriptFor(game, 'ending-beaten').id).toBe('ending');
+      expect(scriptFor(game, 'ending-worn-out').id).toBe('ending');
+    }
+    expect(scriptFor('christmas', 'intro')).toBe(INTRO_SCRIPT);
+    expect(scriptFor('new_year', 'intro')).toBe(NEW_YEAR_INTRO_SCRIPT);
+  });
+
+  it("opens game 2's films when the address asks, and game 1's for anything else", () => {
+    expect(parsePreviewQuery('?game=new_year&film=ending').game).toBe('new_year');
+    expect(parsePreviewQuery('?game=easter').game).toBe('christmas');
   });
 });

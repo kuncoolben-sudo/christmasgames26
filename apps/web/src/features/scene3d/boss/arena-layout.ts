@@ -1,6 +1,7 @@
 import { TEAM_COUNT } from '@reindeer/shared';
 import { fitCameraToBox, type CameraPlan, type ShownBox } from '../core/camera-fit';
 import type { Vec3 } from '../core/geometry';
+import { GLOOMY_RIG } from '../characters/gloomy-geometry';
 import { GRINCH_RIG } from '../characters/grinch-geometry';
 
 /**
@@ -45,6 +46,19 @@ export const GRINCH_CHEST: Vec3 = [GRINCH_SPOT[0], GRINCH_RIG.chestY, GRINCH_SPO
 /** Above his hat: where the damage numbers float up from. */
 export const GRINCH_TOP: Vec3 = [GRINCH_SPOT[0], GRINCH_RIG.topY + 0.2, GRINCH_SPOT[2]];
 
+/** Game 2: Gloomy floats over the same spot as the Grinch; the fireworks burst on the middle of his front … */
+export const GLOOMY_TARGET: Vec3 = [
+  GRINCH_SPOT[0],
+  GLOOMY_RIG.floatY,
+  GRINCH_SPOT[2] + GLOOMY_RIG.faceZ - 0.05,
+];
+/** … and the numbers float up from above his highest puff. */
+export const GLOOMY_TOP: Vec3 = [
+  GRINCH_SPOT[0],
+  GLOOMY_RIG.floatY + GLOOMY_RIG.top + 0.3,
+  GRINCH_SPOT[2],
+];
+
 /** A point `u` (0 … 1) of the way from `from` to `to`, lifted into an arc `height` high in the middle. */
 export function arcPoint(from: Vec3, to: Vec3, u: number, height: number): Vec3 {
   return [
@@ -52,6 +66,15 @@ export function arcPoint(from: Vec3, to: Vec3, u: number, height: number): Vec3 
     from[1] + (to[1] - from[1]) * u + height * 4 * u * (1 - u),
     from[2] + (to[2] - from[2]) * u,
   ];
+}
+
+/** Which way something flying along `arcPoint` is heading at `u`: a unit vector (a rocket points along it). */
+export function arcDirection(from: Vec3, to: Vec3, u: number, height: number): Vec3 {
+  const x = to[0] - from[0];
+  const y = to[1] - from[1] + height * 4 * (1 - 2 * u);
+  const z = to[2] - from[2];
+  const length = Math.hypot(x, y, z) || 1;
+  return [x / length, y / length, z / length];
 }
 
 /** What the camera must always show: the whole arc of reindeer, the Grinch from his feet to his hat, and the floating numbers. */

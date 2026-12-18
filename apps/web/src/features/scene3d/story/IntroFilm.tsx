@@ -1,5 +1,5 @@
 import type { PublicTeamView } from '@reindeer/shared';
-import { t } from '../../../i18n';
+import { textFor } from '../../../i18n/game-text';
 import type { StoryDirector } from '../../cinematics/director';
 import { INTRO_SCRIPT, type EndingVariant } from '../../cinematics/scripts';
 import { INTRO } from './choreography/intro';
@@ -31,7 +31,7 @@ export function IntroFilm({
 }: FilmProps) {
   return (
     <StoryStage
-      label={t('story.intro.label')}
+      label={textFor('christmas')('story.intro.label')}
       script={INTRO_SCRIPT}
       director={director}
       paused={paused}

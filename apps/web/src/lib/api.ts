@@ -1,4 +1,5 @@
 import {
+  DEFAULT_GAME_ID,
   apiErrorBodySchema,
   loginResponseSchema,
   pairingResponseSchema,
@@ -8,6 +9,7 @@ import {
   type CreateTeacherRequest,
   type DeviceRole,
   type ErrorCode,
+  type GameId,
   type HealthResponse,
   type LoginRequest,
   type LoginResponse,
@@ -63,7 +65,11 @@ export interface ApiClient {
   health(): Promise<HealthResponse>;
   login(request: LoginRequest): Promise<LoginResponse>;
   listSessions(token: string): Promise<SessionSummary[]>;
-  createSession(token: string, title: string): Promise<SessionSummary>;
+  /**
+   * Creates a game of `game` (game 1, Christmas, when left out). Game 1 is asked for without naming it, so a game server
+   * older than game 2 still accepts the request.
+   */
+  createSession(token: string, title: string, game?: GameId): Promise<SessionSummary>;
   /** Deletes an ended game (finished or ended early) with everything stored about it. */
   deleteSession(token: string, sessionId: string): Promise<void>;
   issuePairingCode(token: string, sessionId: string, role: DeviceRole): Promise<PairingResponse>;
@@ -174,13 +180,13 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     listSessions: async (token) =>
       (await request({ method: 'GET', path: '/sessions', token, schema: sessionListSchema }))
         .sessions,
-    createSession: async (token, title) =>
+    createSession: async (token, title, game = DEFAULT_GAME_ID) =>
       (
         await request({
           method: 'POST',
           path: '/sessions',
           token,
-          body: { title },
+          body: game === DEFAULT_GAME_ID ? { title } : { title, game },
           schema: sessionOneSchema,
         })
       ).session,

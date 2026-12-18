@@ -1,10 +1,12 @@
 import type { AuditEventView } from '@reindeer/shared';
 import { Card } from '../../../components/Card';
+import { useGameText } from '../../../lib/game';
 import { formatClockTime } from '../../../lib/time';
 import { t } from '../../../i18n';
 import { describeEvent } from '../events';
 
 export function EventFeed({ events }: { events: readonly AuditEventView[] }) {
+  const text = useGameText();
   const newestFirst = [...events].sort((a, b) => b.id - a.id);
   return (
     <Card heading={t('panel.events.heading')} headingId="events-heading">
@@ -26,7 +28,7 @@ export function EventFeed({ events }: { events: readonly AuditEventView[] }) {
               <time dateTime={event.at} className="font-mono text-base text-ink-soft tabular-nums">
                 {formatClockTime(event.at)}
               </time>
-              <span className="min-w-0 flex-1 text-lg">{describeEvent(event)}</span>
+              <span className="min-w-0 flex-1 text-lg">{describeEvent(event, text)}</span>
               <span className="text-base text-ink-soft">{t(`role.${event.actorRole}`)}</span>
             </li>
           ))}

@@ -1,13 +1,14 @@
 import { useState } from 'react';
-import type { DisplayView, Phase } from '@reindeer/shared';
+import { DEFAULT_GAME_ID, type DisplayView, type Phase } from '@reindeer/shared';
 import { BrandMark } from '../../components/BrandMark';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { ConnectionBadge } from '../../components/ConnectionBadge';
+import { GameProvider } from '../../components/GameProvider';
 import { Icon } from '../../components/Icon';
 import { Notice } from '../../components/Notice';
 import { cx } from '../../lib/cx';
 import type { RealtimeSnapshot } from '../../lib/realtime';
-import { STORY_VIDEOS } from '../cinematics/scripts';
+import { storyVideoFor } from '../cinematics/scripts';
 import { StoryVideoFilm, type StoryVideoStatus } from '../cinematics/StoryVideoFilm';
 import { StoryCaptions } from '../cinematics/StoryCaptions';
 import { useStory } from '../cinematics/use-story';
@@ -15,6 +16,7 @@ import { useBattle } from '../scene3d/boss/use-battle';
 import { sceneForPhase } from '../scene3d/scene-manager';
 import { SceneHost, type SceneStatus } from '../scene3d/SceneHost';
 import { t } from '../../i18n';
+import { textFor } from '../../i18n/game-text';
 import { bannerFor } from './banner';
 import { BossMeter } from './BossMeter';
 import { PauseOverlay } from './PauseOverlay';
@@ -41,6 +43,8 @@ export function DisplayScreen({ state, onUnpair }: DisplayScreenProps) {
   const [confirmingUnpair, setConfirmingUnpair] = useState(false);
   const view = state.view;
   const live = state.status === 'connected';
+  // Everything on the projector speaks in the words of the game being played (game 1 until the first view arrives).
+  const game = view?.game ?? DEFAULT_GAME_ID;
   const { director, shownHp } = useBattle(view);
   // The music of the phase and a sound for what happens on the screen (the sound itself waits for "Enable sound").
   useSoundtrack(view, director);
@@ -50,11 +54,12 @@ export function DisplayScreen({ state, onUnpair }: DisplayScreenProps) {
   // their sounds and words go on whatever happens to the 3D.
   const [sceneStatus, setSceneStatus] = useState<SceneStatus>('loading');
   const sceneId = view ? sceneForPhase(view.flow.phase) : null;
-  // The opening and the ending are videos, unless one cannot be loaded (then the 3D film tells it, as before).
+  // Game 1's opening and ending are videos, unless one cannot be loaded (then the 3D film tells it, as before); game 2's
+  // are 3D films.
   const [videoStatus, setVideoStatus] = useState<StoryVideoStatus>('loading');
   const [failedVideos, setFailedVideos] = useState<ReadonlySet<string>>(() => new Set());
   const filmId = sceneId === 'intro' || sceneId === 'ending' ? sceneId : null;
-  const storyVideo = filmId && !failedVideos.has(filmId) ? STORY_VIDEOS[filmId] : null;
+  const storyVideo = filmId && !failedVideos.has(filmId) ? storyVideoFor(game, filmId) : null;
   // The video keeps the latest of this in a ref, so it need not be the same function from one render to the next.
   const handleVideoStatus = (status: StoryVideoStatus) => {
     setVideoStatus(status);
@@ -81,94 +86,99 @@ export function DisplayScreen({ state, onUnpair }: DisplayScreenProps) {
     (sceneId === 'race' || sceneId === 'podium' || filmPlaying);
 
   return (
-    <div className="surface-night relative flex h-dvh flex-col gap-[1vw] overflow-hidden bg-night-900 p-[1.4vw] text-white">
-      <header className="grid grid-cols-[minmax(0,1fr)_minmax(0,2.2fr)_minmax(0,1fr)] items-start gap-[1vw]">
-        <BrandMark surface="night" />
-        {view ? (
-          <PhaseBanner banner={bannerFor(view.flow)} compact={view.activeQuestion !== null} />
-        ) : (
-          <div />
-        )}
-        <div className="flex flex-col items-end gap-2">
-          <ConnectionBadge state={state} />
-          <SoundControl />
-          <button
-            type="button"
-            onClick={() => setConfirmingUnpair(true)}
-            className="min-h-11 cursor-pointer rounded-clay-sm px-3 text-hud-xs text-ice-400 underline underline-offset-4"
-          >
-            {t('pair.unpair')}
-          </button>
-        </div>
-      </header>
-
-      {view && !live ? (
-        <Notice tone="warn" className="mx-auto w-full max-w-3xl">
-          {t('display.reconnecting')}
-        </Notice>
-      ) : null}
-
-      <main
-        className={cx(
-          'relative min-h-0 flex-1',
-          splitWithArena && 'grid grid-cols-[minmax(0,54fr)_minmax(0,46fr)] gap-[1vw]',
-        )}
-      >
-        {/* The scene keeps its place in this list, so the arena is not rebuilt when the question appears beside it. */}
-        {question ? <QuestionStage question={question} /> : null}
-        {view && !questionOnly && storyVideo ? (
-          <StoryVideoFilm
-            key={storyVideo.id}
-            video={storyVideo}
-            director={story}
-            onStatusChange={handleVideoStatus}
-          />
-        ) : null}
-        {view && !questionOnly && !storyVideo ? (
-          <SceneHost
-            view={view}
-            battle={director}
-            story={story}
-            onFailedChange={setSceneFailed}
-            onStatusChange={setSceneStatus}
-          />
-        ) : null}
-        {filmPlaying ? <StoryCaptions director={story} /> : null}
-        {view ? null : (
-          <div
-            role="status"
-            className="grid size-full place-items-center rounded-clay border-3 border-night-700 bg-night-800"
-          >
-            <p className="flex items-center gap-4 font-display text-hud-lg text-white">
-              <Icon name="loader" className="size-[1.2em] animate-spin" />
-              {t('display.connecting')}
-            </p>
+    <GameProvider game={game}>
+      <div className="surface-night relative flex h-dvh flex-col gap-[1vw] overflow-hidden bg-night-900 p-[1.4vw] text-white">
+        <header className="grid grid-cols-[minmax(0,1fr)_minmax(0,2.2fr)_minmax(0,1fr)] items-start gap-[1vw]">
+          <BrandMark surface="night" />
+          {view ? (
+            <PhaseBanner
+              banner={bannerFor(view.flow, textFor(game))}
+              compact={view.activeQuestion !== null}
+            />
+          ) : (
+            <div />
+          )}
+          <div className="flex flex-col items-end gap-2">
+            <ConnectionBadge state={state} />
+            <SoundControl />
+            <button
+              type="button"
+              onClick={() => setConfirmingUnpair(true)}
+              className="min-h-11 cursor-pointer rounded-clay-sm px-3 text-hud-xs text-ice-400 underline underline-offset-4"
+            >
+              {t('pair.unpair')}
+            </button>
           </div>
-        )}
-      </main>
+        </header>
 
-      {view ? (
-        <footer className="flex flex-col gap-[0.8vw]">
-          {BOSS_PHASES.includes(view.flow.phase) ? (
-            <BossMeter boss={view.boss} shownHp={shownHp ?? view.boss.hp} />
+        {view && !live ? (
+          <Notice tone="warn" className="mx-auto w-full max-w-3xl">
+            {t('display.reconnecting')}
+          </Notice>
+        ) : null}
+
+        <main
+          className={cx(
+            'relative min-h-0 flex-1',
+            splitWithArena && 'grid grid-cols-[minmax(0,54fr)_minmax(0,46fr)] gap-[1vw]',
+          )}
+        >
+          {/* The scene keeps its place in this list, so the arena is not rebuilt when the question appears beside it. */}
+          {question ? <QuestionStage question={question} /> : null}
+          {view && !questionOnly && storyVideo ? (
+            <StoryVideoFilm
+              key={storyVideo.id}
+              video={storyVideo}
+              director={story}
+              onStatusChange={handleVideoStatus}
+            />
           ) : null}
-          {platesOnScene ? null : <TeamStrip teams={view.teams} question={view.activeQuestion} />}
-        </footer>
-      ) : null}
+          {view && !questionOnly && !storyVideo ? (
+            <SceneHost
+              view={view}
+              battle={director}
+              story={story}
+              onFailedChange={setSceneFailed}
+              onStatusChange={setSceneStatus}
+            />
+          ) : null}
+          {filmPlaying ? <StoryCaptions director={story} /> : null}
+          {view ? null : (
+            <div
+              role="status"
+              className="grid size-full place-items-center rounded-clay border-3 border-night-700 bg-night-800"
+            >
+              <p className="flex items-center gap-4 font-display text-hud-lg text-white">
+                <Icon name="loader" className="size-[1.2em] animate-spin" />
+                {t('display.connecting')}
+              </p>
+            </div>
+          )}
+        </main>
 
-      {view?.flow.paused ? <PauseOverlay /> : null}
+        {view ? (
+          <footer className="flex flex-col gap-[0.8vw]">
+            {BOSS_PHASES.includes(view.flow.phase) ? (
+              <BossMeter boss={view.boss} shownHp={shownHp ?? view.boss.hp} />
+            ) : null}
+            {platesOnScene ? null : <TeamStrip teams={view.teams} question={view.activeQuestion} />}
+          </footer>
+        ) : null}
 
-      <ConfirmDialog
-        open={confirmingUnpair}
-        title={t('display.unpair.title')}
-        body={t('display.unpair.body')}
-        confirmLabel={t('display.unpair.confirm')}
-        onCancel={() => setConfirmingUnpair(false)}
-        onConfirm={() => {
-          setConfirmingUnpair(false);
-          onUnpair();
-        }}
-      />
-    </div>
+        {view?.flow.paused ? <PauseOverlay /> : null}
+
+        <ConfirmDialog
+          open={confirmingUnpair}
+          title={t('display.unpair.title')}
+          body={t('display.unpair.body')}
+          confirmLabel={t('display.unpair.confirm')}
+          onCancel={() => setConfirmingUnpair(false)}
+          onConfirm={() => {
+            setConfirmingUnpair(false);
+            onUnpair();
+          }}
+        />
+      </div>
+    </GameProvider>
   );
 }

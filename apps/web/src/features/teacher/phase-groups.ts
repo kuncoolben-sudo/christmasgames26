@@ -1,5 +1,5 @@
 import { PHASES, type Phase } from '@reindeer/shared';
-import { t } from '../../i18n';
+import type { Translate } from '../../i18n/game-text';
 
 export type GroupId = 'start' | 'emoji' | 'picture' | 'boss' | 'finale';
 
@@ -21,13 +21,16 @@ export function groupOf(phase: Phase): PhaseGroup {
   return PHASE_GROUPS.find((group) => group.phases.includes(phase)) ?? PHASE_GROUPS[0]!;
 }
 
-/** "Christmas Emoji Challenge · Questions" — unambiguous out of context (event feed, games list). */
-export function phaseLabel(phase: Phase): string {
+/**
+ * "Christmas Emoji Challenge · Questions" — unambiguous out of context (event feed, games list). `text` is the words of the
+ * game it belongs to (`textFor(game)`): the activities have other names in game 2.
+ */
+export function phaseLabel(phase: Phase, text: Translate): string {
   const group = groupOf(phase);
-  const title = t(`phase.${phase}.title`);
+  const title = text(`phase.${phase}.title`);
   return group.id === 'start' || group.id === 'finale'
     ? title
-    : `${t(`group.${group.id}`)} · ${title}`;
+    : `${text(`group.${group.id}`)} · ${title}`;
 }
 
 export type StepState = 'done' | 'current' | 'upcoming';
