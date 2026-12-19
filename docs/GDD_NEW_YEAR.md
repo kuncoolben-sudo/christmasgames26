@@ -7,8 +7,8 @@
 >
 > **Status:** built and tested: the server side (the game of a session, its questions and race, the database, the sample
 > content and pictures), the dashboard's choice of game, the New Year screens, the blocky 3D world, both films, and a whole
-> game played in real browsers (`npm run e2e`). The characters and the town are code-built stand-ins, both films are 3D
-> (AI-made videos of both are on the test page `/story-test` only) and the sound is game 1's pack ([ARCHITECTURE.md §9](ARCHITECTURE.md)); game 2 has
+> game played in real browsers (`npm run e2e`). The characters and the town are code-built stand-ins, both films are
+> AI-made videos (with the 3D films as the fallback) and the sound is game 1's pack ([ARCHITECTURE.md §9](ARCHITECTURE.md)); game 2 has
 > not been played in a classroom yet.
 
 ## 1. Overview
@@ -100,7 +100,7 @@ teacher can reopen, Gloomy's HP is shared, starts at **100** and loses **10 per 
 
 An opening and an ending film of about a minute each, in seven shots with English and Thai captions, played like game 1's
 ([GDD.md §10](GDD.md)): the teacher can leave a film at any moment, and the preview page `/story?game=new_year` plays
-either film from any shot. Both are **drawn in 3D** in the blocky world. AI-made videos of both films (`/story/new-year-intro.mp4`, `/story/new-year-ending.mp4`) play only on the test page `/story-test`, with the captions on the shot starts measured on each file; the game does not play them yet (N3). In the opening video the dark-town shot (36–43 s) came out shrunk inside black borders; it is replaced by its first frame, filled to the edges, slowly pushed in and darkened as the lights go out. In the ending video the model put a cross on top of the clock tower; it is painted out frame by frame with the sky around it (a soft patch remains where fireworks burst behind it). Their heaviest
+either film from any shot. The game plays both as **AI-made videos** (`/story/new-year-intro.mp4`, `/story/new-year-ending.mp4`), with the captions on the shot starts measured on each file and the video's own sound; if a video cannot load, the same film is **drawn in 3D** in the blocky world, as the story preview `/story` always does (N3). In the opening video the dark-town shot (36–43 s) came out shrunk inside black borders; it is replaced by its first frame, filled to the edges, slowly pushed in and darkened as the lights go out. In the ending video the model put a cross on top of the clock tower; it is painted out frame by frame with the sky around it (a soft patch remains where fireworks burst behind it). Their heaviest
 moments stay far inside the 3D budget of 150 000 triangles and 400 draw calls: 37 952 / 215 in the opening, 42 310 / 218 in
 the ending.
 
@@ -125,4 +125,4 @@ As [GDD.md §11](GDD.md), with these counts: **12 / 12 / 8** questions in `conte
 | --- | --- | --- |
 | N1 | Real questions and pictures for game 2 | sample content and generated sample pictures |
 | N2 | New Year music instead of the Christmas pack (sleigh bells) | the Christmas sound pack |
-| N3 | AI videos for the two films | the 3D films; the two videos are on `/story-test` only until the owner approves them |
+| N3 | AI videos for the two films | approved by the owner: the game plays the videos, the 3D films are the fallback |

@@ -125,7 +125,7 @@ describe('VideoTestPage', () => {
     });
   });
 
-  describe("game 2's videos (only on this page)", () => {
+  describe("game 2's videos", () => {
     it('plays the New Year opening with its captions and links to its 3D film', () => {
       const { video, at } = setup('/story-test?film=new-year-intro');
       expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(

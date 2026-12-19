@@ -6,6 +6,8 @@ import { endingVideoScript, ENDING_VIDEO } from './ending-video';
 import { INTRO_VIDEO, INTRO_VIDEO_SCRIPT } from './intro-video';
 import { newYearEndingScript } from './new-year-ending';
 import { NEW_YEAR_INTRO_SCRIPT } from './new-year-intro';
+import { NEW_YEAR_ENDING_VIDEO, newYearEndingVideoScript } from './new-year-ending-video';
+import { NEW_YEAR_INTRO_VIDEO, NEW_YEAR_INTRO_VIDEO_SCRIPT } from './new-year-intro-video';
 import type { StoryVideo } from './story-video';
 
 export { ENDING_SHOT_IDS, endingScript, type EndingShotId, type EndingVariant } from './ending';
@@ -18,6 +20,18 @@ export {
   endingVideoScript,
 } from './ending-video';
 export { retimeForVideo, type StoryVideo } from './story-video';
+export {
+  NEW_YEAR_ENDING_VIDEO,
+  NEW_YEAR_ENDING_VIDEO_SHOT_STARTS,
+  NEW_YEAR_ENDING_VIDEO_SRC,
+  newYearEndingVideoScript,
+} from './new-year-ending-video';
+export {
+  NEW_YEAR_INTRO_VIDEO,
+  NEW_YEAR_INTRO_VIDEO_SCRIPT,
+  NEW_YEAR_INTRO_VIDEO_SHOT_STARTS,
+  NEW_YEAR_INTRO_VIDEO_SRC,
+} from './new-year-intro-video';
 export {
   INTRO_VIDEO,
   INTRO_VIDEO_SCRIPT,
@@ -43,7 +57,7 @@ export function endingVariantFor(view: Pick<DisplayView, 'boss'>): EndingVariant
   return view.boss.hp <= 0 ? 'beaten' : 'worn-out';
 }
 
-/** A game's two films, as 3D films (each game has its own story) and, where the game has them, as videos. */
+/** A game's two films, as 3D films (each game has its own story) and as videos (the game plays these; the 3D film tells the story if a video cannot load). */
 interface GameFilms {
   intro: CinematicScript;
   ending: (variant: EndingVariant) => CinematicScript;
@@ -60,8 +74,13 @@ const GAME_FILMS: Readonly<Record<GameId, GameFilms>> = {
     videoIntro: INTRO_VIDEO_SCRIPT,
     videoEnding: endingVideoScript,
   },
-  // Game 2 has no videos (yet): its story is told by the 3D films.
-  new_year: { intro: NEW_YEAR_INTRO_SCRIPT, ending: newYearEndingScript, videos: {} },
+  new_year: {
+    intro: NEW_YEAR_INTRO_SCRIPT,
+    ending: newYearEndingScript,
+    videos: { intro: NEW_YEAR_INTRO_VIDEO, ending: NEW_YEAR_ENDING_VIDEO },
+    videoIntro: NEW_YEAR_INTRO_VIDEO_SCRIPT,
+    videoEnding: newYearEndingVideoScript,
+  },
 };
 
 /** The video that tells a game's film, or `null` when that game tells it with the 3D film. */

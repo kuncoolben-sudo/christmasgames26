@@ -52,7 +52,6 @@ export const TEST_FILMS: Readonly<Record<TestFilmId, TestFilm>> = {
     starts: ENDING_VIDEO_SHOT_STARTS,
     compareHref: '/story?film=ending&play=1',
   },
-  // Game 2's videos are only on this page: the game still tells game 2's story with the 3D films.
   'new-year-intro': {
     id: 'new-year-intro',
     name: 'New Year opening',

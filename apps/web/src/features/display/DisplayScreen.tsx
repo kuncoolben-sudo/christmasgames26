@@ -54,8 +54,7 @@ export function DisplayScreen({ state, onUnpair }: DisplayScreenProps) {
   // their sounds and words go on whatever happens to the 3D.
   const [sceneStatus, setSceneStatus] = useState<SceneStatus>('loading');
   const sceneId = view ? sceneForPhase(view.flow.phase) : null;
-  // Game 1's opening and ending are videos, unless one cannot be loaded (then the 3D film tells it, as before); game 2's
-  // are 3D films.
+  // Both games' openings and endings are videos, unless one cannot be loaded (then the 3D film tells it, as before).
   const [videoStatus, setVideoStatus] = useState<StoryVideoStatus>('loading');
   const [failedVideos, setFailedVideos] = useState<ReadonlySet<string>>(() => new Set());
   const filmId = sceneId === 'intro' || sceneId === 'ending' ? sceneId : null;

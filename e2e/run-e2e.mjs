@@ -2130,7 +2130,7 @@ async function main() {
     // ---- game 2: the New Year Countdown Race, played through ----------------------------------------------------------
     //
     // The same cards, devices and rules with game 2's story (docs/GDD_NEW_YEAR.md): the teacher picks it when creating the
-    // game, and every screen must then speak of it — its title, its films (drawn in 3D: game 2 has no videos), its blocky
+    // game, and every screen must then speak of it — its title, its films (its own videos), its blocky
     // town, Gloomy and his strength — never of the Grinch. The teacher types in the answers of two teams only:
     //
     //   Emoji Challenge (12)  team 1 "Sparkle": question 1 right · team 2 "Rocket": question 1 wrong
@@ -2144,6 +2144,32 @@ async function main() {
       picture: (q) => ({ right: q === 0 ? [2] : [], wrong: [] }),
       boss: (q) => ({ right: q < 5 ? [1, 2] : [1], wrong: [] }),
     };
+    /** Checks that one of game 2's films is its video file, playing, with no music from the game over it. */
+    const playsNewYearVideo = async (testId, file, what) => {
+      const film = display.getByTestId(testId).locator('video');
+      const reading = () =>
+        film.evaluate((element) => ({
+          ready: element.readyState,
+          paused: element.paused,
+          time: element.currentTime,
+          width: element.videoWidth,
+          source: element.currentSrc,
+        }));
+      const before = await eventually(`${what}'s video to play`, async () => {
+        const now = await reading();
+        return now.ready >= 3 && !now.paused && now.time > 0.2 ? now : null;
+      });
+      assert(before.width === 1344, `${what} is the 1344-wide video (${before.width} wide)`);
+      assert(before.source.endsWith(`/story/${file}`), `${what} is ${file} (${before.source})`);
+      await display.waitForTimeout(1500);
+      const after = await reading();
+      assert(
+        after.time > before.time + 0.8,
+        `the video keeps playing (${before.time.toFixed(2)} s, then ${after.time.toFixed(2)} s)`,
+      );
+      await hearsMusic('none');
+    };
+
     /** Plays questions 0 … `total - 1` of one of game 2's activities; the teacher is on its first ("Open answers"). */
     const playNewYear = async (activity, total, afterEach = async () => undefined) => {
       for (let q = 0; q < total; q += 1) {
@@ -2213,7 +2239,7 @@ async function main() {
     );
 
     await step(
-      'game 2: the opening film is the 3D one — Gloomy stops the clock — with its words in two languages',
+      'game 2: the opening film is its video — Gloomy stops the clock — with its words in two languages',
       async () => {
         assert((await nextLabel()).includes('Start the game'), 'the lobby leads into the story');
         await advance(); // → the opening film
@@ -2239,13 +2265,8 @@ async function main() {
           `the opening tells game 2's story (it says "${words.english}")`,
         );
         log(`      first caption: ${words.english} / ${words.thai}`);
-        assert(
-          (await display.getByTestId('intro-video').count()) === 0,
-          'game 2 has no video: its opening is the 3D film',
-        );
-        await checkScene('intro', "game 2's opening film");
-        await checkFilmStage("game 2's opening");
-        await hearsMusic('music-lobby');
+        await checkFilmStage("game 2's opening", { video: true });
+        await playsNewYearVideo('intro-video', 'new-year-intro.mp4', "game 2's opening");
         await shot(display, '32-display-new-year-opening');
       },
     );
@@ -2374,7 +2395,7 @@ async function main() {
     );
 
     await step(
-      'game 2: the ending film — Gloomy, beaten, gets a party hat and turns into a rainbow — drawn in 3D',
+      'game 2: the ending film — Gloomy, beaten, gets a party hat and turns into a rainbow — is its video',
       async () => {
         await advance(); // → the ending
         await display
@@ -2396,13 +2417,8 @@ async function main() {
           `the ending tells that Gloomy was beaten (it says "${words.english}")`,
         );
         log(`      first caption: ${words.english} / ${words.thai}`);
-        assert(
-          (await display.getByTestId('ending-video').count()) === 0,
-          'game 2 has no video: its ending is the 3D film',
-        );
-        await checkScene('ending', "game 2's ending film");
-        await checkFilmStage("game 2's ending");
-        await hearsMusic('music-ending');
+        await checkFilmStage("game 2's ending", { video: true });
+        await playsNewYearVideo('ending-video', 'new-year-ending.mp4', "game 2's ending");
         await shot(display, '36-display-new-year-ending');
       },
     );

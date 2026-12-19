@@ -17,8 +17,12 @@ import {
   NEW_YEAR_COUNT_BEATS,
   NEW_YEAR_ENDING_SHOT_IDS,
   NEW_YEAR_INTRO_SCRIPT,
+  NEW_YEAR_ENDING_VIDEO,
   NEW_YEAR_INTRO_SHOT_IDS,
+  NEW_YEAR_INTRO_VIDEO,
+  NEW_YEAR_INTRO_VIDEO_SCRIPT,
   NEW_YEAR_RALLY_GO_AT,
+  newYearEndingVideoScript,
   filmScript,
   newYearEndingScript,
   scriptForView,
@@ -296,13 +300,16 @@ describe('each game tells its own films', () => {
     ).toEqual(newYearEndingScript('worn-out'));
   });
 
-  it('game 2 has no videos: asking for one still tells the 3D film', () => {
+  it("game 2's films are videos too, timed to its own files", () => {
     const view = { game: 'new_year' as const, flow: flow('intro'), boss: full };
-    expect(scriptForView(view, { video: true })).toBe(NEW_YEAR_INTRO_SCRIPT);
+    expect(scriptForView(view, { video: true })).toBe(NEW_YEAR_INTRO_VIDEO_SCRIPT);
+    expect(scriptForView(view)).toBe(NEW_YEAR_INTRO_SCRIPT);
     const ending = { game: 'new_year' as const, flow: flow('ending'), boss: { hp: 0, maxHp: 100 } };
-    expect(scriptForView(ending, { video: true })).toEqual(newYearEndingScript('beaten'));
-    expect(storyVideoFor('new_year', 'intro')).toBeNull();
-    expect(storyVideoFor('new_year', 'ending')).toBeNull();
+    expect(scriptForView(ending, { video: true })).toEqual(newYearEndingVideoScript('beaten'));
+    const wornOut = { ...ending, boss: { hp: 40, maxHp: 100 } };
+    expect(scriptForView(wornOut, { video: true })).toEqual(newYearEndingVideoScript('worn-out'));
+    expect(storyVideoFor('new_year', 'intro')).toBe(NEW_YEAR_INTRO_VIDEO);
+    expect(storyVideoFor('new_year', 'ending')).toBe(NEW_YEAR_ENDING_VIDEO);
     expect(storyVideoFor('christmas', 'intro')).toBe(INTRO_VIDEO);
     expect(storyVideoFor('christmas', 'ending')).toBe(ENDING_VIDEO);
   });
