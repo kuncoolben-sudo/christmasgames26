@@ -5,7 +5,9 @@ import { retimeForVideo, type StoryVideo } from './story-video';
 
 /**
  * Game 2's ending as a video (made with an AI video model), in `apps/web/public/story/`: 1344×768, 24 fps, about 23 MB,
- * with its own sound (raised 4.4 dB to the other films' loudness, -25 LUFS). Only the test page plays it (`/story-test`);
+ * with its own sound (raised 4.4 dB to the other films' loudness, -25 LUFS). The model put a cross on top of the clock tower
+ * (about 33.5–42.9, 45.2–48.1 and 52.5–57.6 s); it is painted out frame by frame with the sky around it, so where fireworks
+ * burst behind it a soft patch remains. Only the test page plays it (`/story-test`);
  * the game still tells game 2's ending with the 3D film.
  */
 export const NEW_YEAR_ENDING_VIDEO_SRC = '/story/new-year-ending.mp4';

@@ -122,10 +122,11 @@ const API_FOR_BROWSERS = `http://127.0.0.1:${PROXY_PORT}`;
 
 /**
  * The whole run gives up after this long. A laptop plays the lesson in about two minutes; the GitHub runner, which draws
- * the 3D scenes in software on two cores, takes about six — and the CI job itself is cut off at 15 minutes, about 45 s
- * of which are spent installing and building before this script starts.
+ * the 3D scenes in software on two cores, took about six with game 1 alone and now takes eleven to more than sixteen (on a
+ * slow day) with game 2 played too — and the CI job itself is cut off at 30 minutes, about 45 s of which are spent installing and building
+ * before this script starts.
  */
-const WATCHDOG_MS = 12 * 60_000;
+const WATCHDOG_MS = 24 * 60_000;
 const WAIT_MS = 15_000;
 /** The development teacher of the in-memory store (never exists in production). */
 const TEACHER = { username: 'teacher', password: 'reindeer' };
