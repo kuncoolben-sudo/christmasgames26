@@ -124,4 +124,31 @@ describe('VideoTestPage', () => {
       expect(screen.getByTestId('test-video').getAttribute('src')).toBe(TEST_FILMS.ending.src);
     });
   });
+
+  describe("game 2's videos (only on this page)", () => {
+    it('plays the New Year opening with its captions and links to its 3D film', () => {
+      const { video, at } = setup('/story-test?film=new-year-intro');
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
+        'New Year opening video test',
+      );
+      expect(video.getAttribute('src')).toBe('/story/new-year-intro.mp4');
+      at(1);
+      expect(screen.getByTestId('test-caption').dataset.shot).toBe('town');
+      expect(
+        screen.getByText("It is New Year's Eve. The whole block town is waiting for midnight!"),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole('link', { name: 'the original 3D new year opening' }),
+      ).toHaveAttribute('href', '/story?game=new_year&film=intro&play=1');
+    });
+
+    it('switches to the New Year ending', async () => {
+      setup();
+      const films = screen.getByRole('navigation', { name: 'Films' });
+      await userEvent.click(within(films).getByRole('link', { name: 'New Year ending' }));
+      expect(screen.getByTestId('test-video').getAttribute('src')).toBe(
+        '/story/new-year-ending.mp4',
+      );
+    });
+  });
 });

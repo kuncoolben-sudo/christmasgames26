@@ -9,13 +9,23 @@ import {
   INTRO_VIDEO_SHOT_STARTS,
   INTRO_VIDEO_SRC,
 } from '../../cinematics/scripts/intro-video';
+import {
+  NEW_YEAR_ENDING_VIDEO_SHOT_STARTS,
+  NEW_YEAR_ENDING_VIDEO_SRC,
+  newYearEndingVideoScript,
+} from '../../cinematics/scripts/new-year-ending-video';
+import {
+  NEW_YEAR_INTRO_VIDEO_SCRIPT,
+  NEW_YEAR_INTRO_VIDEO_SHOT_STARTS,
+  NEW_YEAR_INTRO_VIDEO_SRC,
+} from '../../cinematics/scripts/new-year-intro-video';
 
-export type TestFilmId = 'intro' | 'ending';
+export type TestFilmId = 'intro' | 'ending' | 'new-year-intro' | 'new-year-ending';
 
 /** A video the test page can play, with the film whose captions it tells. */
 export interface TestFilm {
   readonly id: TestFilmId;
-  /** "Opening" or "Ending", for the page's headings. */
+  /** The film's name ("Opening", "New Year ending", …), for the page's headings. */
   readonly name: string;
   readonly src: string;
   readonly script: CinematicScript<string>;
@@ -42,11 +52,30 @@ export const TEST_FILMS: Readonly<Record<TestFilmId, TestFilm>> = {
     starts: ENDING_VIDEO_SHOT_STARTS,
     compareHref: '/story?film=ending&play=1',
   },
+  // Game 2's videos are only on this page: the game still tells game 2's story with the 3D films.
+  'new-year-intro': {
+    id: 'new-year-intro',
+    name: 'New Year opening',
+    src: NEW_YEAR_INTRO_VIDEO_SRC,
+    script: NEW_YEAR_INTRO_VIDEO_SCRIPT,
+    starts: NEW_YEAR_INTRO_VIDEO_SHOT_STARTS,
+    compareHref: '/story?game=new_year&film=intro&play=1',
+  },
+  'new-year-ending': {
+    id: 'new-year-ending',
+    name: 'New Year ending',
+    src: NEW_YEAR_ENDING_VIDEO_SRC,
+    script: newYearEndingVideoScript('beaten'),
+    starts: NEW_YEAR_ENDING_VIDEO_SHOT_STARTS,
+    compareHref: '/story?game=new_year&film=ending&play=1',
+  },
 };
+
+const isTestFilmId = (value: string): value is TestFilmId => Object.hasOwn(TEST_FILMS, value);
 
 /** The film a `?film=` value asks for; the opening when it names none (or one that does not exist). */
 export function testFilmFor(value: string | null): TestFilm {
-  return value === 'ending' ? TEST_FILMS.ending : TEST_FILMS.intro;
+  return value !== null && isTestFilmId(value) ? TEST_FILMS[value] : TEST_FILMS.intro;
 }
 
 export interface VideoCue {
