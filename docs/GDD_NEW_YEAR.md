@@ -8,7 +8,7 @@
 > **Status:** built and tested: the server side (the game of a session, its questions and race, the database, the sample
 > content and pictures), the dashboard's choice of game, the New Year screens, the blocky 3D world, both films, and a whole
 > game played in real browsers (`npm run e2e`). The characters and the town are code-built stand-ins, both films are 3D
-> (there are no videos for game 2) and the sound is game 1's pack ([ARCHITECTURE.md §9](ARCHITECTURE.md)); game 2 has
+> (AI-made videos of both are on the test page `/story-test` only) and the sound is game 1's pack ([ARCHITECTURE.md §9](ARCHITECTURE.md)); game 2 has
 > not been played in a classroom yet.
 
 ## 1. Overview
@@ -100,7 +100,7 @@ teacher can reopen, Gloomy's HP is shared, starts at **100** and loses **10 per 
 
 An opening and an ending film of about a minute each, in seven shots with English and Thai captions, played like game 1's
 ([GDD.md §10](GDD.md)): the teacher can leave a film at any moment, and the preview page `/story?game=new_year` plays
-either film from any shot. Both are **drawn in 3D** in the blocky world; game 2 has no AI-made videos (N3). Their heaviest
+either film from any shot. Both are **drawn in 3D** in the blocky world. AI-made videos of both films (`/story/new-year-intro.mp4`, `/story/new-year-ending.mp4`) play only on the test page `/story-test`, with the captions on the shot starts measured on each file; the game does not play them yet (N3), and the opening video's dark-town shot (36–43 s) shrinks inside black borders, so that part must be made again first. Their heaviest
 moments stay far inside the 3D budget of 150 000 triangles and 400 draw calls: 37 952 / 215 in the opening, 42 310 / 218 in
 the ending.
 
@@ -125,4 +125,4 @@ As [GDD.md §11](GDD.md), with these counts: **12 / 12 / 8** questions in `conte
 | --- | --- | --- |
 | N1 | Real questions and pictures for game 2 | sample content and generated sample pictures |
 | N2 | New Year music instead of the Christmas pack (sleigh bells) | the Christmas sound pack |
-| N3 | AI videos for the two films | the 3D films (game 2 plays no video until files are added) |
+| N3 | AI videos for the two films | the 3D films; the two videos are on `/story-test` only until the owner approves them (the opening's dark-town shot must be made again) |

@@ -53,7 +53,41 @@ describe('the test video cues', () => {
     expect(cueAt(cues, 40)?.shotId).toBe('lights');
   });
 
+  it.each(['new-year-intro', 'new-year-ending'] as const)(
+    "has one start for each shot of game 2's %s film, in order, inside the 57.6 s video",
+    (id) => {
+      const { script, starts } = TEST_FILMS[id];
+      expect(starts).toHaveLength(script.shots.length);
+      expect(starts[0]).toBe(0);
+      for (let i = 1; i < starts.length; i += 1) {
+        expect(starts[i]).toBeGreaterThan(starts[i - 1] ?? 0);
+      }
+      expect(starts.at(-1)).toBeLessThan(57.6);
+      const cues = buildCues(TEST_FILMS[id]);
+      expect(cues).toHaveLength(script.shots.flatMap((shot) => shot.captions).length);
+      for (let i = 1; i < cues.length; i += 1) {
+        expect(cues[i]?.at).toBeGreaterThan(cues[i - 1]?.at ?? 0);
+      }
+    },
+  );
+
+  it("puts game 2's captions on the shots measured on its videos", () => {
+    const intro = buildCues(TEST_FILMS['new-year-intro']);
+    expect(cueAt(intro, 16)?.shotId).toBe('gloomy');
+    expect(cueAt(intro, 30)?.shotId).toBe('frozen');
+    expect(cueAt(intro, 37)?.shotId).toBe('dark');
+    expect(cueAt(intro, 56)?.en).toBe('Race to the clock tower and bring back midnight!');
+    const ending = buildCues(TEST_FILMS['new-year-ending']);
+    expect(cueAt(ending, 8)?.shotId).toBe('hat');
+    expect(cueAt(ending, 17)?.shotId).toBe('rainbow');
+    expect(cueAt(ending, 41)?.en).toBe('Three… two… one…');
+    expect(cueAt(ending, 56)?.en).toBe('Thank you, teams, for bringing back midnight!');
+  });
+
   it('picks the film from ?film=, the opening by default', () => {
+    expect(testFilmFor('new-year-intro').id).toBe('new-year-intro');
+    expect(testFilmFor('new-year-ending').id).toBe('new-year-ending');
+    expect(testFilmFor('toString').id).toBe('intro');
     expect(testFilmFor('ending').id).toBe('ending');
     expect(testFilmFor('intro').id).toBe('intro');
     expect(testFilmFor(null).id).toBe('intro');

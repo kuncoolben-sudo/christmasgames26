@@ -5,8 +5,8 @@ import { Button } from '../../../components/Button';
 import { buildCues, cueAt, shotIndexAt, TEST_FILMS, testFilmFor, type VideoCue } from './cues';
 
 /**
- * `/story-test` — the AI-made story videos the projector plays, on their own. `?film=ending` plays the ending; otherwise it
- * plays the opening. Each plays with its film's captions (English and Thai) at the moments the game shows them, and lets
+ * `/story-test` — the AI-made story videos, on their own. `?film=ending` plays the ending, `?film=new-year-intro` and
+ * `?film=new-year-ending` game 2's videos (only here: the game still plays game 2's 3D films); otherwise it plays the opening. Each plays with its film's captions (English and Thai) at the moments the game shows them, and lets
  * you jump to each shot.
  */
 export default function VideoTestPage() {
@@ -56,8 +56,8 @@ function VideoTest({ filmId }: { filmId: keyof typeof TEST_FILMS }) {
         ))}
       </nav>
       <p className="max-w-3xl text-lg text-ink-soft">
-        A test page for the video of the {film.name.toLowerCase()}, which the game plays on the
-        projector. Watch it with the captions on and check that each picture matches its line.
+        A test page for the video of the {film.name.toLowerCase()}. Watch it with the captions on
+        and check that each picture matches its line.
       </p>
 
       <div className="relative w-full overflow-hidden rounded-clay border-3 border-night-700 bg-black">
