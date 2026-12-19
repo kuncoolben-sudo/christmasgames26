@@ -6,7 +6,7 @@ import { buildCues, cueAt, shotIndexAt, TEST_FILMS, testFilmFor, type VideoCue }
 
 /**
  * `/story-test` — the AI-made story videos, on their own. `?film=ending` plays the ending, `?film=new-year-intro` and
- * `?film=new-year-ending` game 2's videos (only here: the game still plays game 2's 3D films); otherwise it plays the opening. Each plays with its film's captions (English and Thai) at the moments the game shows them, and lets
+ * `?film=new-year-ending` game 2's; otherwise it plays the opening. Each plays with its film's captions (English and Thai) at the moments the game shows them, and lets
  * you jump to each shot.
  */
 export default function VideoTestPage() {

@@ -4,8 +4,8 @@ import { retimeForVideo, type StoryVideo } from './story-video';
 
 /**
  * Game 2's opening as a video (made with an AI video model), in `apps/web/public/story/`: 1344×768, 24 fps, about 19 MB,
- * with its own sound (lowered to the other films' loudness, -25 LUFS). Only the test page plays it (`/story-test`); the
- * game still tells game 2's opening with the 3D film. In the made video the sixth shot (the dark town, 36.1–43.4 s)
+ * with its own sound (lowered to the other films' loudness, -25 LUFS). The game plays it (and `/story-test`); if it
+ * cannot load, the 3D film tells game 2's opening. In the made video the sixth shot (the dark town, 36.1–43.4 s)
  * shrank inside black borders; that stretch is replaced by its first frame, cropped to fill the frame, slowly pushed in
  * and darkened as the lights go out (the video's own sound is kept).
  */
