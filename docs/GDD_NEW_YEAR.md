@@ -100,7 +100,7 @@ teacher can reopen, Gloomy's HP is shared, starts at **100** and loses **10 per 
 
 An opening and an ending film of about a minute each, in seven shots with English and Thai captions, played like game 1's
 ([GDD.md §10](GDD.md)): the teacher can leave a film at any moment, and the preview page `/story?game=new_year` plays
-either film from any shot. Both are **drawn in 3D** in the blocky world. AI-made videos of both films (`/story/new-year-intro.mp4`, `/story/new-year-ending.mp4`) play only on the test page `/story-test`, with the captions on the shot starts measured on each file; the game does not play them yet (N3). In the opening video the dark-town shot (36–43 s) came out shrunk inside black borders; it is replaced by its first frame, filled to the edges, slowly pushed in and darkened as the lights go out. Their heaviest
+either film from any shot. Both are **drawn in 3D** in the blocky world. AI-made videos of both films (`/story/new-year-intro.mp4`, `/story/new-year-ending.mp4`) play only on the test page `/story-test`, with the captions on the shot starts measured on each file; the game does not play them yet (N3). In the opening video the dark-town shot (36–43 s) came out shrunk inside black borders; it is replaced by its first frame, filled to the edges, slowly pushed in and darkened as the lights go out. In the ending video the model put a cross on top of the clock tower; it is painted out frame by frame with the sky around it (a soft patch remains where fireworks burst behind it). Their heaviest
 moments stay far inside the 3D budget of 150 000 triangles and 400 draw calls: 37 952 / 215 in the opening, 42 310 / 218 in
 the ending.
 
