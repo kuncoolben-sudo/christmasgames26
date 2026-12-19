@@ -245,9 +245,9 @@ questions live (R11). Make `main` the repository's default branch, if it is not 
     a laptop. A real projector is another computer, so the projector now has a browser of its own and its window is made
     small while the camera is tried; the run prints each step's duration and the lobby scene's figures. The cause was
     inferred from the timings and could not be reproduced locally (two cores, one core and a 4K window all passed), which is
-    why the evidence that it is fixed is the next run on GitHub (34/34, camera step 5.5 s). The watchdog is 16 minutes
-    against the job's 20 (raised from 12 and 15 once game 2's steps were added: a slow runner then needed more than 12
-    minutes with every step passing); CI needs about eleven to thirteen. If a step is slow on CI, read the printed durations before touching a timeout.
+    why the evidence that it is fixed is the next run on GitHub (34/34, camera step 5.5 s). The watchdog is 24 minutes
+    against the job's 30 (raised from 12 and 15 once game 2's steps were added: slow runners then needed more than 12, and
+    once more than 16, minutes with every step passing); CI needs about eleven to seventeen. If a step is slow on CI, read the printed durations before touching a timeout.
 * **Verified by hand, not yet automated:** booting the *built* server in production mode against a scratch PostgreSQL
   (refuses a missing database / short secret / wildcard origin, applies the migrations, reports `ready`, CORS allows
   only the configured origin, bootstrap teacher can sign in). It passed 13/13 checks in Phase 1; turning it into
