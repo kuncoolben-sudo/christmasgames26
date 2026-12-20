@@ -75,7 +75,7 @@ npm run db:migrate     # apply supabase/migrations to DATABASE_URL
 npm run cards:build    # regenerate print/cards (PDF) from content/teams.json (needs Chromium)
 npm run cards:verify   # read the real print PDFs back like a camera (needs poppler-utils)
 npm run images:samples # redraw the 40 sample picture-quiz images in apps/web/public (needs Chromium)
-npm run audio:build    # re-render the 30 sound cues into apps/web/public/audio (needs ffmpeg with libvorbis + libmp3lame)
+npm run audio:build    # re-render the 34 sound cues into apps/web/public/audio (needs ffmpeg with libvorbis + libmp3lame)
 npm run audio:verify   # read the committed audio files back and check format, length, loudness and loop seams (needs ffmpeg)
 npm run build:lab -w @reindeer/web   # stand-alone Scanner Lab → apps/web/dist-lab
 ```

@@ -5,6 +5,7 @@ import { victory } from './music/celebration';
 import { race } from './music/race';
 import { storyDark, storySad } from './music/story';
 import { ending } from './music/warm';
+import { newYearLobby, newYearQuiz, newYearRace, newYearVictory } from './music/new-year';
 import { bossEffects } from './sfx/boss';
 import { raceEffects } from './sfx/race';
 import { storyEffects } from './sfx/story';
@@ -27,6 +28,10 @@ export const COMPOSITIONS: Readonly<Record<CueId, () => Float32Array>> = {
   'music-boss': boss,
   'music-ending': ending,
   'music-victory': victory,
+  'music-ny-lobby': newYearLobby,
+  'music-ny-quiz': newYearQuiz,
+  'music-ny-race': newYearRace,
+  'music-ny-victory': newYearVictory,
 };
 
 /** Renders one cue to mono samples at `SAMPLE_RATE`. */

@@ -229,7 +229,7 @@ describe('game 2: the opening', () => {
     const last = NEW_YEAR_INTRO_SCRIPT.shots[NEW_YEAR_INTRO_SCRIPT.shots.length - 1];
     expect(last?.id).toBe('rally');
     expect(
-      last?.sounds.some((s) => s.action.kind === 'music' && s.action.id === 'music-race'),
+      last?.sounds.some((s) => s.action.kind === 'music' && s.action.id === 'music-ny-race'),
     ).toBe(true);
     expect(cueTimes(NEW_YEAR_INTRO_SCRIPT, 'rally', 'sfx-race-start')).toEqual([
       NEW_YEAR_RALLY_GO_AT,
@@ -276,7 +276,7 @@ describe('game 2: the ending', () => {
     const music = filmSounds(newYearEndingScript('beaten')).filter(
       (s) => s.action.kind === 'music',
     );
-    expect(music[music.length - 1]?.action).toMatchObject({ id: 'music-victory' });
+    expect(music[music.length - 1]?.action).toMatchObject({ id: 'music-ny-victory' });
   });
 });
 

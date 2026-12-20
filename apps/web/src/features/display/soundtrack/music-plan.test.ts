@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PHASES } from '@reindeer/shared';
 import { MUSIC_IDS } from '@reindeer/sound';
-import { musicForPhase } from './music-plan';
+import { musicForGame, musicForPhase } from './music-plan';
 
 describe('music of the lesson', () => {
   it('chooses calm music for waiting and explaining, a groove under questions, Jingle Bells for races', () => {
@@ -24,6 +24,23 @@ describe('music of the lesson', () => {
   it('leaves the two stories to the cinematics, which choose their own music shot by shot', () => {
     expect(musicForPhase('intro')).toBe('cinematic');
     expect(musicForPhase('ending')).toBe('cinematic');
+  });
+
+  it('gives game 2 its own New Year music, with nothing of Christmas, and keeps the battle music', () => {
+    expect(musicForPhase('lobby', 'active', 'new_year')).toBe('music-ny-lobby');
+    expect(musicForPhase('emoji_question', 'active', 'new_year')).toBe('music-ny-quiz');
+    expect(musicForPhase('picture_race', 'active', 'new_year')).toBe('music-ny-race');
+    expect(musicForPhase('boss_result', 'active', 'new_year')).toBe('music-ny-race');
+    expect(musicForPhase('boss_question', 'active', 'new_year')).toBe('music-boss');
+    expect(musicForPhase('podium', 'active', 'new_year')).toBe('music-ny-victory');
+    expect(musicForPhase('intro', 'active', 'new_year')).toBe('cinematic');
+    expect(musicForPhase('finished', 'active', 'new_year')).toBeNull();
+    for (const phase of PHASES) {
+      const plan = musicForPhase(phase, 'active', 'new_year');
+      expect(plan === null || plan === 'cinematic' || MUSIC_IDS.includes(plan)).toBe(true);
+      expect(['music-lobby', 'music-quiz', 'music-race', 'music-victory']).not.toContain(plan);
+    }
+    expect(musicForGame('music-race', 'christmas')).toBe('music-race');
   });
 
   it('falls silent when the lesson is over or was ended', () => {
