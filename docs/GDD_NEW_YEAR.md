@@ -8,7 +8,7 @@
 > **Status:** built and tested: the server side (the game of a session, its questions and race, the database, the sample
 > content and pictures), the dashboard's choice of game, the New Year screens, the blocky 3D world, both films, and a whole
 > game played in real browsers (`npm run e2e`). The characters and the town are code-built stand-ins, both films are
-> AI-made videos (with the 3D films as the fallback) and the sound is game 1's pack ([ARCHITECTURE.md §9](ARCHITECTURE.md)); game 2 has
+> AI-made videos (with the 3D films as the fallback) and the music is its own (synthesized, not yet listened to; the effects are game 1's, [ARCHITECTURE.md §9](ARCHITECTURE.md)); game 2 has
 > not been played in a classroom yet.
 
 ## 1. Overview
@@ -124,5 +124,5 @@ As [GDD.md §11](GDD.md), with these counts: **12 / 12 / 8** questions in `conte
 | # | Question | Default used until decided |
 | --- | --- | --- |
 | N1 | Real questions and pictures for game 2 | sample content and generated sample pictures |
-| N2 | New Year music instead of the Christmas pack (sleigh bells) | the Christmas sound pack |
+| N2 | New Year music instead of the Christmas pack (sleigh bells) | decided by the owner: game 2 has its own lobby, question, race and podium music ("Auld Lang Syne" on the podium), with no bells, music box or carols; the battle music and the effects are shared |
 | N3 | AI videos for the two films | approved by the owner: the game plays the videos, the 3D films are the fallback |

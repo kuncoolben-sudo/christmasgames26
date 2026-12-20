@@ -44,7 +44,7 @@ export function useSoundtrack(
     const before = previous.current;
     previous.current = view;
 
-    const music = musicForPhase(view.flow.phase, view.flow.status);
+    const music = musicForPhase(view.flow.phase, view.flow.status, view.game);
     if (music !== 'cinematic') audio.startMusic(music);
     audio.setPaused(view.flow.paused);
 

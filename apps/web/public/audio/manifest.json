@@ -300,6 +300,46 @@
         "ogg": 173891,
         "mp3": 289053
       }
+    },
+    "music-ny-lobby": {
+      "samples": 768000,
+      "seconds": 24,
+      "peak": 0.5939,
+      "rms": 0.13,
+      "bytes": {
+        "ogg": 143498,
+        "mp3": 289053
+      }
+    },
+    "music-ny-quiz": {
+      "samples": 614400,
+      "seconds": 19.2,
+      "peak": 0.4886,
+      "rms": 0.1,
+      "bytes": {
+        "ogg": 130340,
+        "mp3": 231597
+      }
+    },
+    "music-ny-race": {
+      "samples": 960000,
+      "seconds": 30,
+      "peak": 0.7572,
+      "rms": 0.14,
+      "bytes": {
+        "ogg": 259402,
+        "mp3": 361197
+      }
+    },
+    "music-ny-victory": {
+      "samples": 1024000,
+      "seconds": 32,
+      "peak": 0.6953,
+      "rms": 0.14,
+      "bytes": {
+        "ogg": 230807,
+        "mp3": 384957
+      }
     }
   }
 }

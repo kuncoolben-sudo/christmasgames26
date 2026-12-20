@@ -175,7 +175,7 @@ export function newYearEndingScript(variant: EndingVariant): CinematicScript<New
           },
         ],
         sounds: [
-          { at: 0, action: { kind: 'music', id: 'music-victory', fadeMs: 300 } },
+          { at: 0, action: { kind: 'music', id: 'music-ny-victory', fadeMs: 300 } },
           { at: 0.1, action: { kind: 'cue', id: 'sfx-victory' } },
           { at: 0.5, action: { kind: 'cue', id: 'sfx-confetti' } },
           { at: 1, action: { kind: 'cue', id: 'sfx-firework' } },

@@ -41,7 +41,7 @@ export const NEW_YEAR_INTRO_SCRIPT: CinematicScript<NewYearIntroShotId> = {
         },
       ],
       sounds: [
-        { at: 0, action: { kind: 'music', id: 'music-lobby', fadeMs: 1500 } },
+        { at: 0, action: { kind: 'music', id: 'music-ny-lobby', fadeMs: 1500 } },
         { at: 1.6, action: { kind: 'cue', id: 'sfx-firework' } },
         { at: 4.4, action: { kind: 'cue', id: 'sfx-firework', rate: 1.1 } },
       ],
@@ -169,7 +169,7 @@ export const NEW_YEAR_INTRO_SCRIPT: CinematicScript<NewYearIntroShotId> = {
         },
       ],
       sounds: [
-        { at: 0, action: { kind: 'music', id: 'music-race', fadeMs: 800 } },
+        { at: 0, action: { kind: 'music', id: 'music-ny-race', fadeMs: 800 } },
         { at: 0, action: { kind: 'stop', id: 'amb-wind', fadeMs: 1500 } },
         { at: NEW_YEAR_RALLY_GO_AT, action: { kind: 'cue', id: 'sfx-race-start' } },
       ],

@@ -2231,7 +2231,7 @@ async function main() {
           );
         }
         await checkScene('race', "game 2's lobby (the block town)");
-        await hearsMusic('music-lobby');
+        await hearsMusic('music-ny-lobby');
         await tellsNoChristmas("game 2's lobby");
         await display.waitForTimeout(1200);
         await shot(display, '31-display-new-year-lobby');
@@ -2298,7 +2298,7 @@ async function main() {
           .getByTestId('phase-headline')
           .filter({ hasText: 'The countdown race!' })
           .waitFor({ timeout: WAIT_MS });
-        await hearsMusic('music-race');
+        await hearsMusic('music-ny-race');
         if (sceneMode === 'webgl') {
           await saysOnPlate('Sparkle', 'Sparkle, 10 points, First place');
           assert(
@@ -2431,7 +2431,7 @@ async function main() {
           .getByTestId('phase-headline')
           .filter({ hasText: 'The podium' })
           .waitFor({ timeout: WAIT_MS });
-        await hearsMusic('music-victory');
+        await hearsMusic('music-ny-victory');
         if (sceneMode === 'webgl') {
           const rows = display.getByTestId('podium-row');
           await eventually('the ranking of all ten teams', async () => (await rows.count()) === 10);

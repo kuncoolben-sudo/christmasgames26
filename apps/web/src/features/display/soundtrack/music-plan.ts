@@ -1,4 +1,4 @@
-import type { Phase, SessionStatus } from '@reindeer/shared';
+import { DEFAULT_GAME_ID, type GameId, type Phase, type SessionStatus } from '@reindeer/shared';
 import type { MusicId } from '@reindeer/sound';
 
 /**
@@ -25,7 +25,28 @@ const BY_PHASE: Readonly<Record<Phase, MusicPlan>> = {
   finished: null,
 };
 
-export function musicForPhase(phase: Phase, status: SessionStatus = 'active'): MusicPlan {
+/**
+ * Game 2 (the New Year Countdown Race) has its own music for the moments that sound of Christmas in game 1 (the music
+ * box, Jingle Bells, the carol at the podium); the battle music has nothing of Christmas and is shared.
+ */
+const NEW_YEAR_MUSIC: Partial<Record<MusicId, MusicId>> = {
+  'music-lobby': 'music-ny-lobby',
+  'music-quiz': 'music-ny-quiz',
+  'music-race': 'music-ny-race',
+  'music-victory': 'music-ny-victory',
+};
+
+/** A game's version of a piece of game 1's music. */
+export function musicForGame(music: MusicId, game: GameId = DEFAULT_GAME_ID): MusicId {
+  return game === 'new_year' ? (NEW_YEAR_MUSIC[music] ?? music) : music;
+}
+
+export function musicForPhase(
+  phase: Phase,
+  status: SessionStatus = 'active',
+  game: GameId = DEFAULT_GAME_ID,
+): MusicPlan {
   if (status === 'aborted') return null;
-  return BY_PHASE[phase];
+  const plan = BY_PHASE[phase];
+  return plan === null || plan === 'cinematic' ? plan : musicForGame(plan, game);
 }

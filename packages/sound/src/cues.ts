@@ -43,6 +43,10 @@ export const MUSIC_IDS = [
   'music-boss',
   'music-ending',
   'music-victory',
+  'music-ny-lobby',
+  'music-ny-quiz',
+  'music-ny-race',
+  'music-ny-victory',
 ] as const;
 
 export type SfxId = (typeof SFX_IDS)[number];
@@ -119,6 +123,15 @@ export const CUES: Readonly<Record<CueId, CueSpec>> = {
   'music-boss': music(20, 0.5, 'Tense battle theme'),
   'music-ending': music(24, 0.5, 'Warm: forgiveness (ending story)'),
   'music-victory': music(24, 0.55, 'Celebration — the podium and the finale'),
+  // Game 2 (the New Year Countdown Race): the same moments, with nothing that sounds of Christmas.
+  'music-ny-lobby': music(24, 0.5, 'New Year: waiting for midnight — warm piano and strings'),
+  'music-ny-quiz': music(19.2, 0.28, 'New Year: a light "thinking" groove with a ticking clock'),
+  'music-ny-race': music(
+    30,
+    0.5,
+    'New Year: an upbeat party groove — the race through the block town',
+  ),
+  'music-ny-victory': music(32, 0.55, 'New Year: "Auld Lang Syne", festive — the podium'),
 };
 
 /** The folder the files are served from (`apps/web/public/audio`). */
